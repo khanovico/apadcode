@@ -29,6 +29,7 @@ func RegisterRoutes(router *mux.Router) {
 	r.HandleFunc("/signup", signupHandler).Methods("POST")
 	r.HandleFunc("/login", loginHandler).Methods("POST")
 	r.HandleFunc("/accept-invite", acceptInviteHandler).Methods("POST")
+	r.HandleFunc("/invite", inviteInfoHandler).Methods("GET")
 
 	protected := r.NewRoute().Subrouter()
 	protected.Use(middlewares.Auth)
@@ -87,6 +88,7 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		Email:        req.Email,
 		Name:         req.Name,
 		PasswordHash: hash,
+		Status:       user.StatusActive,
 	}
 	if err := user.Create(r.Context(), u); err != nil {
 		httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
@@ -173,6 +175,11 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if u.Status != user.StatusActive {
+		httputil.RespondError(w, http.StatusUnauthorized, "account not active")
+		return
+	}
+
 	if err := password.Check(u.PasswordHash, req.Password); err != nil {
 		httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials")
 		return
@@ -212,6 +219,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 // @Success 200 {object} map[string]interface{}
 // @Failure 400 {object} httputil.ErrorResponse
 // @Failure 401 {object} httputil.ErrorResponse
+// @Failure 409 {object} httputil.ErrorResponse
 // @Failure 404 {object} httputil.ErrorResponse
 // @Failure 410 {object} httputil.ErrorResponse
 // @Failure 500 {object} httputil.ErrorResponse
@@ -246,6 +254,11 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if inv.AcceptedAt != nil {
+		httputil.RespondError(w, http.StatusConflict, "invite already accepted")
+		return
+	}
+
 	var u *user.User
 	u, err = user.FindByEmail(r.Context(), inv.Email)
 	if err != nil {
@@ -258,6 +271,7 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 			httputil.RespondError(w, http.StatusBadRequest, "name is required to accept invite")
 			return
 		}
+		// Fallback path: user should have been created during invite issuance.
 		hash, err := password.Hash(req.Password)
 		if err != nil {
 			log4v.WithError(err).Error("failed to hash password for invite acceptance")
@@ -268,15 +282,39 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 			Email:        inv.Email,
 			Name:         req.Name,
 			PasswordHash: hash,
+			Status:       user.StatusActive,
 		}
 		if err := user.Create(r.Context(), u); err != nil {
 			httputil.RespondError(w, http.StatusInternalServerError, "could not create account")
 			return
 		}
 	} else {
-		if err := password.Check(u.PasswordHash, req.Password); err != nil {
-			httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials for invite")
-			return
+		if u.PasswordHash == "" {
+			if req.Password == "" {
+				httputil.RespondError(w, http.StatusBadRequest, "password is required")
+				return
+			}
+			hash, err := password.Hash(req.Password)
+			if err != nil {
+				httputil.RespondError(w, http.StatusInternalServerError, "could not set password")
+				return
+			}
+			if err := user.UpdatePasswordAndName(r.Context(), u.ID, req.Name, hash); err != nil {
+				httputil.RespondError(w, http.StatusInternalServerError, "could not set password")
+				return
+			}
+			if err := user.UpdateStatus(r.Context(), u.ID, user.StatusActive); err != nil {
+				log4v.WithError(err).Warn("failed to update user status to active")
+			}
+			u.PasswordHash = hash
+			if req.Name != "" {
+				u.Name = req.Name
+			}
+		} else {
+			if err := password.Check(u.PasswordHash, req.Password); err != nil {
+				httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials for invite")
+				return
+			}
 		}
 	}
 
@@ -300,6 +338,15 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 
 	if err := invite.MarkAccepted(r.Context(), inv.ID); err != nil {
 		log4v.WithError(err).Warn("failed to mark invite accepted")
+	}
+
+	// Ensure status is active after acceptance.
+	if u.Status != user.StatusActive {
+		if err := user.UpdateStatus(r.Context(), u.ID, user.StatusActive); err != nil {
+			log4v.WithError(err).Warn("failed to mark user active after invite acceptance")
+		} else {
+			u.Status = user.StatusActive
+		}
 	}
 
 	token, err := auth.GenerateToken(u.ID.Hex(), inv.WorkspaceID.Hex(), m.Role, tokenTTL)

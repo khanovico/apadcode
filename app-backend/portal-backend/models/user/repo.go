@@ -3,6 +3,7 @@ package user
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
@@ -31,6 +32,9 @@ func Create(ctx context.Context, u *User) error {
 	now := time.Now().UTC()
 	u.CreatedAt = now
 	u.UpdatedAt = now
+	if u.Status == "" {
+		u.Status = StatusActive
+	}
 
 	coll := dbmongo.GetDatabase().Collection(usersCollection)
 	res, err := coll.InsertOne(ctx, u)
@@ -68,4 +72,29 @@ func FindByID(ctx context.Context, id interface{}) (*User, error) {
 		return nil, err
 	}
 	return &u, nil
+}
+
+func UpdatePasswordAndName(ctx context.Context, id interface{}, name, passwordHash string) error {
+	update := bson.M{
+		"passwordHash": passwordHash,
+		"updatedAt":    time.Now().UTC(),
+	}
+	if strings.TrimSpace(name) != "" {
+		update["name"] = name
+	}
+
+	coll := dbmongo.GetDatabase().Collection(usersCollection)
+	_, err := coll.UpdateByID(ctx, id, bson.M{"$set": update})
+	return err
+}
+
+func UpdateStatus(ctx context.Context, id interface{}, status string) error {
+	coll := dbmongo.GetDatabase().Collection(usersCollection)
+	_, err := coll.UpdateByID(ctx, id, bson.M{
+		"$set": bson.M{
+			"status":    status,
+			"updatedAt": time.Now().UTC(),
+		},
+	})
+	return err
 }

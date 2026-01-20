@@ -1,5 +1,7 @@
 package auth
 
+import "time"
+
 type signupRequest struct {
 	Name          string `json:"name"`
 	Email         string `json:"email"`
@@ -17,4 +19,14 @@ type acceptInviteRequest struct {
 	Token    string `json:"token"`
 	Name     string `json:"name"`
 	Password string `json:"password"`
+}
+
+type inviteInfoResponse struct {
+	Email       string    `json:"email"`
+	WorkspaceID string    `json:"workspaceId"`
+	Workspace   string    `json:"workspaceName,omitempty"`
+	Role        string    `json:"role"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+	Status      string    `json:"status"`
+	AcceptedAt  *time.Time `json:"acceptedAt,omitempty"`
 }

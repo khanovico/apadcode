@@ -12,13 +12,14 @@ import (
 	"github.com/apadlab/portal-backend/middlewares"
 	"github.com/apadlab/portal-backend/models/invite"
 	"github.com/apadlab/portal-backend/models/membership"
+	"github.com/apadlab/portal-backend/models/permissions"
+	"github.com/apadlab/portal-backend/models/user"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
-	"github.com/apadlab/portal-backend/models/permissions"
 )
 
-const inviteTTL = 7 * 24 * time.Hour
+const defaultInviteTTL = 7 * 24 * time.Hour
 
 func RegisterRoutes(router *mux.Router) {
 	r := router.PathPrefix("/api/v1/workspaces").Subrouter()
@@ -76,12 +77,38 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	invitee, err := user.FindByEmail(r.Context(), req.Email)
+	if err != nil {
+		log4v.WithError(err).Error("failed to lookup invitee user")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not prepare invite")
+		return
+	}
+	if invitee == nil {
+		inviteeName := strings.Split(req.Email, "@")[0]
+		invitee = &user.User{
+			Email:        req.Email,
+			Name:         inviteeName,
+			PasswordHash: "",
+			Status:       user.StatusInvited,
+		}
+		if err := user.Create(r.Context(), invitee); err != nil {
+			log4v.WithError(err).Error("failed to pre-create invitee user")
+			httputil.RespondError(w, http.StatusInternalServerError, "could not prepare invite")
+			return
+		}
+	}
+
+	ttl := defaultInviteTTL
+	if req.ExpiresInHours > 0 {
+		ttl = time.Duration(req.ExpiresInHours) * time.Hour
+	}
+
 	inv := &invite.Invite{
 		WorkspaceID: authCtx.WorkspaceID,
 		Email:       req.Email,
 		Role:        role,
 		Token:       uuid.NewString(),
-		ExpiresAt:   time.Now().UTC().Add(inviteTTL),
+		ExpiresAt:   time.Now().UTC().Add(ttl),
 		CreatedBy:   authCtx.UserID,
 	}
 
@@ -102,5 +129,6 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		"role":        inv.Role,
 		"email":       inv.Email,
 		"expiresAt":   inv.ExpiresAt,
+		"userId":      invitee.ID.Hex(),
 	})
 }
