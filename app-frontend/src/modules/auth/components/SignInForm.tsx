@@ -1,4 +1,6 @@
 import { ChangeEvent, FormEvent, useState } from 'react'
+import { authState } from '../../../state/auth'
+import { authApi } from '../api'
 import FormField from '../../../ui/components/FormField'
 
 const SignInForm = () => {
@@ -6,6 +8,11 @@ const SignInForm = () => {
     email: '',
     password: '',
     workspaceId: '',
+  })
+  const [status, setStatus] = useState<{ loading: boolean; error: string; success: string }>({
+    loading: false,
+    error: '',
+    success: '',
   })
 
   const update =
@@ -15,7 +22,19 @@ const SignInForm = () => {
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    // TODO: wire to API
+    setStatus({ loading: true, error: '', success: '' })
+    authApi
+      .signin(form)
+      .then((res) => {
+        if (res?.token) {
+          authState.setToken(res.token)
+        }
+        setStatus({ loading: false, error: '', success: 'Signed in.' })
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : 'Failed to sign in'
+        setStatus({ loading: false, error: message, success: '' })
+      })
   }
 
   return (
@@ -47,9 +66,11 @@ const SignInForm = () => {
       <div className="actions">
         <div className="helper">Single-use invites will prompt you to set a new password.</div>
         <button className="button primary" type="submit">
-          Sign in
+          {status.loading ? 'Signing in...' : 'Sign in'}
         </button>
       </div>
+      {status.error ? <div className="helper" style={{ color: '#ef4444' }}>{status.error}</div> : null}
+      {status.success ? <div className="helper" style={{ color: '#22c55e' }}>{status.success}</div> : null}
     </form>
   )
 }

@@ -14,7 +14,22 @@ export type AcceptInvitePayload = {
   password: string
 }
 
+export type SignInPayload = {
+  email: string
+  password: string
+  workspaceId: string
+}
+
+export type AuthResponse = {
+  token?: string
+  user?: unknown
+  workspaceId?: string
+  role?: string
+}
+
 export const authApi = {
-  signup: (payload: SignupPayload) => apiClient.post(API_PATHS.AUTH_SIGNUP, payload),
-  acceptInvite: (payload: AcceptInvitePayload) => apiClient.post(API_PATHS.AUTH_ACCEPT_INVITE, payload),
+  signup: (payload: SignupPayload) => apiClient.post<AuthResponse>(API_PATHS.AUTH_SIGNUP, payload),
+  acceptInvite: (payload: AcceptInvitePayload) =>
+    apiClient.post<AuthResponse>(API_PATHS.AUTH_ACCEPT_INVITE, payload),
+  signin: (payload: SignInPayload) => apiClient.post<AuthResponse>(API_PATHS.AUTH_SIGNIN, payload),
 }

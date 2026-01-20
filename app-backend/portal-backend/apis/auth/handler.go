@@ -72,27 +72,52 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusInternalServerError, "failed to check user")
 		return
 	}
+
+	var u *user.User
 	if existing != nil {
-		httputil.RespondError(w, http.StatusConflict, "user already exists")
-		return
-	}
+		u = existing
+		if u.PasswordHash != "" {
+			if err := password.Check(u.PasswordHash, req.Password); err != nil {
+				httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials for existing user")
+				return
+			}
+		} else {
+			hash, err := password.Hash(req.Password)
+			if err != nil {
+				log4v.WithError(err).Error("failed to hash password for existing user")
+				httputil.RespondError(w, http.StatusInternalServerError, "could not set password")
+				return
+			}
+			if err := user.UpdatePasswordAndName(r.Context(), u.ID, req.Name, hash); err != nil {
+				httputil.RespondError(w, http.StatusInternalServerError, "could not set password")
+				return
+			}
+			u.PasswordHash = hash
+			if req.Name != "" {
+				u.Name = req.Name
+			}
+			if err := user.UpdateStatus(r.Context(), u.ID, user.StatusActive); err != nil {
+				log4v.WithError(err).Warn("failed to activate existing user during signup")
+			}
+		}
+	} else {
+		hash, err := password.Hash(req.Password)
+		if err != nil {
+			log4v.WithError(err).Error("failed to hash password")
+			httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
+			return
+		}
 
-	hash, err := password.Hash(req.Password)
-	if err != nil {
-		log4v.WithError(err).Error("failed to hash password")
-		httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
-		return
-	}
-
-	u := &user.User{
-		Email:        req.Email,
-		Name:         req.Name,
-		PasswordHash: hash,
-		Status:       user.StatusActive,
-	}
-	if err := user.Create(r.Context(), u); err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
-		return
+		u = &user.User{
+			Email:        req.Email,
+			Name:         req.Name,
+			PasswordHash: hash,
+			Status:       user.StatusActive,
+		}
+		if err := user.Create(r.Context(), u); err != nil {
+			httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
+			return
+		}
 	}
 
 	ws := &workspace.Workspace{
@@ -116,8 +141,10 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		Role:        membership.RoleOwner,
 	}
 	if err := membership.Create(r.Context(), m); err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, "could not create membership")
-		return
+		if !errors.Is(err, membership.ErrMembershipExists) {
+			httputil.RespondError(w, http.StatusInternalServerError, "could not create membership")
+			return
+		}
 	}
 
 	token, err := auth.GenerateToken(u.ID.Hex(), ws.ID.Hex(), m.Role, tokenTTL)

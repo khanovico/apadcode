@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, useState } from 'react'
 import { authApi } from '../api'
+import { authState } from '../../../state/auth'
 import FormField from '../../../ui/components/FormField'
 
 type InviteForm = {
@@ -26,7 +27,12 @@ const AcceptInviteForm = () => {
     setStatus({ loading: true, error: '', success: '' })
     authApi
       .acceptInvite(form)
-      .then(() => setStatus({ loading: false, error: '', success: 'Invite accepted. You can sign in now.' }))
+      .then((res) => {
+        if (res?.token) {
+          authState.setToken(res.token)
+        }
+        setStatus({ loading: false, error: '', success: 'Invite accepted. You can sign in now.' })
+      })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Failed to accept invite'
         setStatus({ loading: false, error: message, success: '' })

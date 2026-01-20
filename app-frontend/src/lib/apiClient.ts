@@ -1,4 +1,5 @@
 import { API_BASE_URL, API_PREFIX } from '../config/api'
+import { authState } from '../state/auth'
 
 type JSONValue = string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue }
 
@@ -25,10 +26,15 @@ export const apiClient = {
     if (!API_BASE_URL) {
       throw new Error('Backend URL is not configured (set VITE_PORTAL_BACKEND_URL)')
     }
+    const headers = { ...defaultHeaders }
+    const token = authState.getToken()
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
     const url = `${API_BASE_URL}${API_PREFIX}${path}`
     const resp = await fetch(url, {
       method: 'POST',
-      headers: defaultHeaders,
+      headers,
       body: JSON.stringify(payload),
     })
     return handleResponse<T>(resp)
