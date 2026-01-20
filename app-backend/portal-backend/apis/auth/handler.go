@@ -1,0 +1,350 @@
+package auth
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gorilla/mux"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+
+	"github.com/apadlab/portal-backend/middlewares"
+	"github.com/apadlab/portal-backend/models/invite"
+	"github.com/apadlab/portal-backend/models/membership"
+	"github.com/apadlab/portal-backend/models/user"
+	"github.com/apadlab/portal-backend/models/workspace"
+	"github.com/apadlab/portal-backend/pkg/auth"
+	"github.com/apadlab/portal-backend/pkg/contextx"
+	httputil "github.com/apadlab/portal-backend/pkg/http"
+	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/password"
+)
+
+const tokenTTL = 24 * time.Hour
+
+func RegisterRoutes(router *mux.Router) {
+	r := router.PathPrefix("/api/v1/auth").Subrouter()
+	r.HandleFunc("/signup", signupHandler).Methods("POST")
+	r.HandleFunc("/login", loginHandler).Methods("POST")
+	r.HandleFunc("/accept-invite", acceptInviteHandler).Methods("POST")
+
+	protected := r.NewRoute().Subrouter()
+	protected.Use(middlewares.Auth)
+	protected.HandleFunc("/me", meHandler).Methods("GET")
+}
+
+// Signup godoc
+// @Summary Create a user, workspace, and owner membership
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param payload body signupRequest true "Signup payload"
+// @Success 201 {object} map[string]interface{}
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 409 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/auth/signup [post]
+func signupHandler(w http.ResponseWriter, r *http.Request) {
+	var req signupRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+	req.Name = strings.TrimSpace(req.Name)
+	req.WorkspaceName = strings.TrimSpace(req.WorkspaceName)
+
+	if req.Email == "" || req.Password == "" || req.WorkspaceName == "" || req.Name == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "name, email, password, and workspaceName are required")
+		return
+	}
+	if len(req.Password) < 8 {
+		httputil.RespondError(w, http.StatusBadRequest, "password must be at least 8 characters")
+		return
+	}
+
+	existing, err := user.FindByEmail(r.Context(), req.Email)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to check user")
+		return
+	}
+	if existing != nil {
+		httputil.RespondError(w, http.StatusConflict, "user already exists")
+		return
+	}
+
+	hash, err := password.Hash(req.Password)
+	if err != nil {
+		log4v.WithError(err).Error("failed to hash password")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
+		return
+	}
+
+	u := &user.User{
+		Email:        req.Email,
+		Name:         req.Name,
+		PasswordHash: hash,
+	}
+	if err := user.Create(r.Context(), u); err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create user")
+		return
+	}
+
+	ws := &workspace.Workspace{
+		Name:    req.WorkspaceName,
+		Slug:    workspace.NormalizeSlug(req.WorkspaceName),
+		OwnerID: u.ID,
+	}
+
+	if err := workspace.Create(r.Context(), ws); err != nil {
+		if errors.Is(err, workspace.ErrWorkspaceExists) {
+			httputil.RespondError(w, http.StatusConflict, "workspace already exists")
+			return
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create workspace")
+		return
+	}
+
+	m := &membership.Membership{
+		WorkspaceID: ws.ID,
+		UserID:      u.ID,
+		Role:        membership.RoleOwner,
+	}
+	if err := membership.Create(r.Context(), m); err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create membership")
+		return
+	}
+
+	token, err := auth.GenerateToken(u.ID.Hex(), ws.ID.Hex(), m.Role, tokenTTL)
+	if err != nil {
+		log4v.WithError(err).Error("failed to sign token")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusCreated, map[string]interface{}{
+		"token":     token,
+		"user":      u,
+		"workspace": ws,
+		"role":      m.Role,
+	})
+}
+
+// Login godoc
+// @Summary Authenticate into a workspace
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param payload body loginRequest true "Login payload"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Router /api/v1/auth/login [post]
+func loginHandler(w http.ResponseWriter, r *http.Request) {
+	var req loginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+	if req.Email == "" || req.Password == "" || req.WorkspaceID == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "email, password, and workspaceId are required")
+		return
+	}
+
+	wsID, err := primitive.ObjectIDFromHex(req.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid workspace id")
+		return
+	}
+
+	u, err := user.FindByEmail(r.Context(), req.Email)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to fetch user")
+		return
+	}
+	if u == nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+
+	if err := password.Check(u.PasswordHash, req.Password); err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials")
+		return
+	}
+
+	m, err := membership.FindByUserAndWorkspace(r.Context(), u.ID, wsID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to verify membership")
+		return
+	}
+	if m == nil {
+		httputil.RespondError(w, http.StatusForbidden, "not a member of this workspace")
+		return
+	}
+
+	token, err := auth.GenerateToken(u.ID.Hex(), wsID.Hex(), m.Role, tokenTTL)
+	if err != nil {
+		log4v.WithError(err).Error("failed to sign token")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"token":       token,
+		"user":        u,
+		"workspaceId": wsID.Hex(),
+		"role":        m.Role,
+	})
+}
+
+// AcceptInvite godoc
+// @Summary Accept a workspace invite (create account if needed)
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param payload body acceptInviteRequest true "Accept invite payload"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 410 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/auth/accept-invite [post]
+func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
+	var req acceptInviteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Token = strings.TrimSpace(req.Token)
+	req.Name = strings.TrimSpace(req.Name)
+
+	if req.Token == "" || req.Password == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "token and password are required")
+		return
+	}
+
+	inv, err := invite.FindByToken(r.Context(), req.Token)
+	if err != nil {
+		if errors.Is(err, invite.ErrInviteNotFound) {
+			httputil.RespondError(w, http.StatusNotFound, "invite not found")
+			return
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to fetch invite")
+		return
+	}
+
+	if time.Now().UTC().After(inv.ExpiresAt) {
+		httputil.RespondError(w, http.StatusGone, "invite expired")
+		return
+	}
+
+	var u *user.User
+	u, err = user.FindByEmail(r.Context(), inv.Email)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to fetch user")
+		return
+	}
+
+	if u == nil {
+		if req.Name == "" {
+			httputil.RespondError(w, http.StatusBadRequest, "name is required to accept invite")
+			return
+		}
+		hash, err := password.Hash(req.Password)
+		if err != nil {
+			log4v.WithError(err).Error("failed to hash password for invite acceptance")
+			httputil.RespondError(w, http.StatusInternalServerError, "could not create account")
+			return
+		}
+		u = &user.User{
+			Email:        inv.Email,
+			Name:         req.Name,
+			PasswordHash: hash,
+		}
+		if err := user.Create(r.Context(), u); err != nil {
+			httputil.RespondError(w, http.StatusInternalServerError, "could not create account")
+			return
+		}
+	} else {
+		if err := password.Check(u.PasswordHash, req.Password); err != nil {
+			httputil.RespondError(w, http.StatusUnauthorized, "invalid credentials for invite")
+			return
+		}
+	}
+
+	m, err := membership.FindByUserAndWorkspace(r.Context(), u.ID, inv.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to check membership")
+		return
+	}
+
+	if m == nil {
+		m = &membership.Membership{
+			WorkspaceID: inv.WorkspaceID,
+			UserID:      u.ID,
+			Role:        inv.Role,
+		}
+		if err := membership.Create(r.Context(), m); err != nil && !errors.Is(err, membership.ErrMembershipExists) {
+			httputil.RespondError(w, http.StatusInternalServerError, "could not add membership")
+			return
+		}
+	}
+
+	if err := invite.MarkAccepted(r.Context(), inv.ID); err != nil {
+		log4v.WithError(err).Warn("failed to mark invite accepted")
+	}
+
+	token, err := auth.GenerateToken(u.ID.Hex(), inv.WorkspaceID.Hex(), m.Role, tokenTTL)
+	if err != nil {
+		log4v.WithError(err).Error("failed to sign token")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"token":       token,
+		"user":        u,
+		"workspaceId": inv.WorkspaceID.Hex(),
+		"role":        m.Role,
+	})
+}
+
+// Me godoc
+// @Summary Get the current authenticated user and workspace context
+// @Tags Auth
+// @Produce json
+// @Security BearerAuth
+// @Success 200 {object} map[string]interface{}
+// @Failure 401 {object} httputil.ErrorResponse
+// @Router /api/v1/auth/me [get]
+func meHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	u, err := user.FindByID(r.Context(), authCtx.UserID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to fetch user")
+		return
+	}
+	if u == nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "user not found")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"user":        u,
+		"workspaceId": authCtx.WorkspaceID.Hex(),
+		"role":        authCtx.Role,
+	})
+}

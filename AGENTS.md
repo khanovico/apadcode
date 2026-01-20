@@ -1,0 +1,4 @@
+# Agent Instructions
+
+- Always read and follow `app-backend/portal-backend/RULES.md` before making backend changes. Workspace isolation is mandatory: every request/job must carry a verified `workspaceId`, all data access must enforce `{workspaceId}` scoping, aggregation pipelines must start with `$match {workspaceId}`, and caches/storage must be namespaced.
+- Reject or fix changes that trust client-provided workspace IDs, omit workspace scoping, or allow cross-tenant data exposure.

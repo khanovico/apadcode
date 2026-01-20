@@ -1,5 +1,5 @@
 .PHONY: frontend-dev frontend-build frontend-install frontend-preview
-.PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run
+.PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger
 
 FRONTEND_DIR := app-frontend
 BACKEND_DIR := app-backend/portal-backend
@@ -39,3 +39,7 @@ portal-backend-run:
 # Run backend server in development mode
 portal-backend-dev:
 	doppler run -- bash -c "cd $(BACKEND_DIR) && go run ."
+
+# Generate Swagger docs
+portal-backend-swagger:
+	cd $(BACKEND_DIR) && swag init --parseDependency --parseInternal --generalInfo main.go --output docs
