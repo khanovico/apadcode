@@ -507,7 +507,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "APAD Portal Backend",
-	Description:      "API for APAD Portal (workspace-scoped B2B SaaS)",
+	Description:      "API for APAD Portal",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

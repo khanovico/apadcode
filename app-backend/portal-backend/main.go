@@ -3,13 +3,13 @@ package main
 import (
 	_ "go.uber.org/automaxprocs"
 
-	"github.com/apadlab/portal-backend/cmds"
+	cmd "github.com/apadlab/portal-backend/cmds"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 )
 
 // @title APAD Portal Backend
 // @version 1.0
-// @description API for APAD Portal (workspace-scoped B2B SaaS)
+// @description API for APAD Portal
 // @BasePath /
 // @securityDefinitions.apikey BearerAuth
 // @in header

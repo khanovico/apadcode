@@ -64,7 +64,7 @@ definitions:
     type: object
 info:
   contact: {}
-  description: API for APAD Portal (workspace-scoped B2B SaaS)
+  description: API for APAD Portal
   title: APAD Portal Backend
   version: "1.0"
 paths:

@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "API for APAD Portal (workspace-scoped B2B SaaS)",
+        "description": "API for APAD Portal",
         "title": "APAD Portal Backend",
         "contact": {},
         "version": "1.0"
