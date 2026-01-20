@@ -1,0 +1,32 @@
+# Frontend (Vite/React)
+app-frontend/node_modules
+app-frontend/dist
+app-frontend/.vite
+app-frontend/.env
+app-frontend/.env.*
+app-frontend/npm-debug.log*
+app-frontend/yarn-debug.log*
+app-frontend/yarn-error.log*
+app-frontend/pnpm-debug.log*
+
+# Backend (Go)
+app-backend/portal-backend/bin
+app-backend/portal-backend/.env
+app-backend/portal-backend/.env.*
+
+# Go build artifacts
+**/*.exe
+**/*.exe~
+**/*.dll
+**/*.so
+**/*.dylib
+**/*.test
+**/*.out
+
+# Editors / OS noise
+.DS_Store
+.idea
+.vscode
+*.swp
+*.swo
+Thumbs.db
