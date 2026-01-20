@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { ChangeEvent, FormEvent, useState } from 'react'
 import FormField from '../../../ui/components/FormField'
 
 const SignInForm = () => {
@@ -8,9 +8,12 @@ const SignInForm = () => {
     workspaceId: '',
   })
 
-  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }))
+  const update =
+    (field: keyof typeof form) =>
+    (e: ChangeEvent<HTMLInputElement>): void =>
+      setForm((prev) => ({ ...prev, [field]: e.target.value }))
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     // TODO: wire to API
   }

@@ -1,12 +1,20 @@
 import { Link, useLocation } from 'react-router-dom'
-import PropTypes from 'prop-types'
+import { ReactNode } from 'react'
 import ThemeToggle from '../../../ui/components/ThemeToggle'
+
 const navLinks = [
   { to: '/auth/signin', label: 'Sign in' },
   { to: '/auth/signup', label: 'Sign up' },
+  // Accept invite intentionally hidden from primary nav; accessed via invite link.
 ]
 
-const AuthLayout = ({ title, subtitle, children }) => {
+type Props = {
+  title: string
+  subtitle: string
+  children: ReactNode
+}
+
+const AuthLayout = ({ title, subtitle, children }: Props) => {
   const { pathname } = useLocation()
 
   return (
@@ -35,12 +43,6 @@ const AuthLayout = ({ title, subtitle, children }) => {
       </div>
     </div>
   )
-}
-
-AuthLayout.propTypes = {
-  title: PropTypes.string.isRequired,
-  subtitle: PropTypes.string.isRequired,
-  children: PropTypes.node.isRequired,
 }
 
 export default AuthLayout

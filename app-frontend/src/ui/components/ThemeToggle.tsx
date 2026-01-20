@@ -1,7 +1,11 @@
-import PropTypes from 'prop-types'
 import { useTheme } from '../hooks/useTheme'
 
-const ThemeToggle = ({ theme: themeProp, onToggle }) => {
+type Props = {
+  theme?: 'light' | 'dark'
+  onToggle?: () => void
+}
+
+const ThemeToggle = ({ theme: themeProp, onToggle }: Props) => {
   const themeState = useTheme()
   const theme = themeProp || themeState?.theme
   const toggle = onToggle || themeState?.toggle
@@ -16,11 +20,6 @@ const ThemeToggle = ({ theme: themeProp, onToggle }) => {
       <span>{theme === 'light' ? 'Light' : 'Dark'} mode</span>
     </button>
   )
-}
-
-ThemeToggle.propTypes = {
-  theme: PropTypes.oneOf(['light', 'dark']),
-  onToggle: PropTypes.func,
 }
 
 export default ThemeToggle

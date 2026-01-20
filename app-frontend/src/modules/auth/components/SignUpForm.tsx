@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { ChangeEvent, FormEvent, useState } from 'react'
+import { authApi } from '../api'
 import FormField from '../../../ui/components/FormField'
 
 const SignUpForm = () => {
@@ -8,12 +9,29 @@ const SignUpForm = () => {
     workspaceName: '',
     password: '',
   })
+  const [status, setStatus] = useState<{ loading: boolean; error: string; success: string }>({
+    loading: false,
+    error: '',
+    success: '',
+  })
 
-  const update = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }))
+  const update =
+    (field: keyof typeof form) =>
+    (e: ChangeEvent<HTMLInputElement>): void =>
+      setForm((prev) => ({ ...prev, [field]: e.target.value }))
 
-  const handleSubmit = (e) => {
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    // TODO: wire to API
+    setStatus({ loading: true, error: '', success: '' })
+    authApi
+      .signup(form)
+      .then(() => {
+        setStatus({ loading: false, error: '', success: 'Account created. You can sign in now.' })
+      })
+      .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : 'Failed to create account'
+        setStatus({ loading: false, error: message, success: '' })
+      })
   }
 
   return (
@@ -52,9 +70,11 @@ const SignUpForm = () => {
       <div className="actions">
         <div className="helper">You can invite teammates after you sign in.</div>
         <button className="button primary" type="submit">
-          Create account
+          {status.loading ? 'Creating...' : 'Create account'}
         </button>
       </div>
+      {status.error ? <div className="helper" style={{ color: '#ef4444' }}>{status.error}</div> : null}
+      {status.success ? <div className="helper" style={{ color: '#22c55e' }}>{status.success}</div> : null}
     </form>
   )
 }

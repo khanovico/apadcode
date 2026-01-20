@@ -19,7 +19,7 @@ const applyTheme = (theme) => {
 }
 
 export const useTheme = () => {
-  const [theme, setTheme] = useState(getPreferredTheme)
+  const [theme, setTheme] = useState<string>(getPreferredTheme)
 
   useEffect(() => {
     applyTheme(theme)
