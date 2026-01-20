@@ -1,8 +1,17 @@
 import PropTypes from 'prop-types'
+import { useTheme } from '../hooks/useTheme'
 
-const ThemeToggle = ({ theme, onToggle }) => {
+const ThemeToggle = ({ theme: themeProp, onToggle }) => {
+  const themeState = useTheme()
+  const theme = themeProp || themeState?.theme
+  const toggle = onToggle || themeState?.toggle
+
+  if (!theme || !toggle) {
+    return null
+  }
+
   return (
-    <button className="theme-toggle" type="button" onClick={onToggle}>
+    <button className="theme-toggle" type="button" onClick={toggle}>
       <span aria-hidden="true">{theme === 'light' ? '🌞' : '🌙'}</span>
       <span>{theme === 'light' ? 'Light' : 'Dark'} mode</span>
     </button>
@@ -10,8 +19,8 @@ const ThemeToggle = ({ theme, onToggle }) => {
 }
 
 ThemeToggle.propTypes = {
-  theme: PropTypes.oneOf(['light', 'dark']).isRequired,
-  onToggle: PropTypes.func.isRequired,
+  theme: PropTypes.oneOf(['light', 'dark']),
+  onToggle: PropTypes.func,
 }
 
 export default ThemeToggle
