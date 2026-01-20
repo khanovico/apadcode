@@ -1,5 +1,5 @@
 .PHONY: frontend-dev frontend-build frontend-install frontend-preview
-.PHONY: backend-dev backend-build backend-test backend-install backend-run
+.PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run
 
 FRONTEND_DIR := app-frontend
 BACKEND_DIR := app-backend/portal-backend
@@ -21,21 +21,21 @@ frontend-preview:
 	doppler run -- bash -c "cd $(FRONTEND_DIR) && npm run preview"
 
 # Install backend dependencies and update go.mod
-backend-install:
+portal-backend-install:
 	cd $(BACKEND_DIR) && go mod tidy
 
 # Build backend binary
-backend-build:
+portal-backend-build:
 	cd $(BACKEND_DIR) && go mod tidy && go build -o bin/portal-backend .
 
 # Run backend tests
-backend-test:
+portal-backend-test:
 	cd $(BACKEND_DIR) && go test -v ./...
 
 # Run backend server
-backend-run:
+portal-backend-run:
 	doppler run -- bash -c "cd $(BACKEND_DIR) && go run ."
 
 # Run backend server in development mode
-backend-dev:
+portal-backend-dev:
 	doppler run -- bash -c "cd $(BACKEND_DIR) && go run ."
