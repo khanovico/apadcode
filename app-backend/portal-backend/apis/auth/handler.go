@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -37,7 +38,7 @@ func RegisterRoutes(router *mux.Router) {
 }
 
 // Signup godoc
-// @Summary Create a user, workspace, and owner membership
+// @Summary Create a user account
 // @Tags Auth
 // @Accept json
 // @Produce json
@@ -56,10 +57,9 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
 	req.Name = strings.TrimSpace(req.Name)
-	req.WorkspaceName = strings.TrimSpace(req.WorkspaceName)
 
-	if req.Email == "" || req.Password == "" || req.WorkspaceName == "" || req.Name == "" {
-		httputil.RespondError(w, http.StatusBadRequest, "name, email, password, and workspaceName are required")
+	if req.Email == "" || req.Password == "" || req.Name == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "name, email, and password are required")
 		return
 	}
 	if len(req.Password) < 8 {
@@ -120,34 +120,14 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	ws := &workspace.Workspace{
-		Name:    req.WorkspaceName,
-		Slug:    workspace.NormalizeSlug(req.WorkspaceName),
-		OwnerID: u.ID,
-	}
-
-	if err := workspace.Create(r.Context(), ws); err != nil {
-		if errors.Is(err, workspace.ErrWorkspaceExists) {
-			httputil.RespondError(w, http.StatusConflict, "workspace already exists")
-			return
-		}
-		httputil.RespondError(w, http.StatusInternalServerError, "could not create workspace")
+	memberResp, err := buildWorkspaceMemberships(r.Context(), u.ID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to list memberships during signup")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not load memberships")
 		return
 	}
 
-	m := &membership.Membership{
-		WorkspaceID: ws.ID,
-		UserID:      u.ID,
-		Role:        membership.RoleOwner,
-	}
-	if err := membership.Create(r.Context(), m); err != nil {
-		if !errors.Is(err, membership.ErrMembershipExists) {
-			httputil.RespondError(w, http.StatusInternalServerError, "could not create membership")
-			return
-		}
-	}
-
-	token, err := auth.GenerateToken(u.ID.Hex(), ws.ID.Hex(), m.Role, tokenTTL)
+	token, err := auth.GenerateToken(u.ID.Hex(), tokenTTL)
 	if err != nil {
 		log4v.WithError(err).Error("failed to sign token")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
@@ -155,15 +135,14 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.RespondJSON(w, http.StatusCreated, map[string]interface{}{
-		"token":     token,
-		"user":      u,
-		"workspace": ws,
-		"role":      m.Role,
+		"token":       token,
+		"user":        u,
+		"memberships": memberResp,
 	})
 }
 
 // Login godoc
-// @Summary Authenticate into a workspace
+// @Summary Authenticate a user
 // @Tags Auth
 // @Accept json
 // @Produce json
@@ -181,14 +160,8 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
-	if req.Email == "" || req.Password == "" || req.WorkspaceID == "" {
-		httputil.RespondError(w, http.StatusBadRequest, "email, password, and workspaceId are required")
-		return
-	}
-
-	wsID, err := primitive.ObjectIDFromHex(req.WorkspaceID)
-	if err != nil {
-		httputil.RespondError(w, http.StatusBadRequest, "invalid workspace id")
+	if req.Email == "" || req.Password == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "email and password are required")
 		return
 	}
 
@@ -212,17 +185,14 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	m, err := membership.FindByUserAndWorkspace(r.Context(), u.ID, wsID)
+	memberResp, err := buildWorkspaceMemberships(r.Context(), u.ID)
 	if err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, "failed to verify membership")
-		return
-	}
-	if m == nil {
-		httputil.RespondError(w, http.StatusForbidden, "not a member of this workspace")
+		log4v.WithError(err).Error("failed to list memberships during login")
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to load memberships")
 		return
 	}
 
-	token, err := auth.GenerateToken(u.ID.Hex(), wsID.Hex(), m.Role, tokenTTL)
+	token, err := auth.GenerateToken(u.ID.Hex(), tokenTTL)
 	if err != nil {
 		log4v.WithError(err).Error("failed to sign token")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
@@ -232,8 +202,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"token":       token,
 		"user":        u,
-		"workspaceId": wsID.Hex(),
-		"role":        m.Role,
+		"memberships": memberResp,
 	})
 }
 
@@ -376,7 +345,18 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	token, err := auth.GenerateToken(u.ID.Hex(), inv.WorkspaceID.Hex(), m.Role, tokenTTL)
+	ws, err := workspace.FindByID(r.Context(), inv.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch workspace for invite acceptance")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not load workspace")
+		return
+	}
+	if ws == nil {
+		httputil.RespondError(w, http.StatusGone, "workspace no longer exists")
+		return
+	}
+
+	token, err := auth.GenerateToken(u.ID.Hex(), tokenTTL)
 	if err != nil {
 		log4v.WithError(err).Error("failed to sign token")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
@@ -384,10 +364,10 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
-		"token":       token,
-		"user":        u,
-		"workspaceId": inv.WorkspaceID.Hex(),
-		"role":        m.Role,
+		"token":     token,
+		"user":      u,
+		"workspace": ws,
+		"role":      m.Role,
 	})
 }
 
@@ -416,9 +396,54 @@ func meHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
-		"user":        u,
-		"workspaceId": authCtx.WorkspaceID.Hex(),
-		"role":        authCtx.Role,
-	})
+	resp := map[string]interface{}{
+		"user": u,
+	}
+	if !authCtx.WorkspaceID.IsZero() {
+		resp["workspaceId"] = authCtx.WorkspaceID.Hex()
+		resp["role"] = authCtx.Role
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, resp)
+}
+
+func buildWorkspaceMemberships(ctx context.Context, userID primitive.ObjectID) ([]workspaceMembershipResponse, error) {
+	memberships, err := membership.ListUserWorkspaces(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(memberships) == 0 {
+		return []workspaceMembershipResponse{}, nil
+	}
+
+	workspaceIDs := make([]primitive.ObjectID, 0, len(memberships))
+	seen := make(map[primitive.ObjectID]struct{})
+	for _, m := range memberships {
+		if _, exists := seen[m.WorkspaceID]; exists {
+			continue
+		}
+		seen[m.WorkspaceID] = struct{}{}
+		workspaceIDs = append(workspaceIDs, m.WorkspaceID)
+	}
+
+	wsMap, err := workspace.FindByIDs(ctx, workspaceIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	resp := make([]workspaceMembershipResponse, 0, len(memberships))
+	for _, m := range memberships {
+		ws := wsMap[m.WorkspaceID]
+		if ws == nil {
+			continue
+		}
+		resp = append(resp, workspaceMembershipResponse{
+			WorkspaceID:   ws.ID.Hex(),
+			WorkspaceName: ws.Name,
+			WorkspaceSlug: ws.Slug,
+			Role:          m.Role,
+		})
+	}
+
+	return resp, nil
 }

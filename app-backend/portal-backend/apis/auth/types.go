@@ -6,13 +6,11 @@ type signupRequest struct {
 	Name          string `json:"name"`
 	Email         string `json:"email"`
 	Password      string `json:"password"`
-	WorkspaceName string `json:"workspaceName"`
 }
 
 type loginRequest struct {
-	Email       string `json:"email"`
-	Password    string `json:"password"`
-	WorkspaceID string `json:"workspaceId"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 type acceptInviteRequest struct {
@@ -29,4 +27,11 @@ type inviteInfoResponse struct {
 	ExpiresAt   time.Time `json:"expiresAt"`
 	Status      string    `json:"status"`
 	AcceptedAt  *time.Time `json:"acceptedAt,omitempty"`
+}
+
+type workspaceMembershipResponse struct {
+	WorkspaceID   string `json:"workspaceId"`
+	WorkspaceName string `json:"workspaceName"`
+	WorkspaceSlug string `json:"workspaceSlug"`
+	Role          string `json:"role"`
 }

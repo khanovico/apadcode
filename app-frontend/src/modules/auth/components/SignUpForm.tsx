@@ -1,12 +1,14 @@
 import { ChangeEvent, FormEvent, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api'
 import FormField from '../../../ui/components/FormField'
+import { authState } from '../../../state/auth'
+import { workspaceState } from '../../../state/workspace'
 
 const SignUpForm = () => {
   const [form, setForm] = useState({
     name: '',
     email: '',
-    workspaceName: '',
     password: '',
   })
   const [status, setStatus] = useState<{ loading: boolean; error: string; success: string }>({
@@ -14,6 +16,7 @@ const SignUpForm = () => {
     error: '',
     success: '',
   })
+  const navigate = useNavigate()
 
   const update =
     (field: keyof typeof form) =>
@@ -25,8 +28,19 @@ const SignUpForm = () => {
     setStatus({ loading: true, error: '', success: '' })
     authApi
       .signup(form)
-      .then(() => {
-        setStatus({ loading: false, error: '', success: 'Account created. You can sign in now.' })
+      .then((res) => {
+        if (res?.token) {
+          authState.setToken(res.token)
+          workspaceState.clear()
+          const memberships = res.memberships || []
+          setStatus({ loading: false, error: '', success: 'Account ready. Redirecting…' })
+          navigate('/workspaces', {
+            replace: true,
+            state: memberships.length ? { memberships } : undefined,
+          })
+          return
+        }
+        setStatus({ loading: false, error: 'No session returned from server', success: '' })
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Failed to create account'
@@ -52,14 +66,6 @@ const SignUpForm = () => {
         placeholder="you@company.com"
       />
       <FormField
-        label="Workspace name"
-        name="workspaceName"
-        value={form.workspaceName}
-        onChange={update('workspaceName')}
-        placeholder="Product Team"
-        helper="We will create your workspace and set you as the owner."
-      />
-      <FormField
         label="Password"
         name="password"
         type="password"
@@ -68,7 +74,7 @@ const SignUpForm = () => {
         placeholder="••••••••"
       />
       <div className="actions">
-        <div className="helper">You can invite teammates after you sign in.</div>
+        <div className="helper">Create your account; you can start or join a workspace next.</div>
         <button className="button primary" type="submit">
           {status.loading ? 'Creating...' : 'Create account'}
         </button>

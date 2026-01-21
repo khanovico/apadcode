@@ -32,8 +32,6 @@ definitions:
         type: string
       password:
         type: string
-      workspaceId:
-        type: string
     type: object
   auth.signupRequest:
     properties:
@@ -42,8 +40,6 @@ definitions:
       name:
         type: string
       password:
-        type: string
-      workspaceName:
         type: string
     type: object
   http.ErrorResponse:
@@ -60,6 +56,22 @@ definitions:
       expiresInHours:
         type: integer
       role:
+        type: string
+    type: object
+  workspaces.createWorkspaceRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  workspaces.workspaceMembershipResponse:
+    properties:
+      role:
+        type: string
+      workspaceId:
+        type: string
+      workspaceName:
+        type: string
+      workspaceSlug:
         type: string
     type: object
 info:
@@ -179,7 +191,7 @@ paths:
           description: Forbidden
           schema:
             $ref: '#/definitions/http.ErrorResponse'
-      summary: Authenticate into a workspace
+      summary: Authenticate a user
       tags:
       - Auth
   /api/v1/auth/me:
@@ -232,7 +244,7 @@ paths:
           description: Internal Server Error
           schema:
             $ref: '#/definitions/http.ErrorResponse'
-      summary: Create a user, workspace, and owner membership
+      summary: Create a user account
       tags:
       - Auth
   /api/v1/status:
@@ -249,6 +261,69 @@ paths:
       summary: Service status
       tags:
       - System
+  /api/v1/workspaces:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/workspaces.workspaceMembershipResponse'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List workspaces the current user can access
+      tags:
+      - Workspaces
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/workspaces.createWorkspaceRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a workspace and owner membership
+      tags:
+      - Workspaces
   /api/v1/workspaces/{workspaceId}/invites:
     post:
       consumes:

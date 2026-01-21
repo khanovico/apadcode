@@ -1,5 +1,7 @@
 import { ChangeEvent, FormEvent, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { authState } from '../../../state/auth'
+import { workspaceState } from '../../../state/workspace'
 import { authApi } from '../api'
 import FormField from '../../../ui/components/FormField'
 
@@ -7,13 +9,13 @@ const SignInForm = () => {
   const [form, setForm] = useState({
     email: '',
     password: '',
-    workspaceId: '',
   })
   const [status, setStatus] = useState<{ loading: boolean; error: string; success: string }>({
     loading: false,
     error: '',
     success: '',
   })
+  const navigate = useNavigate()
 
   const update =
     (field: keyof typeof form) =>
@@ -28,8 +30,16 @@ const SignInForm = () => {
       .then((res) => {
         if (res?.token) {
           authState.setToken(res.token)
+          workspaceState.clear()
+          const memberships = res.memberships || []
+          setStatus({ loading: false, error: '', success: 'Signed in. Redirecting…' })
+          navigate('/workspaces', {
+            replace: true,
+            state: memberships.length ? { memberships } : undefined,
+          })
+          return
         }
-        setStatus({ loading: false, error: '', success: 'Signed in.' })
+        setStatus({ loading: false, error: 'No session returned from server', success: '' })
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Failed to sign in'
@@ -39,14 +49,6 @@ const SignInForm = () => {
 
   return (
     <form className="form-stack" onSubmit={handleSubmit}>
-      <FormField
-        label="Workspaces"
-        name="workspaceId"
-        value={form.workspaceId}
-        onChange={update('workspaceId')}
-        placeholder="e.g. workspace-id"
-        helper="Enter the workspace slug or ID you want to access."
-      />
       <FormField
         label="Email"
         name="email"
@@ -64,7 +66,7 @@ const SignInForm = () => {
         placeholder="••••••••"
       />
       <div className="actions">
-        <div className="helper">Single-use invites will prompt you to set a new password.</div>
+        <div className="helper">You will pick a workspace (or create one) after signing in.</div>
         <button className="button primary" type="submit">
           {status.loading ? 'Signing in...' : 'Sign in'}
         </button>

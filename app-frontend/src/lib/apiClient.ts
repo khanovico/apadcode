@@ -21,20 +21,33 @@ const handleResponse = async <T>(resp: Response): Promise<T> => {
   return body as T
 }
 
+const buildHeaders = (): Record<string, string> => {
+  const headers = { ...defaultHeaders }
+  const token = authState.getToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+  return headers
+}
+
 export const apiClient = {
+  async get<T = unknown>(path: string): Promise<T> {
+    if (!API_BASE_URL) {
+      throw new Error('Backend URL is not configured (set VITE_PORTAL_BACKEND_URL)')
+    }
+    const resp = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+      method: 'GET',
+      headers: buildHeaders(),
+    })
+    return handleResponse<T>(resp)
+  },
   async post<T = unknown>(path: string, payload: Record<string, JSONValue>): Promise<T> {
     if (!API_BASE_URL) {
       throw new Error('Backend URL is not configured (set VITE_PORTAL_BACKEND_URL)')
     }
-    const headers = { ...defaultHeaders }
-    const token = authState.getToken()
-    if (token) {
-      headers.Authorization = `Bearer ${token}`
-    }
-    const url = `${API_BASE_URL}${API_PREFIX}${path}`
-    const resp = await fetch(url, {
+    const resp = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
       method: 'POST',
-      headers,
+      headers: buildHeaders(),
       body: JSON.stringify(payload),
     })
     return handleResponse<T>(resp)

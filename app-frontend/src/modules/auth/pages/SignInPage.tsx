@@ -5,7 +5,7 @@ const SignInPage = () => {
   return (
     <AuthLayout
       title="Workspace access, kept tight."
-      subtitle="Sign in with your workspace ID or slug and your credentials. Invites prompt a password set."
+      subtitle="Sign in to your account, then choose which workspace to enter or create."
     >
       <SignInForm />
     </AuthLayout>

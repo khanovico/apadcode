@@ -1,10 +1,26 @@
 import { apiClient } from '../../lib/apiClient'
 import { API_PATHS } from '../../consts/apiPaths'
+import { WorkspaceMembership } from '../workspaces/api'
+
+export type User = {
+  id: string
+  email: string
+  name: string
+  status?: string
+}
+
+export type WorkspaceSummary = {
+  id: string
+  name: string
+  slug: string
+  ownerId?: string
+  createdAt?: string
+  updatedAt?: string
+}
 
 export type SignupPayload = {
   name: string
   email: string
-  workspaceName: string
   password: string
 }
 
@@ -17,14 +33,14 @@ export type AcceptInvitePayload = {
 export type SignInPayload = {
   email: string
   password: string
-  workspaceId: string
 }
 
 export type AuthResponse = {
   token?: string
-  user?: unknown
-  workspaceId?: string
+  user?: User
+  workspace?: WorkspaceSummary
   role?: string
+  memberships?: WorkspaceMembership[]
 }
 
 export const authApi = {

@@ -59,6 +59,32 @@ func FindByID(ctx context.Context, id interface{}) (*Workspace, error) {
 	return &w, nil
 }
 
+func FindByIDs(ctx context.Context, ids []primitive.ObjectID) (map[primitive.ObjectID]*Workspace, error) {
+	if len(ids) == 0 {
+		return map[primitive.ObjectID]*Workspace{}, nil
+	}
+
+	coll := dbmongo.GetDatabase().Collection(workspacesCollection)
+	cur, err := coll.Find(ctx, bson.M{"_id": bson.M{"$in": ids}})
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	workspaces := make(map[primitive.ObjectID]*Workspace)
+	for cur.Next(ctx) {
+		var w Workspace
+		if err := cur.Decode(&w); err != nil {
+			return nil, err
+		}
+		workspaces[w.ID] = &w
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	return workspaces, nil
+}
+
 func FindBySlug(ctx context.Context, slug string) (*Workspace, error) {
 	coll := dbmongo.GetDatabase().Collection(workspacesCollection)
 	var w Workspace

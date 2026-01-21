@@ -1,6 +1,8 @@
 import { ChangeEvent, FormEvent, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { authApi } from '../api'
 import { authState } from '../../../state/auth'
+import { workspaceState } from '../../../state/workspace'
 import FormField from '../../../ui/components/FormField'
 
 type InviteForm = {
@@ -16,6 +18,7 @@ const AcceptInviteForm = () => {
     error: '',
     success: '',
   })
+  const navigate = useNavigate()
 
   const update =
     (field: keyof InviteForm) =>
@@ -30,8 +33,19 @@ const AcceptInviteForm = () => {
       .then((res) => {
         if (res?.token) {
           authState.setToken(res.token)
+          if (res.workspace) {
+            workspaceState.set({
+              id: res.workspace.id,
+              slug: res.workspace.slug,
+              name: res.workspace.name,
+              role: res.role,
+            })
+            setStatus({ loading: false, error: '', success: 'Invite accepted. Redirecting…' })
+            navigate(`/${res.workspace.slug}`)
+            return
+          }
         }
-        setStatus({ loading: false, error: '', success: 'Invite accepted. You can sign in now.' })
+        setStatus({ loading: false, error: 'Invite accepted, but workspace is missing.', success: '' })
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Failed to accept invite'

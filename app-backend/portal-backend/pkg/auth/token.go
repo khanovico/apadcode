@@ -9,9 +9,7 @@ import (
 )
 
 type Claims struct {
-	UserID      string `json:"uid"`
-	WorkspaceID string `json:"wid"`
-	Role        string `json:"role"`
+	UserID string `json:"uid"`
 	jwt.RegisteredClaims
 }
 
@@ -27,8 +25,8 @@ func secretKey() (string, error) {
 	return secret, nil
 }
 
-// GenerateToken issues a signed JWT bound to a workspace.
-func GenerateToken(userID, workspaceID, role string, ttl time.Duration) (string, error) {
+// GenerateToken issues a signed JWT bound to a user account.
+func GenerateToken(userID string, ttl time.Duration) (string, error) {
 	secret, err := secretKey()
 	if err != nil {
 		return "", err
@@ -36,9 +34,7 @@ func GenerateToken(userID, workspaceID, role string, ttl time.Duration) (string,
 
 	now := time.Now().UTC()
 	claims := Claims{
-		UserID:      userID,
-		WorkspaceID: workspaceID,
-		Role:        role,
+		UserID: userID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),

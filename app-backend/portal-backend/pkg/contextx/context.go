@@ -12,7 +12,7 @@ const (
 	authContextKey contextKey = "portal-auth-context"
 )
 
-// AuthContext carries the authenticated user and workspace.
+// AuthContext carries the authenticated user and optional workspace scope.
 type AuthContext struct {
 	UserID      primitive.ObjectID
 	WorkspaceID primitive.ObjectID
