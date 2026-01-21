@@ -1,0 +1,92 @@
+import { NavLink, useLocation } from 'react-router-dom'
+import { WorkspaceNavItem } from '../nav'
+import { WorkspaceMembership } from '../api'
+import { useEffect, useMemo, useState } from 'react'
+
+type Props = {
+  workspace: WorkspaceMembership | null
+  navItems: WorkspaceNavItem[]
+}
+
+const WorkspaceSidebar = ({ workspace, navItems }: Props) => {
+  const location = useLocation()
+  const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
+  const isActive = (to: string, exact?: boolean) => {
+    if (exact) {
+      return location.pathname === to
+    }
+    return location.pathname.startsWith(to)
+  }
+
+  const renderItem = (item: WorkspaceNavItem) => {
+    const active = isActive(item.to, item.exact)
+    const hasChildren = !!item.children?.length
+    const isOpen = hasChildren ? openMap[item.to] ?? active : false
+    return (
+      <div key={item.to} className="workspace-nav-group">
+        <NavLink
+          to={item.to}
+          end={item.exact}
+          className={`workspace-nav-item parent ${active ? 'active' : ''}`}
+          onClick={() => {
+            if (hasChildren) {
+              setOpenMap((prev) => ({
+                [item.to]: !isOpen,
+              }))
+            }
+          }}
+        >
+          <span className="workspace-nav-label">{item.label}</span>
+          {hasChildren ? <span className={`chevron ${isOpen ? 'open' : ''}`}>▸</span> : null}
+        </NavLink>
+        {hasChildren ? (
+          <div className={`workspace-nav-children ${isOpen ? 'open' : 'closed'}`}>
+            {item.children!.map((child) => {
+              const childActive = isActive(child.to, child.exact)
+              return (
+                <NavLink
+                  key={child.to}
+                  to={child.to}
+                  end={child.exact}
+                  className={`workspace-nav-item child ${childActive ? 'active' : ''}`}
+                >
+                  <span>{child.label}</span>
+                </NavLink>
+              )
+            })}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  useEffect(() => {
+    const next: Record<string, boolean> = {}
+    navItems.forEach((item) => {
+      if (item.children?.length) {
+        const parentActive = isActive(item.to, item.exact)
+        const childActive = item.children.some((child) => isActive(child.to, child.exact))
+        next[item.to] = parentActive || childActive
+      }
+    })
+    setOpenMap(next)
+  }, [location.pathname, navItems])
+
+  return (
+    <aside className="workspace-sidebar">
+      <div className="workspace-brand">
+        <div className="workspace-logo">{initial}</div>
+        <div>
+          <div className="workspace-name">{workspace?.workspaceName || 'Workspace'}</div>
+          <div className="helper">/{workspace?.workspaceSlug || 'loading'}</div>
+        </div>
+      </div>
+      <nav className="workspace-nav">
+        {navItems.map(renderItem)}
+      </nav>
+    </aside>
+  )
+}
+
+export default WorkspaceSidebar

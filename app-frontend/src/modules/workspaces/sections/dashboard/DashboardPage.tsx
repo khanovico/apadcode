@@ -1,9 +1,9 @@
 import { useOutletContext } from 'react-router-dom'
-import { WorkspaceMembership } from '../api'
+import { WorkspaceMembership } from '../../api'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
-const WorkspaceDashboardPage = () => {
+const DashboardPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
 
   return (
@@ -31,4 +31,4 @@ const WorkspaceDashboardPage = () => {
   )
 }
 
-export default WorkspaceDashboardPage
+export default DashboardPage

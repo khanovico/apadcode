@@ -26,10 +26,10 @@
   --text-muted: #64748b;
   --border-soft: rgba(15, 23, 42, 0.08);
   --border-strong: rgba(15, 23, 42, 0.12);
-  --pill-bg: rgba(148, 163, 184, 0.2);
+  --pill-bg: rgba(148, 163, 184, 0.16);
   --pill-text: #0f172a;
-  --accent-strong: #6366f1;
-  --accent-ghost: rgba(99, 102, 241, 0.12);
+  --accent-strong: #2563eb;
+  --accent-ghost: rgba(37, 99, 235, 0.12);
 }
 
 body.theme-light {
@@ -42,10 +42,10 @@ body.theme-light {
   --text-muted: #64748b;
   --border-soft: rgba(15, 23, 42, 0.08);
   --border-strong: rgba(15, 23, 42, 0.12);
-  --pill-bg: rgba(148, 163, 184, 0.2);
+  --pill-bg: rgba(148, 163, 184, 0.16);
   --pill-text: #0f172a;
-  --accent-strong: #6366f1;
-  --accent-ghost: rgba(99, 102, 241, 0.12);
+  --accent-strong: #2563eb;
+  --accent-ghost: rgba(37, 99, 235, 0.12);
 }
 
 body.theme-dark {
@@ -60,8 +60,8 @@ body.theme-dark {
   --border-strong: rgba(148, 163, 184, 0.32);
   --pill-bg: rgba(148, 163, 184, 0.16);
   --pill-text: #e2e8f0;
-  --accent-strong: #22d3ee;
-  --accent-ghost: rgba(34, 211, 238, 0.12);
+  --accent-strong: #38bdf8;
+  --accent-ghost: rgba(56, 189, 248, 0.12);
 }
 
 *,
@@ -73,9 +73,7 @@ body.theme-dark {
 body {
   margin: 0;
   min-height: 100vh;
-  background: radial-gradient(120% 120% at 10% 20%, rgba(99, 102, 241, 0.12), transparent),
-    radial-gradient(80% 100% at 90% 0%, rgba(45, 212, 191, 0.16), transparent),
-    var(--bg-base);
+  background: var(--bg-base);
   color: var(--text-primary);
 }
 

@@ -32,7 +32,12 @@ export const useWorkspaceAccess = () => {
 
   useEffect(() => {
     let cancelled = false
-    setState((prev) => ({ ...prev, loading: true, error: '' }))
+    setState((prev) => {
+      if (prev.workspace && prev.workspace.workspaceSlug === workspaceSlug) {
+        return { ...prev, loading: false, error: '' }
+      }
+      return { workspace: prev.workspace, loading: true, error: '' }
+    })
     workspaceApi
       .list()
       .then((list) => {
@@ -61,7 +66,7 @@ export const useWorkspaceAccess = () => {
           navigate('/auth/signin', { replace: true })
           return
         }
-        setState({ workspace: null, loading: false, error: message })
+        setState((prev) => ({ ...prev, loading: false, error: message }))
       })
 
     return () => {
