@@ -1,0 +1,83 @@
+import { useEffect, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { workspaceApi, WorkspaceMembership } from '../api'
+import { workspaceState } from '../../../state/workspace'
+import { authState } from '../../../state/auth'
+
+type WorkspaceAccessState = {
+  workspace: WorkspaceMembership | null
+  loading: boolean
+  error: string
+}
+
+export const useWorkspaceAccess = () => {
+  const { workspaceSlug = '' } = useParams()
+  const navigate = useNavigate()
+  const cached = workspaceState.get()
+  const [state, setState] = useState<WorkspaceAccessState>(() => {
+    if (cached && cached.slug === workspaceSlug) {
+      return {
+        workspace: {
+          workspaceId: cached.id,
+          workspaceSlug: cached.slug,
+          workspaceName: cached.name,
+          role: cached.role || 'member',
+        },
+        loading: false,
+        error: '',
+      }
+    }
+    return { workspace: null, loading: true, error: '' }
+  })
+
+  useEffect(() => {
+    let cancelled = false
+    setState((prev) => ({ ...prev, loading: true, error: '' }))
+    workspaceApi
+      .list()
+      .then((list) => {
+        if (cancelled) return
+        const match = list.find((item) => item.workspaceSlug === workspaceSlug)
+        if (!match) {
+          workspaceState.clear()
+          navigate('/workspaces', { replace: true })
+          return
+        }
+        workspaceState.set({
+          id: match.workspaceId,
+          slug: match.workspaceSlug,
+          name: match.workspaceName,
+          role: match.role,
+        })
+        setState({ workspace: match, loading: false, error: '' })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        const message = err instanceof Error ? err.message : 'Failed to load workspace'
+        const statusCode = (err as { status?: number }).status
+        if (statusCode === 401) {
+          authState.clear()
+          workspaceState.clear()
+          navigate('/auth/signin', { replace: true })
+          return
+        }
+        setState({ workspace: null, loading: false, error: message })
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [workspaceSlug, navigate])
+
+  const signOut = () => {
+    authState.clear()
+    workspaceState.clear()
+    navigate('/auth/signin', { replace: true })
+  }
+
+  const switchWorkspace = () => {
+    navigate('/workspaces', { replace: true })
+  }
+
+  return { ...state, signOut, switchWorkspace }
+}

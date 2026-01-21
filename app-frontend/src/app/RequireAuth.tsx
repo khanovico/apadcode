@@ -1,9 +1,9 @@
 import { ReactNode } from 'react'
-import { Navigate, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { authState } from '../state/auth'
 
 type Props = {
-  children: ReactNode
+  children?: ReactNode
 }
 
 const RequireAuth = ({ children }: Props) => {
@@ -14,7 +14,11 @@ const RequireAuth = ({ children }: Props) => {
     return <Navigate to="/auth/signin" replace state={{ from: location }} />
   }
 
-  return <>{children}</>
+  if (children) {
+    return <>{children}</>
+  }
+
+  return <Outlet />
 }
 
 export default RequireAuth
