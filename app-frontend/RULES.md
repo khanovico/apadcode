@@ -4,3 +4,7 @@
 - Keep UI compact and clean; avoid heavy chrome. Use consistent spacing scale and rounded corners.
 - Components should be modular and reusable (e.g., shared buttons, inputs, cards). Avoid mixing layout and business logic in the same file.
 - New pages/components must import shared styles instead of redefining theme variables.
+- Before coding, restate the request as a checklist with “done when” acceptance criteria; verify against it before marking a task done.
+- Smoke-test interactions after layout changes (nav routing, collapse/expand, overlays, default active states) and confirm nothing regressed.
+- Build reusable components first when a pattern will repeat (tables, drawers, nav items) to avoid one-off fixes.
+- Always do a theme and responsiveness pass (light/dark and at least one mobile breakpoint) before calling a UI change complete.
