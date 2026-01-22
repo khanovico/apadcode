@@ -3,11 +3,13 @@ package membership
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
@@ -97,4 +99,123 @@ func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID, skip, 
 		return nil, err
 	}
 	return memberships, nil
+}
+
+type MembersQuery struct {
+	Roles    []string
+	Statuses []string
+	Search   string
+	SortBy   string
+	SortDir  int
+	Skip     int64
+	Limit    int64
+}
+
+type MemberWithUser struct {
+	ID          primitive.ObjectID `bson:"_id"`
+	WorkspaceID primitive.ObjectID `bson:"workspaceId"`
+	UserID      primitive.ObjectID `bson:"userId"`
+	Role        string             `bson:"role"`
+	CreatedAt   time.Time          `bson:"createdAt"`
+	User        struct {
+		ID        primitive.ObjectID `bson:"_id"`
+		Name      string             `bson:"name"`
+		Email     string             `bson:"email"`
+		Status    string             `bson:"status"`
+		CreatedAt time.Time          `bson:"createdAt"`
+	} `bson:"user"`
+}
+
+// ListByWorkspaceWithUsers returns members joined with user data with filtering/sorting.
+// Aggregation starts with workspace match to respect tenant boundaries.
+func ListByWorkspaceWithUsers(ctx context.Context, workspaceID primitive.ObjectID, params MembersQuery) ([]MemberWithUser, int64, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+
+	match := bson.M{
+		"workspaceId": workspaceID,
+	}
+	if len(params.Roles) > 0 {
+		match["role"] = bson.M{"$in": params.Roles}
+	}
+
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: match}},
+		{
+			{Key: "$lookup", Value: bson.M{
+				"from":         "users",
+				"localField":   "userId",
+				"foreignField": "_id",
+				"as":           "user",
+			}},
+		},
+		{{Key: "$unwind", Value: "$user"}},
+	}
+
+	userMatch := bson.M{}
+	if len(params.Statuses) > 0 {
+		userMatch["user.status"] = bson.M{"$in": params.Statuses}
+	}
+	if params.Search != "" {
+		pattern := ".*" + strings.ReplaceAll(params.Search, ".", "\\.") + ".*"
+		reg := primitive.Regex{Pattern: pattern, Options: "i"}
+		userMatch["$or"] = []bson.M{
+			{"user.name": reg},
+			{"user.email": reg},
+		}
+	}
+	if len(userMatch) > 0 {
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: userMatch}})
+	}
+
+	sortField := "createdAt"
+	switch params.SortBy {
+	case "name":
+		sortField = "user.name"
+	case "email":
+		sortField = "user.email"
+	case "joinedAt":
+		sortField = "createdAt"
+	}
+	sortDir := params.SortDir
+	if sortDir != 1 && sortDir != -1 {
+		sortDir = 1
+	}
+
+	pipeline = append(pipeline,
+		bson.D{{Key: "$sort", Value: bson.D{{Key: sortField, Value: sortDir}}}},
+		bson.D{{Key: "$facet", Value: bson.M{
+			"items": []bson.M{
+				{"$skip": params.Skip},
+				{"$limit": params.Limit},
+			},
+			"total": []bson.M{{"$count": "count"}},
+		}}},
+	)
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer cur.Close(ctx)
+
+	type facetResult struct {
+		Items []MemberWithUser `bson:"items"`
+		Total []struct {
+			Count int64 `bson:"count"`
+		} `bson:"total"`
+	}
+
+	var results []facetResult
+	if err := cur.All(ctx, &results); err != nil {
+		return nil, 0, err
+	}
+	if len(results) == 0 {
+		return []MemberWithUser{}, 0, nil
+	}
+
+	total := int64(0)
+	if len(results[0].Total) > 0 {
+		total = results[0].Total[0].Count
+	}
+	return results[0].Items, total, nil
 }

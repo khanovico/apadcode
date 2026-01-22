@@ -171,6 +171,11 @@ func createWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 // @Param workspaceId path string true "Workspace ID"
 // @Param page query int false "Page number (starting at 1)"
 // @Param pageSize query int false "Page size (max 100)"
+// @Param q query string false "Search by name or email (case-insensitive)"
+// @Param roles query string false "Comma separated roles (owner,admin,member)"
+// @Param statuses query string false "Comma separated statuses (active,invited)"
+// @Param sort query string false "Sort field: name, email, joinedAt"
+// @Param dir query string false "Sort direction: asc or desc"
 // @Success 200 {object} paginatedMembersResponse
 // @Failure 400 {object} httputil.ErrorResponse
 // @Failure 401 {object} httputil.ErrorResponse
@@ -185,6 +190,9 @@ func listMembersHandler(w http.ResponseWriter, r *http.Request) {
 
 	page := int64(1)
 	pageSize := int64(10)
+	sortBy := r.URL.Query().Get("sort")
+	sortDir := strings.ToLower(r.URL.Query().Get("dir"))
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
 
 	if p := r.URL.Query().Get("page"); p != "" {
 		if val, err := strconv.ParseInt(p, 10, 64); err == nil && val > 0 {
@@ -197,44 +205,58 @@ func listMembersHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	skip := (page - 1) * pageSize
+	roles := parseCommaList(r.URL.Query().Get("roles"))
+	statuses := parseCommaList(r.URL.Query().Get("statuses"))
 
-	total, err := membership.CountByWorkspace(r.Context(), authCtx.WorkspaceID)
-	if err != nil {
-		log4v.WithError(err).Error("failed to count members")
-		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
-		return
+	validRoles := map[string]bool{
+		membership.RoleOwner: true,
+		membership.RoleAdmin: true,
+		membership.RoleMember: true,
+	}
+	roles = filterList(roles, validRoles)
+
+	validStatuses := map[string]bool{
+		user.StatusActive:  true,
+		user.StatusInvited: true,
+	}
+	statuses = filterList(statuses, validStatuses)
+
+	if sortBy != "name" && sortBy != "email" && sortBy != "joinedAt" {
+		sortBy = "name"
+	}
+	dirVal := 1
+	if sortDir == "desc" {
+		dirVal = -1
 	}
 
-	members, err := membership.ListByWorkspace(r.Context(), authCtx.WorkspaceID, skip, pageSize)
+	skip := (page - 1) * pageSize
+
+	query := membership.MembersQuery{
+		Roles:    roles,
+		Statuses: statuses,
+		Search:   search,
+		SortBy:   sortBy,
+		SortDir:  dirVal,
+		Skip:     skip,
+		Limit:    pageSize,
+	}
+
+	members, total, err := membership.ListByWorkspaceWithUsers(r.Context(), authCtx.WorkspaceID, query)
 	if err != nil {
 		log4v.WithError(err).Error("failed to list members")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
 		return
 	}
 
-	userIDs := make([]primitive.ObjectID, 0, len(members))
-	for _, m := range members {
-		userIDs = append(userIDs, m.UserID)
-	}
-
-	usersMap, err := user.FindByIDs(r.Context(), userIDs)
-	if err != nil {
-		log4v.WithError(err).Error("failed to fetch users for members")
-		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
-		return
-	}
-
 	items := make([]memberResponse, 0, len(members))
 	for _, m := range members {
-		u := usersMap[m.UserID]
 		items = append(items, memberResponse{
 			ID:           m.ID.Hex(),
 			WorkspaceID:  m.WorkspaceID.Hex(),
 			UserID:       m.UserID.Hex(),
-			UserName:     u.Name,
-			UserEmail:    u.Email,
-			UserStatus:   u.Status,
+			UserName:     m.User.Name,
+			UserEmail:    m.User.Email,
+			UserStatus:   m.User.Status,
 			Role:         m.Role,
 			JoinedAtUnix: m.CreatedAt.Unix(),
 		})
@@ -351,4 +373,33 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		"expiresAt":   inv.ExpiresAt,
 		"userId":      invitee.ID.Hex(),
 	})
+}
+
+func parseCommaList(val string) []string {
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return []string{}
+	}
+	parts := strings.Split(val, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func filterList(list []string, allowed map[string]bool) []string {
+	if len(list) == 0 {
+		return list
+	}
+	out := make([]string, 0, len(list))
+	for _, val := range list {
+		if allowed[val] {
+			out = append(out, val)
+		}
+	}
+	return out
 }

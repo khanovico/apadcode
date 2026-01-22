@@ -423,6 +423,26 @@ paths:
         in: query
         name: pageSize
         type: integer
+      - description: Search by name or email (case-insensitive)
+        in: query
+        name: q
+        type: string
+      - description: Comma separated roles (owner,admin,member)
+        in: query
+        name: roles
+        type: string
+      - description: Comma separated statuses (active,invited)
+        in: query
+        name: statuses
+        type: string
+      - description: 'Sort field: name, email, joinedAt'
+        in: query
+        name: sort
+        type: string
+      - description: 'Sort direction: asc or desc'
+        in: query
+        name: dir
+        type: string
       produces:
       - application/json
       responses:

@@ -3,9 +3,10 @@ import { useOutletContext } from 'react-router-dom'
 import { workspaceApi, WorkspaceMembership, WorkspaceMember, PaginatedMembers } from '../../api'
 import Drawer from '../../../../ui/components/Drawer'
 import Button from '../../../../ui/components/Button'
-import Table, { Column } from '../../../../ui/components/Table'
+import Table, { Column } from '../../../../ui/components/table'
 import Pagination from '../../../../ui/components/Pagination'
 import Avatar from '../../../../ui/components/Avatar'
+import { FilterHeader, toggleFilter } from '../../../../ui/components/table/filters'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
@@ -17,6 +18,12 @@ const UsersPage = () => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<WorkspaceMember | null>(null)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [roleFilters, setRoleFilters] = useState<string[]>([])
+  const [statusFilters, setStatusFilters] = useState<string[]>([])
+  const [sortKey, setSortKey] = useState<'name' | 'email' | 'joinedAt'>('name')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
 
   const isPrivileged = useMemo(() => workspace.role === 'owner' || workspace.role === 'admin', [workspace.role])
 
@@ -25,25 +32,64 @@ const UsersPage = () => {
     setLoading(true)
     setError('')
     workspaceApi
-      .members(workspace.workspaceId, page, pageSize)
+      .members(workspace.workspaceId, page, pageSize, {
+        search: search || undefined,
+        roles: roleFilters,
+        statuses: statusFilters,
+        sortBy: sortKey,
+        sortDir,
+      })
       .then((res) => setData(res))
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load members'
         setError(msg)
       })
       .finally(() => setLoading(false))
-  }, [workspace.workspaceId, page])
+  }, [workspace.workspaceId, page, search, roleFilters, statusFilters, sortKey, sortDir])
 
   const rows = data?.items ?? []
   const totalPages = data?.totalPages ?? 0
 
   const columns: Column<WorkspaceMember>[] = [
-    { key: 'name', label: 'Name' },
-    { key: 'email', label: 'Email' },
-    { key: 'role', label: 'Role', render: (row) => <span className="chip">{row.role}</span> },
-    { key: 'status', label: 'Status' },
-    { key: 'joinedAt', label: 'Joined', render: (row) => new Date(row.joinedAt * 1000).toLocaleDateString() },
+    { key: 'name', label: 'Name', sortable: true },
+    { key: 'email', label: 'Email', sortable: true },
+    {
+      key: 'role',
+      label: (
+        <FilterHeader
+          title="Role"
+          options={['owner', 'admin', 'member']}
+          selected={roleFilters}
+          onToggle={(val) => toggleFilter(val, roleFilters, setRoleFilters)}
+        />
+      ),
+      render: (row) => <span className="chip">{row.role}</span>,
+    },
+    {
+      key: 'status',
+      label: (
+        <FilterHeader
+          title="Status"
+          options={['active', 'invited']}
+          selected={statusFilters}
+          onToggle={(val) => toggleFilter(val, statusFilters, setStatusFilters)}
+        />
+      ),
+      render: (row) => <span className="chip subtle">{row.status}</span>,
+    },
+    { key: 'joinedAt', label: 'Joined', sortable: true, render: (row) => new Date(row.joinedAt * 1000).toLocaleDateString() },
   ]
+
+  const handleSort = (key: string) => {
+    if (key === sortKey) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'))
+    } else {
+      const defaultDir = key === 'joinedAt' ? 'desc' : 'asc'
+      setSortKey(key as typeof sortKey)
+      setSortDir(defaultDir)
+    }
+    setPage(1)
+  }
 
   return (
     <div className="panel">
@@ -55,7 +101,47 @@ const UsersPage = () => {
         </div>
       </div>
 
-      <Table columns={columns} rows={rows} loading={loading} emptyMessage="No members yet." onRowClick={setSelected} />
+      <div className="table-toolbar">
+        <div className="table-search">
+          <input
+            type="search"
+            placeholder="Search name or email"
+            value={searchInput}
+            onChange={(e) => {
+              setSearchInput(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                setSearch(searchInput)
+                setPage(1)
+              }
+            }}
+          />
+          <Button
+            variant="primary"
+            className="small"
+            style={{ marginLeft: 8 }}
+            disabled={searchInput === search}
+            onClick={() => {
+              setSearch(searchInput)
+              setPage(1)
+            }}
+          >
+            Search
+          </Button>
+        </div>
+      </div>
+
+      <Table
+        columns={columns}
+        rows={rows}
+        loading={loading}
+        emptyMessage="No members yet."
+        onRowClick={setSelected}
+        sortKey={sortKey}
+        sortDir={sortDir}
+        onSort={handleSort}
+      />
 
       <Pagination
         page={page}
