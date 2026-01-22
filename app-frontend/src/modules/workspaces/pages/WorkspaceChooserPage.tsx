@@ -98,10 +98,7 @@ const WorkspaceChooserPage = () => {
         <div className="card-header">
           <div>
             <div className="pill">Workspace access</div>
-            <h1 className="card-title">Choose where to work</h1>
-            <p className="card-subtitle">
-              Select one of your workspaces or start a new one. You can switch anytime.
-            </p>
+            <h1 className="card-title">Choose Workspace</h1>
           </div>
           <button className="button ghost" type="button" onClick={handleSignOut}>
             Sign out
@@ -148,10 +145,9 @@ const WorkspaceChooserPage = () => {
               value={createName}
               onChange={updateName}
               placeholder="Product Design"
-              helper="We will generate a slug and make you the owner."
             />
             <div className="actions">
-              <div className="helper">Owners can invite teammates and manage permissions.</div>
+              <div className="helper"></div>
               <button className="button primary" type="submit" disabled={creating}>
                 {creating ? 'Creating...' : 'Create workspace'}
               </button>
