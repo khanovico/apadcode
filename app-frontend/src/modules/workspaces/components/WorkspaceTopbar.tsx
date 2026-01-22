@@ -6,11 +6,12 @@ import { WorkspaceMembership } from '../api'
 type Props = {
   activeLabel: string
   workspace: WorkspaceMembership | null
+  onToggleSidebar: () => void
   onSwitchWorkspace: () => void
   onSignOut: () => void
 }
 
-const WorkspaceTopbar = ({ activeLabel, workspace, onSwitchWorkspace, onSignOut }: Props) => {
+const WorkspaceTopbar = ({ activeLabel, workspace, onToggleSidebar, onSwitchWorkspace, onSignOut }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
 
@@ -20,6 +21,9 @@ const WorkspaceTopbar = ({ activeLabel, workspace, onSwitchWorkspace, onSignOut 
   return (
     <header className="workspace-topbar">
       <div className="workspace-topbar-left">
+        <button className="workspace-menu-button" type="button" onClick={onToggleSidebar} aria-label="Toggle navigation">
+          ☰
+        </button>
         <div className="workspace-crumb">
           <span className="helper">{activeLabel}</span>
           <strong>{workspace?.workspaceName || 'Loading...'}</strong>

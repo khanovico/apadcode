@@ -6,9 +6,11 @@ import { useEffect, useMemo, useState } from 'react'
 type Props = {
   workspace: WorkspaceMembership | null
   navItems: WorkspaceNavItem[]
+  isOpen?: boolean
+  onNavigate?: () => void
 }
 
-const WorkspaceSidebar = ({ workspace, navItems }: Props) => {
+const WorkspaceSidebar = ({ workspace, navItems, isOpen = false, onNavigate }: Props) => {
   const location = useLocation()
   const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
@@ -29,11 +31,14 @@ const WorkspaceSidebar = ({ workspace, navItems }: Props) => {
           to={item.to}
           end={item.exact}
           className={`workspace-nav-item parent ${active ? 'active' : ''}`}
-          onClick={() => {
+          onClick={(e) => {
             if (hasChildren) {
+              e.preventDefault()
               setOpenMap((prev) => ({
                 [item.to]: !isOpen,
               }))
+            } else if (onNavigate) {
+              onNavigate()
             }
           }}
         >
@@ -50,6 +55,9 @@ const WorkspaceSidebar = ({ workspace, navItems }: Props) => {
                   to={child.to}
                   end={child.exact}
                   className={`workspace-nav-item child ${childActive ? 'active' : ''}`}
+                  onClick={() => {
+                    if (onNavigate) onNavigate()
+                  }}
                 >
                   <span>{child.label}</span>
                 </NavLink>
@@ -74,7 +82,7 @@ const WorkspaceSidebar = ({ workspace, navItems }: Props) => {
   }, [location.pathname, navItems])
 
   return (
-    <aside className="workspace-sidebar">
+    <aside className={`workspace-sidebar ${isOpen ? 'open' : ''}`}>
       <div className="workspace-brand">
         <div className="workspace-logo">{initial}</div>
         <div>

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { useWorkspaceAccess } from '../hooks/useWorkspaceAccess'
 import WorkspaceSidebar from '../components/WorkspaceSidebar'
@@ -9,20 +9,29 @@ const WorkspaceLayout = () => {
   const { workspace, loading, error, signOut, switchWorkspace } = useWorkspaceAccess()
   const location = useLocation()
   const navItems = useMemo(() => buildWorkspaceNav(workspace?.workspaceSlug || ''), [workspace?.workspaceSlug])
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const activeLabel = useMemo(() => {
     const match = navItems.find((item) => location.pathname.startsWith(item.to))
     return match?.label || 'Workspace'
   }, [location.pathname, navItems])
 
+  const closeSidebar = () => setSidebarOpen(false)
+
+  // close mobile sidebar when navigation changes
+  useEffect(() => {
+    closeSidebar()
+  }, [location.pathname])
+
   return (
-    <div className="workspace-shell">
-      <WorkspaceSidebar workspace={workspace} navItems={navItems} />
+    <div className={`workspace-shell ${sidebarOpen ? 'nav-open' : ''}`}>
+      <WorkspaceSidebar workspace={workspace} navItems={navItems} isOpen={sidebarOpen} onNavigate={closeSidebar} />
 
       <div className="workspace-main">
         <WorkspaceTopbar
           activeLabel={activeLabel}
           workspace={workspace}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
           onSwitchWorkspace={switchWorkspace}
           onSignOut={signOut}
         />
@@ -52,6 +61,8 @@ const WorkspaceLayout = () => {
           )}
         </main>
       </div>
+
+      <div className={`workspace-sidebar-backdrop ${sidebarOpen ? 'show' : ''}`} onClick={closeSidebar} />
     </div>
   )
 }
