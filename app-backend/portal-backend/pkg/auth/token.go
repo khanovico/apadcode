@@ -9,8 +9,16 @@ import (
 )
 
 type Claims struct {
-	UserID string `json:"uid"`
+	UserID          string               `json:"uid"`
+	Perms           []string             `json:"perms,omitempty"`
+	WorkspacePerms  []WorkspacePermClaim `json:"wps,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// WorkspacePermClaim encodes permissions for a workspace.
+type WorkspacePermClaim struct {
+	WorkspaceID string   `json:"wid"`
+	Perms       []string `json:"perms"`
 }
 
 var (
@@ -26,7 +34,7 @@ func secretKey() (string, error) {
 }
 
 // GenerateToken issues a signed JWT bound to a user account.
-func GenerateToken(userID string, ttl time.Duration) (string, error) {
+func GenerateToken(userID string, perms []string, workspacePerms []WorkspacePermClaim, ttl time.Duration) (string, error) {
 	secret, err := secretKey()
 	if err != nil {
 		return "", err
@@ -34,7 +42,9 @@ func GenerateToken(userID string, ttl time.Duration) (string, error) {
 
 	now := time.Now().UTC()
 	claims := Claims{
-		UserID: userID,
+		UserID:         userID,
+		Perms:          perms,
+		WorkspacePerms: workspacePerms,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),

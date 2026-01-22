@@ -75,3 +75,21 @@ func MarkAccepted(ctx context.Context, id interface{}) error {
 	})
 	return err
 }
+
+func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID) ([]Invite, error) {
+	coll := dbmongo.GetDatabase().Collection(invitesCollection)
+	cur, err := coll.Find(ctx, bson.M{
+		"workspaceId": workspaceID,
+		"acceptedAt":  bson.M{"$exists": false},
+	})
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var invites []Invite
+	if err := cur.All(ctx, &invites); err != nil {
+		return nil, err
+	}
+	return invites, nil
+}

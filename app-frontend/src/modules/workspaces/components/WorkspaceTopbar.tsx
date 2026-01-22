@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import ThemeToggle from '@ui/components/ThemeToggle'
 import Button from '@ui/components/Button'
 import { WorkspaceMembership } from '../api'
@@ -14,10 +14,31 @@ type Props = {
 
 const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorkspace, onSignOut }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement | null>(null)
   const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
 
   const toggleMenu = () => setMenuOpen((open) => !open)
   const closeMenu = () => setMenuOpen(false)
+
+  const handleSwitch = () => {
+    closeMenu()
+    onSwitchWorkspace()
+  }
+
+  const handleSignOut = () => {
+    closeMenu()
+    onSignOut()
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const handleClick = (e: MouseEvent) => {
+      if (menuRef.current && e.target instanceof Node && menuRef.current.contains(e.target)) return
+      closeMenu()
+    }
+    document.addEventListener('mousedown', handleClick)
+    return () => document.removeEventListener('mousedown', handleClick)
+  }, [menuOpen])
 
   return (
     <header className="workspace-topbar">
@@ -36,17 +57,17 @@ const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorks
       </div>
       <div className="workspace-topbar-actions">
         <ThemeToggle />
-        <div className="user-menu" onBlur={closeMenu} tabIndex={-1}>
+        <div className="user-menu" ref={menuRef}>
           <Button variant="ghost" type="button" onClick={toggleMenu} className="user-menu-button">
             <span className="avatar">{initial}</span>
             <span className="chevron">▾</span>
           </Button>
           {menuOpen ? (
             <div className="user-menu-dropdown">
-              <Button variant="ghost" type="button" onClick={() => { closeMenu(); onSwitchWorkspace() }}>
+              <Button variant="ghost" type="button" onClick={handleSwitch}>
                 Switch workspace
               </Button>
-              <Button variant="ghost" type="button" onClick={() => { closeMenu(); onSignOut() }}>
+              <Button variant="ghost" type="button" onClick={handleSignOut}>
                 Sign out
               </Button>
             </div>

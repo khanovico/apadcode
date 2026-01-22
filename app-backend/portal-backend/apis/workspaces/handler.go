@@ -3,7 +3,9 @@ package workspaces
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +23,7 @@ import (
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/mail"
 )
 
 const defaultInviteTTL = 7 * 24 * time.Hour
@@ -340,6 +343,18 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// prevent duplicate membership
+	existingMembership, err := membership.FindByUserAndWorkspace(r.Context(), invitee.ID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to check existing membership")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create invite")
+		return
+	}
+	if existingMembership != nil {
+		httputil.RespondError(w, http.StatusConflict, "user is already a member of this workspace")
+		return
+	}
+
 	ttl := defaultInviteTTL
 	if req.ExpiresInHours > 0 {
 		ttl = time.Duration(req.ExpiresInHours) * time.Hour
@@ -361,6 +376,21 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		log4v.WithError(err).Error("failed to create invite")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not create invite")
+		return
+	}
+
+	// create membership placeholder so invited users surface in member list
+	if err := membership.Create(r.Context(), &membership.Membership{
+		WorkspaceID: authCtx.WorkspaceID,
+		UserID:      invitee.ID,
+		Role:        role,
+	}); err != nil && !errors.Is(err, membership.ErrMembershipExists) {
+		log4v.WithError(err).Warn("failed to create membership for invitee")
+	}
+
+	if err := sendInviteEmail(inv.Email, inv.Token, req.Role); err != nil {
+		log4v.WithError(err).Error("failed to send invite email")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not send invite email")
 		return
 	}
 
@@ -402,4 +432,29 @@ func filterList(list []string, allowed map[string]bool) []string {
 		}
 	}
 	return out
+}
+
+func sendInviteEmail(email, token, role string) error {
+	host := os.Getenv("SMTP_SERVER")
+	portStr := os.Getenv("SMTP_PORT")
+	username := os.Getenv("EMAIL_SENDER")
+	password := os.Getenv("EMAIL_PWD")
+	from := username
+
+	port, _ := strconv.Atoi(portStr)
+
+	client, err := mail.NewClient(mail.Config{
+		Host:     host,
+		Port:     port,
+		Username: username,
+		Password: password,
+		From:     from,
+	})
+	if err != nil {
+		return err
+	}
+
+	subject := "APADCode portal invite"
+	body := fmt.Sprintf("You have been invited to APADCode portal as %s.\n\nUse this link to accept: %s\n", role, token)
+	return client.Send([]string{email}, subject, body)
 }

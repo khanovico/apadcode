@@ -9,6 +9,9 @@ import Avatar from '@ui/components/Avatar'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 import { Link } from 'react-router-dom'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import { useToast } from '@ui/components/ToastContext'
+import { hasPermission } from '@lib/permissions'
+import { PERMISSIONS } from '@consts/permissions'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
@@ -18,7 +21,6 @@ const UsersPage = () => {
   const pageSize = 10
   const [data, setData] = useState<PaginatedMembers | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [selected, setSelected] = useState<WorkspaceMember | null>(null)
   const [searchInput, setSearchInput] = useState('')
   const [search, setSearch] = useState('')
@@ -26,13 +28,17 @@ const UsersPage = () => {
   const [statusFilters, setStatusFilters] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<'name' | 'email' | 'joinedAt'>('name')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
+  const { push } = useToast()
 
   const isPrivileged = useMemo(() => workspace.role === 'owner' || workspace.role === 'admin', [workspace.role])
+  const canInvite = useMemo(
+    () => hasPermission(PERMISSIONS.MEMBER_INVITE, workspace.workspaceId),
+    [workspace.workspaceId, workspace.role],
+  )
 
   useEffect(() => {
     if (!workspace.workspaceId) return
     setLoading(true)
-    setError('')
     workspaceApi
       .members(workspace.workspaceId, page, pageSize, {
         search: search || undefined,
@@ -44,7 +50,7 @@ const UsersPage = () => {
       .then((res) => setData(res))
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load members'
-        setError(msg)
+        push(msg, 'error')
       })
       .finally(() => setLoading(false))
   }, [workspace.workspaceId, page, search, roleFilters, statusFilters, sortKey, sortDir])
@@ -132,11 +138,13 @@ const UsersPage = () => {
             Search
           </Button>
         </div>
-        <div style={{ marginLeft: 'auto' }}>
-          <Link className="button primary" to={WORKSPACE_ROUTES.inviteMember(workspace.workspaceSlug)}>
-            Invite new member
-          </Link>
-        </div>
+        {canInvite ? (
+          <div style={{ marginLeft: 'auto' }}>
+            <Link className="button primary" to={WORKSPACE_ROUTES.inviteMember(workspace.workspaceSlug)}>
+              Invite new member
+            </Link>
+          </div>
+        ) : null}
       </div>
 
       <Table
@@ -156,7 +164,6 @@ const UsersPage = () => {
         onPrev={() => setPage((p) => Math.max(1, p - 1))}
         onNext={() => setPage((p) => (totalPages && p < totalPages ? p + 1 : p))}
       />
-      {error ? <div className="helper" style={{ color: '#ef4444' }}>{error}</div> : null}
 
       <Drawer
         title=""

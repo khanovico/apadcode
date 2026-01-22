@@ -3,38 +3,38 @@ import { Link, useOutletContext, useNavigate } from 'react-router-dom'
 import Button from '@ui/components/Button'
 import { workspaceApi, WorkspaceMembership } from '../../api'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import { useToast } from '@ui/components/ToastContext'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
 const InviteMemberPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
   const navigate = useNavigate()
+  const { push } = useToast()
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('member')
   const [expiresInHours, setExpiresInHours] = useState(72)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+  const [emailError, setEmailError] = useState('')
 
   const submit = async () => {
     if (!email) {
-      setError('Email is required')
+      setEmailError('Email is required')
       return
     }
+    setEmailError('')
     setLoading(true)
-    setError('')
-    setSuccess('')
     try {
       await workspaceApi.inviteMember(workspace.workspaceId, {
         email,
         role,
         expiresInHours,
       })
-      setSuccess('Invitation sent')
-      setEmail('')
+      navigate(WORKSPACE_ROUTES.users(workspace.workspaceSlug))
+      push('Invitation sent', 'success')
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to send invite'
-      setError(msg)
+      push(msg, 'error')
     } finally {
       setLoading(false)
     }
@@ -58,6 +58,7 @@ const InviteMemberPage = () => {
       <div className="form-stack" style={{ maxWidth: 420 }}>
         <label className="field">
           <span>Email</span>
+          {emailError ? <span className="helper" style={{ color: '#ef4444' }}>{emailError}</span> : null}
           <input
             className="input"
             type="email"
@@ -86,9 +87,6 @@ const InviteMemberPage = () => {
             onChange={(e) => setExpiresInHours(Number(e.target.value))}
           />
         </label>
-
-        {error ? <div className="helper" style={{ color: '#ef4444' }}>{error}</div> : null}
-        {success ? <div className="helper" style={{ color: '#16a34a' }}>{success}</div> : null}
 
         <div className="actions">
           <Button variant="primary" onClick={submit} disabled={loading}>

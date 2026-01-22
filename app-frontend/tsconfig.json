@@ -10,7 +10,8 @@
       "@ui/*": ["ui/*"],
       "@modules/*": ["modules/*"],
       "@consts/*": ["consts/*"],
-      "@state/*": ["state/*"]
+      "@state/*": ["state/*"],
+      "@lib/*": ["lib/*"]
     },
     "skipLibCheck": true,
     "moduleResolution": "Bundler",

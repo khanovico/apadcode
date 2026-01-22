@@ -651,6 +651,68 @@
 .filter-option:hover {
   background: var(--pill-bg);
 }
+
+.toast-viewport {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: grid;
+  gap: 10px;
+  z-index: 3000;
+  max-width: min(360px, 90vw);
+}
+
+.toast {
+  border: 1px solid var(--border-soft);
+  background: var(--card-bg);
+  color: var(--text-primary);
+  border-left: 4px solid var(--accent-strong);
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
+  padding: 10px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(8px);
+  animation: toast-in 0.18s ease forwards;
+}
+
+.toast button {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.toast.toast-success {
+  border-left-color: #16a34a;
+}
+
+.toast.toast-error {
+  border-left-color: #ef4444;
+}
+
+.toast.toast-warning {
+  border-left-color: #f59e0b;
+}
+
+.toast.toast-info {
+  border-left-color: var(--accent-strong);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 .data-table tr:last-child td {
   border-bottom: none;
 }
@@ -752,20 +814,23 @@
   background: var(--card-bg);
   border: 1px solid var(--border-soft);
   border-radius: 12px;
-  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
-  padding: 6px;
-  min-width: 180px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.16);
+  padding: 8px;
+  min-width: 190px;
   display: grid;
+  gap: 6px;
+  z-index: 50;
 }
 
 .user-menu-dropdown button {
   border: none;
-  background: transparent;
-  padding: 10px;
+  background: var(--card-bg);
+  padding: 10px 12px;
   text-align: left;
   cursor: pointer;
   color: var(--text-primary);
   border-radius: 10px;
+  width: 100%;
 }
 
 .user-menu-dropdown button:hover {

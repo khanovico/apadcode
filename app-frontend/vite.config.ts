@@ -13,6 +13,7 @@ export default defineConfig({
       '@modules': path.resolve(__dirname, 'src/modules'),
       '@consts': path.resolve(__dirname, 'src/consts'),
       '@state': path.resolve(__dirname, 'src/state'),
+      '@lib': path.resolve(__dirname, 'src/lib'),
     },
   },
   server: {

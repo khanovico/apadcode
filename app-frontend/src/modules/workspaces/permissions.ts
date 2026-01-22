@@ -1,0 +1,10 @@
+const rolePermissions: Record<string, string[]> = {
+  owner: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view'],
+  admin: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view'],
+  member: ['view'],
+}
+
+export const hasPermission = (role: string, perm: string) => {
+  const perms = rolePermissions[role] || []
+  return perms.includes(perm)
+}

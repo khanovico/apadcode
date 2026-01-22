@@ -14,6 +14,7 @@ import (
 	"github.com/apadlab/portal-backend/middlewares"
 	"github.com/apadlab/portal-backend/models/invite"
 	"github.com/apadlab/portal-backend/models/membership"
+	"github.com/apadlab/portal-backend/models/permissions"
 	"github.com/apadlab/portal-backend/models/user"
 	"github.com/apadlab/portal-backend/models/workspace"
 	"github.com/apadlab/portal-backend/pkg/auth"
@@ -127,7 +128,7 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := auth.GenerateToken(u.ID.Hex(), tokenTTL)
+	token, err := issueTokenWithWorkspacePerms(u.ID.Hex(), memberResp, tokenTTL)
 	if err != nil {
 		log4v.WithError(err).Error("failed to sign token")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
@@ -192,7 +193,7 @@ func loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := auth.GenerateToken(u.ID.Hex(), tokenTTL)
+	token, err := issueTokenWithWorkspacePerms(u.ID.Hex(), memberResp, tokenTTL)
 	if err != nil {
 		log4v.WithError(err).Error("failed to sign token")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
@@ -356,7 +357,8 @@ func acceptInviteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := auth.GenerateToken(u.ID.Hex(), tokenTTL)
+	memberResp, _ := buildWorkspaceMemberships(r.Context(), u.ID)
+	token, err := issueTokenWithWorkspacePerms(u.ID.Hex(), memberResp, tokenTTL)
 	if err != nil {
 		log4v.WithError(err).Error("failed to sign token")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not issue token")
@@ -446,4 +448,16 @@ func buildWorkspaceMemberships(ctx context.Context, userID primitive.ObjectID) (
 	}
 
 	return resp, nil
+}
+
+func issueTokenWithWorkspacePerms(userID string, memberships []workspaceMembershipResponse, ttl time.Duration) (string, error) {
+	workspacePerms := make([]auth.WorkspacePermClaim, 0, len(memberships))
+	for _, m := range memberships {
+		perms := permissions.List(m.Role)
+		workspacePerms = append(workspacePerms, auth.WorkspacePermClaim{
+			WorkspaceID: m.WorkspaceID,
+			Perms:       perms,
+		})
+	}
+	return auth.GenerateToken(userID, []string{}, workspacePerms, ttl)
 }
