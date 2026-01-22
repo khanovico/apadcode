@@ -17,7 +17,6 @@ const ThemeToggle = ({ theme: themeProp, onToggle }: Props) => {
   return (
     <button className="theme-toggle" type="button" onClick={toggle}>
       <span aria-hidden="true">{theme === 'light' ? '🌞' : '🌙'}</span>
-      <span>{theme === 'light' ? 'Light' : 'Dark'} mode</span>
     </button>
   )
 }
