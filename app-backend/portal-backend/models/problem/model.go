@@ -1,30 +1,37 @@
 package problem
 
-import "go.mongodb.org/mongo-driver/bson/primitive"
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson/primitive"
+)
+
+const (
+	StatusDraft     = "draft"
+	StatusPublished = "published"
+)
+
+type Sample struct {
+	Input  string `bson:"input" json:"input"`
+	Output string `bson:"output" json:"output"`
+}
 
 type Problem struct {
 	ID          primitive.ObjectID `bson:"_id,omitempty" json:"id"`
+	WorkspaceID primitive.ObjectID `bson:"workspaceId" json:"workspaceId"`
+	ParentID    *primitive.ObjectID `bson:"parentId,omitempty" json:"parentId,omitempty"`
 	Title       string             `bson:"title" json:"title"`
-	Description string             `bson:"description" json:"description"`
+	Status      string             `bson:"status" json:"status"`
+	Version     int                `bson:"version" json:"version"`
 	Difficulty  string             `bson:"difficulty" json:"difficulty"`
-	Constraints string             `bson:"constraints" json:"constraints"`
-	Examples    []Example          `bson:"examples" json:"examples"`
-	Languages   []LanguageData     `bson:"languages" json:"languages"`
-}
-
-type Example struct {
-	Input       string `bson:"input" json:"input"`
-	Output      string `bson:"output" json:"output"`
-	Explanation string `bson:"explanation,omitempty" json:"explanation,omitempty"`
-}
-
-type LanguageData struct {
-	Language string     `bson:"language" json:"language"`
-	Code     string     `bson:"code" json:"code"`
-	TestCases []TestCase `bson:"test_cases" json:"test_cases"`
-}
-
-type TestCase struct {
-	Input    string `bson:"input" json:"input"`
-	Expected string `bson:"expected" json:"expected"`
+	Tags        []string           `bson:"tags" json:"tags"`
+	TimeLimit   int                `bson:"timeLimitMinutes" json:"timeLimitMinutes"`
+	Description string             `bson:"description" json:"description"`
+	InputSpec   string             `bson:"inputSpec" json:"inputSpec"`
+    OutputSpec  string             `bson:"outputSpec" json:"outputSpec"`
+    Constraints string             `bson:"constraints" json:"constraints"`
+    Samples     []Sample           `bson:"samples" json:"samples"`
+    CreatedBy   primitive.ObjectID `bson:"createdBy" json:"createdBy"`
+    CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`
+    UpdatedAt   time.Time          `bson:"updatedAt" json:"updatedAt"`
 }

@@ -49,7 +49,7 @@ definitions:
       message:
         type: string
     type: object
-  workspaces.createInviteRequest:
+  invites.createInviteRequest:
     properties:
       email:
         type: string
@@ -58,12 +58,7 @@ definitions:
       role:
         type: string
     type: object
-  workspaces.createWorkspaceRequest:
-    properties:
-      name:
-        type: string
-    type: object
-  workspaces.memberResponse:
+  members.memberResponse:
     properties:
       email:
         type: string
@@ -82,11 +77,11 @@ definitions:
       workspaceId:
         type: string
     type: object
-  workspaces.paginatedMembersResponse:
+  members.paginatedMembersResponse:
     properties:
       items:
         items:
-          $ref: '#/definitions/workspaces.memberResponse'
+          $ref: '#/definitions/members.memberResponse'
         type: array
       page:
         type: integer
@@ -96,6 +91,94 @@ definitions:
         type: integer
       totalPages:
         type: integer
+    type: object
+  problems.paginatedProblemsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/problems.problemResponse'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+      totalPages:
+        type: integer
+    type: object
+  problems.problemRequest:
+    properties:
+      constraints:
+        type: string
+      description:
+        type: string
+      difficulty:
+        type: string
+      inputSpec:
+        type: string
+      outputSpec:
+        type: string
+      samples:
+        items:
+          additionalProperties:
+            type: string
+          type: object
+        type: array
+      tags:
+        items:
+          type: string
+        type: array
+      timeLimitMinutes:
+        type: integer
+      title:
+        type: string
+    type: object
+  problems.problemResponse:
+    properties:
+      constraints:
+        type: string
+      createdAt:
+        type: integer
+      description:
+        type: string
+      difficulty:
+        type: string
+      id:
+        type: string
+      inputSpec:
+        type: string
+      outputSpec:
+        type: string
+      parentId:
+        type: string
+      samples:
+        items:
+          additionalProperties:
+            type: string
+          type: object
+        type: array
+      status:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      timeLimitMinutes:
+        type: integer
+      title:
+        type: string
+      updatedAt:
+        type: integer
+      version:
+        type: integer
+      workspaceId:
+        type: string
+    type: object
+  workspaces.createWorkspaceRequest:
+    properties:
+      name:
+        type: string
     type: object
   workspaces.workspaceMembershipResponse:
     properties:
@@ -373,7 +456,7 @@ paths:
         name: payload
         required: true
         schema:
-          $ref: '#/definitions/workspaces.createInviteRequest'
+          $ref: '#/definitions/invites.createInviteRequest'
       produces:
       - application/json
       responses:
@@ -406,7 +489,7 @@ paths:
       - BearerAuth: []
       summary: Create a workspace invite
       tags:
-      - Workspaces
+      - Invites
   /api/v1/workspaces/{workspaceId}/members:
     get:
       parameters:
@@ -449,7 +532,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/workspaces.paginatedMembersResponse'
+            $ref: '#/definitions/members.paginatedMembersResponse'
         "400":
           description: Bad Request
           schema:
@@ -466,7 +549,191 @@ paths:
       - BearerAuth: []
       summary: List members in a workspace (paginated)
       tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/problems:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Page number (starting at 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (max 100)
+        in: query
+        name: pageSize
+        type: integer
+      - description: Search by title (case-insensitive)
+        in: query
+        name: q
+        type: string
+      - description: Comma separated tags
+        in: query
+        name: tags
+        type: string
+      - description: Comma separated difficulty
+        in: query
+        name: difficulty
+        type: string
+      - description: Comma separated status (draft,published)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.paginatedProblemsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List problems in a workspace (paginated)
+      tags:
+      - Problems
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/problems.problemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.problemResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a problem in a workspace
+      tags:
       - Workspaces
+  /api/v1/workspaces/{workspaceId}/problems/{problemId}:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.problemResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a problem by ID
+      tags:
+      - Problems
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      - description: Problem payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/problems.problemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.problemResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a problem by ID
+      tags:
+      - Problems
   /health:
     get:
       produces:

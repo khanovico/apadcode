@@ -44,6 +44,9 @@ export type PaginatedMembers = {
 export type Problem = {
   id: string
   workspaceId: string
+  parentId?: string
+  status: 'draft' | 'published'
+  version: number
   title: string
   difficulty: string
   tags: string[]
@@ -91,7 +94,7 @@ export const workspaceApi = {
     workspaceId: string,
     page = 1,
     pageSize = 20,
-    options?: { search?: string; tags?: string[]; difficulty?: string[] },
+    options?: { search?: string; tags?: string[]; difficulty?: string[]; statuses?: string[] },
   ) => {
     const params = new URLSearchParams()
     params.set('page', String(page))
@@ -99,6 +102,7 @@ export const workspaceApi = {
     if (options?.search) params.set('q', options.search)
     if (options?.tags?.length) params.set('tags', options.tags.join(','))
     if (options?.difficulty?.length) params.set('difficulty', options.difficulty.join(','))
+    if (options?.statuses?.length) params.set('status', options.statuses.join(','))
     return apiClient.get<PaginatedProblems>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems?${params.toString()}`)
   },
   getProblem: (workspaceId: string, id: string) =>

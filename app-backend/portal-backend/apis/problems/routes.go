@@ -1,0 +1,17 @@
+package problems
+
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+
+	"github.com/apadlab/portal-backend/middlewares"
+	"github.com/apadlab/portal-backend/models/permissions"
+)
+
+func RegisterRoutes(r *mux.Router) {
+	r.Handle("/problems", middlewares.RequirePermission(permissions.ContentEdit)(http.HandlerFunc(createProblemHandler))).Methods("POST")
+	r.HandleFunc("/problems", listProblemsHandler).Methods("GET")
+	r.HandleFunc("/problems/{problemId}", getProblemHandler).Methods("GET")
+	r.Handle("/problems/{problemId}", middlewares.RequirePermission(permissions.ContentEdit)(http.HandlerFunc(updateProblemHandler))).Methods("PUT")
+}

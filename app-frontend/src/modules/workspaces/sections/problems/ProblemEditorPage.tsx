@@ -1,4 +1,4 @@
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import { WorkspaceMembership } from '../../api'
 import Button from '@ui/components/Button'
 import { useToast } from '@ui/components/ToastContext'
@@ -17,10 +17,13 @@ const ProblemEditorPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
   const { problemId } = useParams()
   const { push } = useToast()
+  const navigate = useNavigate()
 
   const {
     isNew,
     title,
+    status,
+    version,
     difficulty,
     tags,
     tagInput,
@@ -51,7 +54,12 @@ const ProblemEditorPage = () => {
     workspaceId: workspace.workspaceId,
     problemId,
     onError: (msg) => push(msg, 'error'),
-    onSaved: () => push('Problem saved', 'success'),
+    onSaved: (savedId) => {
+      push('Problem saved', 'success')
+      if (savedId && savedId !== problemId) {
+        navigate(WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, savedId))
+      }
+    },
   })
 
   return (
@@ -61,6 +69,10 @@ const ProblemEditorPage = () => {
           <div className="eyebrow">Problems</div>
           <h2 style={{ margin: '6px 0' }}>{isNew ? 'Create problem' : 'Edit problem'}</h2>
           <p className="helper">{isNew ? 'Draft a new coding challenge.' : `Editing problem ${problemId || ''}.`}</p>
+          <div className="preview-meta">
+            <span className="chip subtle">{status === 'published' ? 'Published' : 'Draft'}</span>
+            <span className="chip subtle">v{version}</span>
+          </div>
         </div>
         <div className="actions">
           <Link className="button ghost" to={WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)}>

@@ -1,0 +1,127 @@
+package members
+
+import (
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/apadlab/portal-backend/models/membership"
+	"github.com/apadlab/portal-backend/models/user"
+	"github.com/apadlab/portal-backend/pkg/contextx"
+	httputil "github.com/apadlab/portal-backend/pkg/http"
+	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/utils"
+)
+
+// ListMembers godoc
+// @Summary List members in a workspace (paginated)
+// @Tags Members
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param page query int false "Page number (starting at 1)"
+// @Param pageSize query int false "Page size (max 100)"
+// @Param q query string false "Search by name or email (case-insensitive)"
+// @Param roles query string false "Comma separated roles (owner,admin,member)"
+// @Param statuses query string false "Comma separated statuses (active,invited)"
+// @Param sort query string false "Sort field: name, email, joinedAt"
+// @Param dir query string false "Sort direction: asc or desc"
+// @Success 200 {object} paginatedMembersResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/members [get]
+func listMembersHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	page := int64(1)
+	pageSize := int64(10)
+	sortBy := r.URL.Query().Get("sort")
+	sortDir := strings.ToLower(r.URL.Query().Get("dir"))
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+
+	if p := r.URL.Query().Get("page"); p != "" {
+		if val, err := strconv.ParseInt(p, 10, 64); err == nil && val > 0 {
+			page = val
+		}
+	}
+	if ps := r.URL.Query().Get("pageSize"); ps != "" {
+		if val, err := strconv.ParseInt(ps, 10, 64); err == nil && val > 0 && val <= 100 {
+			pageSize = val
+		}
+	}
+
+	roles := utils.ParseCommaList(r.URL.Query().Get("roles"))
+	statuses := utils.ParseCommaList(r.URL.Query().Get("statuses"))
+
+	validRoles := map[string]bool{
+		membership.RoleOwner:  true,
+		membership.RoleAdmin:  true,
+		membership.RoleMember: true,
+	}
+	roles = utils.FilterList(roles, validRoles)
+
+	validStatuses := map[string]bool{
+		user.StatusActive:  true,
+		user.StatusInvited: true,
+	}
+	statuses = utils.FilterList(statuses, validStatuses)
+
+	if sortBy != "name" && sortBy != "email" && sortBy != "joinedAt" {
+		sortBy = "name"
+	}
+	dirVal := 1
+	if sortDir == "desc" {
+		dirVal = -1
+	}
+
+	skip := (page - 1) * pageSize
+
+	query := membership.MembersQuery{
+		Roles:    roles,
+		Statuses: statuses,
+		Search:   search,
+		SortBy:   sortBy,
+		SortDir:  dirVal,
+		Skip:     skip,
+		Limit:    pageSize,
+	}
+
+	members, total, err := membership.ListByWorkspaceWithUsers(r.Context(), authCtx.WorkspaceID, query)
+	if err != nil {
+		log4v.WithError(err).Error("failed to list members")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
+		return
+	}
+
+	items := make([]memberResponse, 0, len(members))
+	for _, m := range members {
+		items = append(items, memberResponse{
+			ID:           m.ID.Hex(),
+			WorkspaceID:  m.WorkspaceID.Hex(),
+			UserID:       m.UserID.Hex(),
+			UserName:     m.User.Name,
+			UserEmail:    m.User.Email,
+			UserStatus:   m.User.Status,
+			Role:         m.Role,
+			JoinedAtUnix: m.CreatedAt.Unix(),
+		})
+	}
+
+	totalPages := int64(0)
+	if pageSize > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, paginatedMembersResponse{
+		Items:      items,
+		Page:       page,
+		PageSize:   pageSize,
+		Total:      total,
+		TotalPages: totalPages,
+	})
+}

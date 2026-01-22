@@ -13,6 +13,8 @@ type Params = {
 const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) => {
   const isNew = !problemId
   const [title, setTitle] = useState('')
+  const [status, setStatus] = useState<'draft' | 'published'>('draft')
+  const [version, setVersion] = useState(1)
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium')
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
@@ -71,7 +73,9 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
         constraints,
         samples: samples.map((s) => ({ input: s.in, output: s.out })),
       })
-      .then((res: any) => {
+      .then((res: Problem) => {
+        if (res?.status) setStatus(res.status as any)
+        if (res?.version) setVersion(res.version)
         onSaved?.(res?.id)
       })
       .catch((err: unknown) => {
@@ -88,6 +92,8 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
       .getProblem(workspaceId, problemId)
       .then((problem: Problem) => {
         setTitle(problem.title)
+        setStatus((problem.status as any) || 'draft')
+        setVersion(problem.version || 1)
         setDifficulty(problem.difficulty as any)
         setTags(problem.tags || [])
         setTimeLimit(problem.timeLimitMinutes || 60)
@@ -107,6 +113,8 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
   return {
     isNew,
     title,
+    status,
+    version,
     difficulty,
     tags,
     tagInput,
@@ -120,6 +128,8 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
     loading,
     preview,
     setTitle,
+    setStatus,
+    setVersion,
     setDifficulty,
     setTags,
     setTagInput,

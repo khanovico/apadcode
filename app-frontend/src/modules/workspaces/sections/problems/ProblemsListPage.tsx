@@ -33,6 +33,11 @@ const ProblemsListPage = () => {
 
   const columns: Column<any>[] = [
     { key: 'title', label: 'Title' },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (row) => <span className="chip subtle">{row.status === 'published' ? 'Published' : 'Draft'}</span>,
+    },
     { key: 'difficulty', label: 'Difficulty' },
     { key: 'tags', label: 'Tags', render: (row) => row.tags?.join(', ') || '—' },
     { key: 'timeLimitMinutes', label: 'Time (min)' },
