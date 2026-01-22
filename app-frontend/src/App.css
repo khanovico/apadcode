@@ -124,10 +124,12 @@
 .button {
   border: 1px solid var(--border-soft);
   border-radius: 10px;
-  padding: 11px 16px;
+  padding: 8px 12px;
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.1s ease, box-shadow 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+  font-size: 13px;
+  min-height: 36px;
 }
 
 .button.primary {
@@ -465,6 +467,22 @@
 
 .workspace-topbar-left .helper {
   margin-right: 6px;
+}
+
+.workspace-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.workspace-breadcrumb .crumb a {
+  color: var(--text-primary);
+}
+
+.crumb-sep {
+  color: var(--text-muted);
+  margin: 0 4px;
 }
 
 .workspace-topbar-actions {

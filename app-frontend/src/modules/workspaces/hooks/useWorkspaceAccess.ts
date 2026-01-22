@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { workspaceApi, WorkspaceMembership } from '../api'
-import { workspaceState } from '../../../state/workspace'
-import { authState } from '../../../state/auth'
+import { workspaceState } from '@state/workspace'
+import { authState } from '@state/auth'
 
 type WorkspaceAccessState = {
   workspace: WorkspaceMembership | null

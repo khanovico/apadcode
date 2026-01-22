@@ -61,4 +61,6 @@ export const workspaceApi = {
 
     return apiClient.get<PaginatedMembers>(`${API_PATHS.WORKSPACES}/${workspaceId}/members?${params.toString()}`)
   },
+  inviteMember: (workspaceId: string, payload: { email: string; role: string; expiresInHours: number }) =>
+    apiClient.post(`${API_PATHS.WORKSPACES}/${workspaceId}/invites`, payload),
 }

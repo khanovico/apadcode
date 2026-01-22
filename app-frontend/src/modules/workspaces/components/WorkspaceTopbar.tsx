@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import ThemeToggle from '../../../ui/components/ThemeToggle'
-import Button from '../../../ui/components/Button'
+import ThemeToggle from '@ui/components/ThemeToggle'
+import Button from '@ui/components/Button'
 import { WorkspaceMembership } from '../api'
+import { Link } from 'react-router-dom'
 
 type Props = {
-  activeLabel: string
+  breadcrumb: { label: string; to: string }[]
   workspace: WorkspaceMembership | null
   onToggleSidebar: () => void
   onSwitchWorkspace: () => void
   onSignOut: () => void
 }
 
-const WorkspaceTopbar = ({ activeLabel, workspace, onToggleSidebar, onSwitchWorkspace, onSignOut }: Props) => {
+const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorkspace, onSignOut }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
 
@@ -24,10 +25,14 @@ const WorkspaceTopbar = ({ activeLabel, workspace, onToggleSidebar, onSwitchWork
         <button className="workspace-menu-button" type="button" onClick={onToggleSidebar} aria-label="Toggle navigation">
           ☰
         </button>
-        <div className="workspace-crumb">
-          <span className="helper">{activeLabel}</span>
-          <strong>{workspace?.workspaceName || 'Loading...'}</strong>
-        </div>
+        <nav className="workspace-breadcrumb">
+          {breadcrumb.map((item, idx) => (
+            <span key={item.to} className="crumb">
+              {idx > 0 ? <span className="crumb-sep">/</span> : null}
+              <Link to={item.to}>{item.label}</Link>
+            </span>
+          ))}
+        </nav>
       </div>
       <div className="workspace-topbar-actions">
         <ThemeToggle />

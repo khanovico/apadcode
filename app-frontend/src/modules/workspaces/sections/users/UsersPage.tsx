@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { workspaceApi, WorkspaceMembership, WorkspaceMember, PaginatedMembers } from '../../api'
-import Drawer from '../../../../ui/components/Drawer'
-import Button from '../../../../ui/components/Button'
-import Table, { Column } from '../../../../ui/components/table'
-import Pagination from '../../../../ui/components/Pagination'
-import Avatar from '../../../../ui/components/Avatar'
-import { FilterHeader, toggleFilter } from '../../../../ui/components/table/filters'
+import Drawer from '@ui/components/Drawer'
+import Button from '@ui/components/Button'
+import Table, { Column } from '@ui/components/table'
+import Pagination from '@ui/components/Pagination'
+import Avatar from '@ui/components/Avatar'
+import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
+import { Link } from 'react-router-dom'
+import { WORKSPACE_ROUTES } from '@consts/routePaths'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
@@ -129,6 +131,11 @@ const UsersPage = () => {
           >
             Search
           </Button>
+        </div>
+        <div style={{ marginLeft: 'auto' }}>
+          <Link className="button primary" to={WORKSPACE_ROUTES.inviteMember(workspace.workspaceSlug)}>
+            Invite new member
+          </Link>
         </div>
       </div>
 

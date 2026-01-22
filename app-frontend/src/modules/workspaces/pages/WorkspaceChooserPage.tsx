@@ -1,10 +1,10 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import ThemeToggle from '../../../ui/components/ThemeToggle'
-import FormField from '../../../ui/components/FormField'
+import ThemeToggle from '@ui/components/ThemeToggle'
+import FormField from '@ui/components/FormField'
 import { workspaceApi, WorkspaceMembership } from '../api'
-import { workspaceState } from '../../../state/workspace'
-import { authState } from '../../../state/auth'
+import { workspaceState } from '@state/workspace'
+import { authState } from '@state/auth'
 
 const WorkspaceChooserPage = () => {
   const location = useLocation()
