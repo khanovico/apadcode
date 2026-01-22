@@ -7,6 +7,7 @@ import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import Dropdown from '@ui/components/Dropdown'
 import Split from 'react-split'
 import MDEditor from '@uiw/react-md-editor'
+import Input from '@ui/components/Input'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
@@ -87,9 +88,9 @@ const ProblemEditorPage = () => {
       .finally(() => setSaving(false))
   }
 
-  const markdownSource = (value: string, fallback: string) => {
+  const markdownSource = (value: string) => {
     const trimmed = value?.trim()
-    return trimmed?.length ? trimmed : fallback
+    return trimmed?.length ? trimmed : ''
   }
 
   useEffect(() => {
@@ -184,8 +185,7 @@ const ProblemEditorPage = () => {
           <label className="field">
             <span>Tags</span>
             <div className="tag-input">
-              <input
-                className="input"
+              <Input
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -195,22 +195,25 @@ const ProblemEditorPage = () => {
                   }
                 }}
                 placeholder="arrays, dp, recursion"
+                action={{
+                  label: '+',
+                  onClick: addTag,
+                  disabled: !tagInput.trim(),
+                  ariaLabel: 'Add tag',
+                }}
               />
-              <Button variant="ghost" className="small" onClick={addTag}>
-                Add
-              </Button>
+              <div className="tag-inline-list" aria-live="polite">
+                {tags.map((tag) => (
+                  <span key={tag} className="chip">
+                    {tag}
+                    <button className="tag-remove" type="button" onClick={() => removeTag(tag)}>
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
             </div>
-            <div className="tag-list">
-              {tags.map((tag) => (
-                <span key={tag} className="chip">
-                  {tag}
-                  <button className="tag-remove" type="button" onClick={() => removeTag(tag)}>
-                    ×
-                  </button>
-                </span>
-              ))}
-              {tags.length === 0 ? <span className="helper">No tags yet.</span> : null}
-            </div>
+            {tags.length === 0 ? <span className="helper">No tags yet.</span> : null}
           </label>
 
           <label className="field">
@@ -265,8 +268,8 @@ const ProblemEditorPage = () => {
           <div className="field">
             <div className="panel-header" style={{ padding: 0 }}>
               <span>Samples</span>
-              <Button variant="ghost" className="small" onClick={addSample}>
-                + Add sample
+              <Button variant="ghost" className="small add-action" onClick={addSample}>
+                Add sample
               </Button>
             </div>
             <div className="samples">
@@ -274,14 +277,15 @@ const ProblemEditorPage = () => {
                 <div key={idx} className="sample-row">
                   <div className="sample-row-header">
                     <strong>Sample #{idx + 1}</strong>
-                    <Button
-                      variant="ghost"
-                      className="small"
+                    <button
+                      type="button"
+                      className="sample-remove"
                       onClick={() => removeSample(idx)}
                       disabled={samples.length === 1}
+                      aria-label="Remove sample"
                     >
-                      Remove
-                    </Button>
+                      –
+                    </button>
                   </div>
                   <div className="sample-row-body">
                     <label className="field">
@@ -325,30 +329,27 @@ const ProblemEditorPage = () => {
               <h4>Description</h4>
               <MDEditor.Markdown
                 className="markdown-preview"
-                source={markdownSource(preview.description, 'No description yet.')}
+                source={markdownSource(preview.description)}
               />
             </section>
-            <section className="preview-section">
-              <h4>Input</h4>
-              <MDEditor.Markdown
-                className="markdown-preview"
-                source={markdownSource(preview.input, 'Not specified.')}
-              />
-            </section>
-            <section className="preview-section">
-              <h4>Output</h4>
-              <MDEditor.Markdown
-                className="markdown-preview"
-                source={markdownSource(preview.output, 'Not specified.')}
-              />
-            </section>
-            <section className="preview-section">
-              <h4>Constraints</h4>
-              <MDEditor.Markdown
-                className="markdown-preview"
-                source={markdownSource(preview.constraints, 'Not specified.')}
-              />
-            </section>
+            {preview.input?.trim() ? (
+              <section className="preview-section">
+                <h4>Input</h4>
+                <MDEditor.Markdown className="markdown-preview" source={markdownSource(preview.input)} />
+              </section>
+            ) : null}
+            {preview.output?.trim() ? (
+              <section className="preview-section">
+                <h4>Output</h4>
+                <MDEditor.Markdown className="markdown-preview" source={markdownSource(preview.output)} />
+              </section>
+            ) : null}
+            {preview.constraints?.trim() ? (
+              <section className="preview-section">
+                <h4>Constraints</h4>
+                <MDEditor.Markdown className="markdown-preview" source={markdownSource(preview.constraints)} />
+              </section>
+            ) : null}
             <section className="preview-section">
               <h4>Samples</h4>
               {preview.samples.map((s, idx) => (

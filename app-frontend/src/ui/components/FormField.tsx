@@ -1,4 +1,5 @@
 import { ChangeEvent } from 'react'
+import Input from './Input'
 
 type Props = {
   label: string
@@ -14,10 +15,9 @@ const FormField = ({ label, name, type = 'text', value, onChange, placeholder, h
   return (
     <div className="field">
       <label htmlFor={name}>{label}</label>
-      <input
+      <Input
         id={name}
         name={name}
-        className="input"
         type={type}
         value={value}
         onChange={onChange}
