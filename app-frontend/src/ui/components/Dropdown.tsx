@@ -1,0 +1,55 @@
+import { useEffect, useRef, useState } from 'react'
+
+type Option = { label: string; value: string }
+
+type Props = {
+  value: string
+  options: Option[]
+  onChange: (value: string) => void
+  placeholder?: string
+  className?: string
+}
+
+const Dropdown = ({ value, options, onChange, placeholder = 'Select…', className = '' }: Props) => {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement | null>(null)
+  const current = options.find((o) => o.value === value)
+
+  useEffect(() => {
+    if (!open) return
+    const onClick = (e: MouseEvent) => {
+      if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return
+      setOpen(false)
+    }
+    document.addEventListener('mousedown', onClick)
+    return () => document.removeEventListener('mousedown', onClick)
+  }, [open])
+
+  return (
+    <div className={`dropdown ${className}`} ref={ref}>
+      <button type="button" className="dropdown-trigger" onClick={() => setOpen((o) => !o)}>
+        <span>{current ? current.label : placeholder}</span>
+        <span className={`chevron ${open ? 'open' : ''}`}>▾</span>
+      </button>
+      {open ? (
+        <div className="dropdown-menu">
+          {options.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={`dropdown-item ${opt.value === value ? 'active' : ''}`}
+              onClick={() => {
+                onChange(opt.value)
+                setOpen(false)
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+export default Dropdown

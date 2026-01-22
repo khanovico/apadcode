@@ -41,6 +41,30 @@ export type PaginatedMembers = {
   totalPages: number
 }
 
+export type Problem = {
+  id: string
+  workspaceId: string
+  title: string
+  difficulty: string
+  tags: string[]
+  timeLimitMinutes: number
+  description: string
+  inputSpec: string
+  outputSpec: string
+  constraints: string
+  samples: { input: string; output: string }[]
+  updatedAt: number
+  createdAt: number
+}
+
+export type PaginatedProblems = {
+  items: Problem[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
 export const workspaceApi = {
   list: () => apiClient.get<WorkspaceMembership[]>(API_PATHS.WORKSPACES),
   create: (payload: { name: string }) => apiClient.post<CreateWorkspaceResponse>(API_PATHS.WORKSPACES, payload),
@@ -63,4 +87,37 @@ export const workspaceApi = {
   },
   inviteMember: (workspaceId: string, payload: { email: string; role: string; expiresInHours: number }) =>
     apiClient.post(`${API_PATHS.WORKSPACES}/${workspaceId}/invites`, payload),
+  listProblems: (
+    workspaceId: string,
+    page = 1,
+    pageSize = 20,
+    options?: { search?: string; tags?: string[]; difficulty?: string[] },
+  ) => {
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('pageSize', String(pageSize))
+    if (options?.search) params.set('q', options.search)
+    if (options?.tags?.length) params.set('tags', options.tags.join(','))
+    if (options?.difficulty?.length) params.set('difficulty', options.difficulty.join(','))
+    return apiClient.get<PaginatedProblems>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems?${params.toString()}`)
+  },
+  getProblem: (workspaceId: string, id: string) =>
+    apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
+  saveProblem: (workspaceId: string, payload: Partial<Problem> & { id?: string }) => {
+    const body = {
+      title: payload.title,
+      difficulty: payload.difficulty,
+      tags: payload.tags || [],
+      timeLimitMinutes: payload.timeLimitMinutes || 60,
+      description: payload.description || '',
+      inputSpec: payload.inputSpec || '',
+      outputSpec: payload.outputSpec || '',
+      constraints: payload.constraints || '',
+      samples: payload.samples || [],
+    }
+    if (payload.id) {
+      return apiClient.put<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${payload.id}`, body)
+    }
+    return apiClient.post<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems`, body)
+  },
 }

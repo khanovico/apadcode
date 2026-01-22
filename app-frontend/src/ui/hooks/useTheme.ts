@@ -16,6 +16,7 @@ const applyTheme = (theme) => {
   const body = document.body
   THEMES.forEach((t) => body.classList.remove(`theme-${t}`))
   body.classList.add(`theme-${theme}`)
+  body.setAttribute('data-color-mode', theme)
 }
 
 export const useTheme = () => {
