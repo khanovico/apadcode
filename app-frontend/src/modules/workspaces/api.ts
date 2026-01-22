@@ -105,8 +105,8 @@ export const workspaceApi = {
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
   saveProblem: (workspaceId: string, payload: Partial<Problem> & { id?: string }) => {
     const body = {
-      title: payload.title,
-      difficulty: payload.difficulty,
+      title: payload.title || '',
+      difficulty: payload.difficulty || 'medium',
       tags: payload.tags || [],
       timeLimitMinutes: payload.timeLimitMinutes || 60,
       description: payload.description || '',
