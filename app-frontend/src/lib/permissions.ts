@@ -32,6 +32,5 @@ export const getPermissions = (workspaceId?: string): string[] => {
 
 export const hasPermission = (perm: string, workspaceId?: string) => {
   const perms = getPermissions(workspaceId)
-  console.log('perms', perms)
   return perms.includes(perm)
 }
