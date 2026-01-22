@@ -63,6 +63,40 @@ definitions:
       name:
         type: string
     type: object
+  workspaces.memberResponse:
+    properties:
+      email:
+        type: string
+      id:
+        type: string
+      joinedAt:
+        type: integer
+      name:
+        type: string
+      role:
+        type: string
+      status:
+        type: string
+      userId:
+        type: string
+      workspaceId:
+        type: string
+    type: object
+  workspaces.paginatedMembersResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/workspaces.memberResponse'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+      totalPages:
+        type: integer
+    type: object
   workspaces.workspaceMembershipResponse:
     properties:
       role:
@@ -371,6 +405,46 @@ paths:
       security:
       - BearerAuth: []
       summary: Create a workspace invite
+      tags:
+      - Workspaces
+  /api/v1/workspaces/{workspaceId}/members:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Page number (starting at 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (max 100)
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/workspaces.paginatedMembersResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List members in a workspace (paginated)
       tags:
       - Workspaces
   /health:

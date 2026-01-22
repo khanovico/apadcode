@@ -74,6 +74,32 @@ func FindByID(ctx context.Context, id interface{}) (*User, error) {
 	return &u, nil
 }
 
+func FindByIDs(ctx context.Context, ids []primitive.ObjectID) (map[primitive.ObjectID]*User, error) {
+	if len(ids) == 0 {
+		return map[primitive.ObjectID]*User{}, nil
+	}
+
+	coll := dbmongo.GetDatabase().Collection(usersCollection)
+	cur, err := coll.Find(ctx, bson.M{"_id": bson.M{"$in": ids}})
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	out := make(map[primitive.ObjectID]*User)
+	for cur.Next(ctx) {
+		var u User
+		if err := cur.Decode(&u); err != nil {
+			return nil, err
+		}
+		out[u.ID] = &u
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func UpdatePasswordAndName(ctx context.Context, id interface{}, name, passwordHash string) error {
 	update := bson.M{
 		"passwordHash": passwordHash,

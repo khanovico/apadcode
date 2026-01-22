@@ -22,7 +22,28 @@ export type CreateWorkspaceResponse = {
   role: string
 }
 
+export type WorkspaceMember = {
+  id: string
+  workspaceId: string
+  userId: string
+  name: string
+  email: string
+  status: string
+  role: string
+  joinedAt: number
+}
+
+export type PaginatedMembers = {
+  items: WorkspaceMember[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
 export const workspaceApi = {
   list: () => apiClient.get<WorkspaceMembership[]>(API_PATHS.WORKSPACES),
   create: (payload: { name: string }) => apiClient.post<CreateWorkspaceResponse>(API_PATHS.WORKSPACES, payload),
+  members: (workspaceId: string, page = 1, pageSize = 10) =>
+    apiClient.get<PaginatedMembers>(`${API_PATHS.WORKSPACES}/${workspaceId}/members?page=${page}&pageSize=${pageSize}`),
 }

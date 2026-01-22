@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ func RegisterRoutes(router *mux.Router) {
 	withWorkspace := r.PathPrefix("/{workspaceId}").Subrouter()
 	withWorkspace.Use(middlewares.RequireWorkspace("workspaceId"))
 	withWorkspace.Handle("/invites", middlewares.RequirePermission(permissions.MemberInvite)(http.HandlerFunc(createInviteHandler))).Methods("POST")
+	withWorkspace.HandleFunc("/members", listMembersHandler).Methods("GET")
 }
 
 // ListWorkspaces godoc
@@ -158,6 +160,97 @@ func createWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusCreated, map[string]interface{}{
 		"workspace": ws,
 		"role":      m.Role,
+	})
+}
+
+// ListMembers godoc
+// @Summary List members in a workspace (paginated)
+// @Tags Workspaces
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param page query int false "Page number (starting at 1)"
+// @Param pageSize query int false "Page size (max 100)"
+// @Success 200 {object} paginatedMembersResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/members [get]
+func listMembersHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	page := int64(1)
+	pageSize := int64(10)
+
+	if p := r.URL.Query().Get("page"); p != "" {
+		if val, err := strconv.ParseInt(p, 10, 64); err == nil && val > 0 {
+			page = val
+		}
+	}
+	if ps := r.URL.Query().Get("pageSize"); ps != "" {
+		if val, err := strconv.ParseInt(ps, 10, 64); err == nil && val > 0 && val <= 100 {
+			pageSize = val
+		}
+	}
+
+	skip := (page - 1) * pageSize
+
+	total, err := membership.CountByWorkspace(r.Context(), authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to count members")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
+		return
+	}
+
+	members, err := membership.ListByWorkspace(r.Context(), authCtx.WorkspaceID, skip, pageSize)
+	if err != nil {
+		log4v.WithError(err).Error("failed to list members")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
+		return
+	}
+
+	userIDs := make([]primitive.ObjectID, 0, len(members))
+	for _, m := range members {
+		userIDs = append(userIDs, m.UserID)
+	}
+
+	usersMap, err := user.FindByIDs(r.Context(), userIDs)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch users for members")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not list members")
+		return
+	}
+
+	items := make([]memberResponse, 0, len(members))
+	for _, m := range members {
+		u := usersMap[m.UserID]
+		items = append(items, memberResponse{
+			ID:           m.ID.Hex(),
+			WorkspaceID:  m.WorkspaceID.Hex(),
+			UserID:       m.UserID.Hex(),
+			UserName:     u.Name,
+			UserEmail:    u.Email,
+			UserStatus:   u.Status,
+			Role:         m.Role,
+			JoinedAtUnix: m.CreatedAt.Unix(),
+		})
+	}
+
+	totalPages := int64(0)
+	if pageSize > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, paginatedMembersResponse{
+		Items:      items,
+		Page:       page,
+		PageSize:   pageSize,
+        Total:      total,
+		TotalPages: totalPages,
 	})
 }
 

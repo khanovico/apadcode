@@ -77,3 +77,24 @@ func ListUserWorkspaces(ctx context.Context, userID interface{}) ([]Membership, 
 	}
 	return memberships, nil
 }
+
+func CountByWorkspace(ctx context.Context, workspaceID primitive.ObjectID) (int64, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	return coll.CountDocuments(ctx, bson.M{"workspaceId": workspaceID})
+}
+
+func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID, skip, limit int64) ([]Membership, error) {
+	opts := options.Find().SetSkip(skip).SetLimit(limit).SetSort(bson.M{"createdAt": -1})
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	cur, err := coll.Find(ctx, bson.M{"workspaceId": workspaceID}, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var memberships []Membership
+	if err := cur.All(ctx, &memberships); err != nil {
+		return nil, err
+	}
+	return memberships, nil
+}

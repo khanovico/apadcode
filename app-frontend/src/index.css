@@ -30,6 +30,7 @@
   --pill-text: #0f172a;
   --accent-strong: #2563eb;
   --accent-ghost: rgba(37, 99, 235, 0.12);
+  --topbar-height: 56px;
 }
 
 body.theme-light {

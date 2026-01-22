@@ -1,7 +1,7 @@
 import { ButtonHTMLAttributes, PropsWithChildren } from 'react'
 
 type ButtonProps = {
-  variant?: 'primary' | 'ghost'
+  variant?: 'primary' | 'ghost' | 'danger'
   fullWidth?: boolean
 } & ButtonHTMLAttributes<HTMLButtonElement>
 
