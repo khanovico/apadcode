@@ -242,6 +242,12 @@ textarea.input {
   background: var(--pill-bg);
 }
 
+.sample-header .add-action {
+  padding: 6px 8px;
+  min-height: 28px;
+  font-size: 11px;
+}
+
 .button.ghost {
   background: var(--pill-bg);
   color: var(--text-secondary);
