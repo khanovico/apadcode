@@ -5,6 +5,7 @@ import Modal from '@ui/components/Modal'
 import Button from '@ui/components/Button'
 import Drawer from '@ui/components/Drawer'
 import Checkbox from '@ui/components/Checkbox'
+import Dropdown from '@ui/components/Dropdown'
 import IconButton from '@ui/components/IconButton'
 import type { Problem } from '@modules/workspaces/api'
 import ProblemPreview from '@modules/workspaces/sections/problems/components/ProblemPreview'
@@ -31,17 +32,30 @@ const TestProblemsSection = ({
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [librarySelection, setLibrarySelection] = useState<string[]>([])
   const [librarySearch, setLibrarySearch] = useState('')
+  const [difficultyFilter, setDifficultyFilter] = useState('')
+  const [minMinutes, setMinMinutes] = useState('')
+  const [maxMinutes, setMaxMinutes] = useState('')
   const [previewId, setPreviewId] = useState<string | null>(null)
 
   const selectedIdSet = useMemo(() => new Set(selectedProblems.map((problem) => problem.id)), [selectedProblems])
+  const difficultyOptions = useMemo(() => {
+    const unique = Array.from(new Set(allProblems.map((problem) => problem.difficulty).filter(Boolean)))
+    unique.sort()
+    return [{ label: 'All', value: '' }, ...unique.map((value) => ({ label: value, value }))]
+  }, [allProblems])
   const filteredProblems = useMemo(() => {
     const query = librarySearch.trim().toLowerCase()
-    if (!query) return allProblems
+    const minValue = minMinutes ? Number(minMinutes) : null
+    const maxValue = maxMinutes ? Number(maxMinutes) : null
     return allProblems.filter((problem) => {
       const tags = problem.tags?.join(' ') || ''
-      return `${problem.title} ${problem.difficulty} ${tags}`.toLowerCase().includes(query)
+      const matchesSearch = !query || `${problem.title} ${problem.difficulty} ${tags}`.toLowerCase().includes(query)
+      const matchesDifficulty = !difficultyFilter || problem.difficulty === difficultyFilter
+      const matchesMin = minValue === null || problem.timeLimitMinutes >= minValue
+      const matchesMax = maxValue === null || problem.timeLimitMinutes <= maxValue
+      return matchesSearch && matchesDifficulty && matchesMin && matchesMax
     })
-  }, [allProblems, librarySearch])
+  }, [allProblems, difficultyFilter, librarySearch, maxMinutes, minMinutes])
   const previewProblem = useMemo(
     () => allProblems.find((problem) => problem.id === previewId) || null,
     [allProblems, previewId],
@@ -60,6 +74,9 @@ const TestProblemsSection = ({
     setLibraryOpen(false)
     setLibrarySelection([])
     setLibrarySearch('')
+    setDifficultyFilter('')
+    setMinMinutes('')
+    setMaxMinutes('')
     closePreview()
   }
 
@@ -70,6 +87,9 @@ const TestProblemsSection = ({
       if (!next) {
         setLibrarySelection([])
         setLibrarySearch('')
+        setDifficultyFilter('')
+        setMinMinutes('')
+        setMaxMinutes('')
         closePreview()
       }
       return next
@@ -108,9 +128,8 @@ const TestProblemsSection = ({
         header={
           <div className="problem-library-header" onMouseDown={handleLibraryInteract}>
             <div className="problem-library-header-main">
-              <div className="eyebrow">Problem library</div>
-              <h3 style={{ margin: '6px 0' }}>Select problems</h3>
-              <p className="helper">Pick problems to include in this test.</p>
+              <h3 style={{ margin: '0' }}>Select problems</h3>
+              <span className="helper">{librarySelection.length} selected</span>
             </div>
             <div className="problem-library-actions">
               <Button
@@ -135,9 +154,34 @@ const TestProblemsSection = ({
             value={librarySearch}
             onChange={(event) => setLibrarySearch(event.target.value)}
           />
-          <div className="problem-library-meta">
-            <span className="helper">{filteredProblems.length} results</span>
-            <span className="helper">{librarySelection.length} selected</span>
+          <div className="problem-library-filter">
+            <span className="helper">Difficulty</span>
+            <Dropdown
+              value={difficultyFilter}
+              options={difficultyOptions}
+              placeholder="All"
+              onChange={setDifficultyFilter}
+            />
+          </div>
+          <div className="problem-library-filter">
+            <span className="helper">Time (min)</span>
+            <div className="problem-library-range">
+              <Input
+                type="number"
+                min={0}
+                placeholder="Min"
+                value={minMinutes}
+                onChange={(event) => setMinMinutes(event.target.value)}
+              />
+              <span className="helper">–</span>
+              <Input
+                type="number"
+                min={0}
+                placeholder="Max"
+                value={maxMinutes}
+                onChange={(event) => setMaxMinutes(event.target.value)}
+              />
+            </div>
           </div>
         </div>
         <div className="problem-library-list" onMouseDown={handleLibraryInteract}>

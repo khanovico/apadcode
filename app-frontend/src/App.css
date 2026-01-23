@@ -994,6 +994,13 @@ textarea.input:disabled,
   gap: 12px;
 }
 
+.test-editor-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .test-section {
   border: 1px solid var(--border-soft);
   background: var(--bg-surface);
@@ -1132,21 +1139,46 @@ textarea.input:disabled,
 
 .problem-library-body {
   display: grid;
-  gap: 10px;
+  gap: 8px;
   grid-template-rows: auto 1fr;
   min-height: 0;
+  overflow: hidden;
 }
 
 .problem-library-toolbar {
   display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.problem-library-filter {
+  display: grid;
+  gap: 4px;
+  min-width: 120px;
+}
+
+.problem-library-range {
+  display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.problem-library-range .input {
+  min-width: 56px;
+  width: 64px;
 }
 
 .problem-library-toolbar .input {
   flex: 1 1 260px;
   min-width: 220px;
+}
+
+.problem-library-body .input,
+.problem-library-body .dropdown-trigger {
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.2;
 }
 
 .problem-library-meta {
@@ -1515,11 +1547,16 @@ textarea.input:disabled,
 
   .problem-library-toolbar {
     align-items: stretch;
+    flex-wrap: wrap;
   }
 
   .problem-library-meta {
     justify-content: space-between;
     width: 100%;
+  }
+
+  .problem-library-filter {
+    min-width: 100%;
   }
 
   .test-problem-row {
@@ -1827,6 +1864,10 @@ textarea.input:disabled,
   z-index: 40;
 }
 
+.problem-library-body .dropdown-menu {
+  z-index: 80;
+}
+
 .dropdown-item {
   border: none;
   background: transparent;
@@ -1877,11 +1918,11 @@ textarea.input:disabled,
   padding: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .modal-header {
-  padding: 14px 16px 10px;
+  padding: 10px 14px 8px;
   border-bottom: 1px solid var(--border-soft);
   display: flex;
   align-items: flex-start;
@@ -1891,12 +1932,12 @@ textarea.input:disabled,
 }
 
 .modal-body {
-  padding: 12px 16px 16px;
+  padding: 10px 14px 12px;
   display: grid;
-  gap: 10px;
+  gap: 8px;
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .modal-footer {
@@ -1910,6 +1951,7 @@ textarea.input:disabled,
 
 .problem-library-modal-card {
   width: min(920px, 96vw);
+  max-height: min(84vh, 780px);
 }
 
 .dialog-content h3 {

@@ -76,14 +76,13 @@ export type TestTemplate = {
   description?: string
   tags?: string[]
   track: string
-  problemCount: number
-  durationMinutes: number
+  problemIds: string[]
   aiVoice?: string
   instructions?: string
   scoringAgenda?: string
   scoringCriteria?: string[]
   allowInterviewerResults?: boolean
-  status: 'draft' | 'active'
+  status: 'draft' | 'public'
   updatedAt: number
   createdAt: number
 }
@@ -96,7 +95,7 @@ export type PaginatedTests = {
   totalPages: number
 }
 
-export type TestSortKey = 'name' | 'updatedAt' | 'problemCount' | 'durationMinutes'
+export type TestSortKey = 'name' | 'updatedAt'
 
 export type TestSavePayload = {
   id?: string
@@ -104,9 +103,8 @@ export type TestSavePayload = {
   description?: string
   tags?: string[]
   track: string
-  durationMinutes: number
   status: TestTemplate['status']
-  problemCount: number
+  problemIds: string[]
   aiVoice?: string
   instructions?: string
   scoringAgenda?: string
@@ -218,6 +216,8 @@ export const workspaceApi = {
     }
     return apiClient.post<TestTemplate>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests`, payload)
   },
+  deleteTest: (workspaceId: string, id: string) =>
+    apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}`),
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
   publishProblem: (workspaceId: string, id: string) =>

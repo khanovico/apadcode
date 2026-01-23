@@ -70,6 +70,15 @@ func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.
 	return &t, nil
 }
 
+func Delete(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	res, err := coll.DeleteOne(ctx, bson.M{"_id": id, "workspaceId": workspaceID})
+	if err != nil {
+		return false, err
+	}
+	return res.DeletedCount > 0, nil
+}
+
 type ListParams struct {
 	WorkspaceID primitive.ObjectID
 	Search      string

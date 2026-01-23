@@ -63,4 +63,14 @@ export const apiClient = {
     })
     return handleResponse<T>(resp)
   },
+  async delete<T = unknown>(path: string): Promise<T> {
+    if (!API_BASE_URL) {
+      throw new Error('Backend URL is not configured (set VITE_PORTAL_BACKEND_URL)')
+    }
+    const resp = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+      method: 'DELETE',
+      headers: buildHeaders(),
+    })
+    return handleResponse<T>(resp)
+  },
 }

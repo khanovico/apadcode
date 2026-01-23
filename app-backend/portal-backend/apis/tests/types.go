@@ -71,8 +71,7 @@ type testRequest struct {
 	Description            string   `json:"description,omitempty"`
 	Tags                   []string `json:"tags,omitempty"`
 	Track                  string   `json:"track"`
-	ProblemCount           int      `json:"problemCount"`
-	DurationMinutes        int      `json:"durationMinutes"`
+	ProblemIDs             []string `json:"problemIds"`
 	AIVoice                string   `json:"aiVoice,omitempty"`
 	Instructions           string   `json:"instructions,omitempty"`
 	ScoringAgenda          string   `json:"scoringAgenda,omitempty"`
@@ -88,8 +87,7 @@ type testResponse struct {
 	Description            string               `json:"description,omitempty"`
 	Tags                   []string             `json:"tags,omitempty"`
 	Track                  primitive.ObjectID   `json:"track" swaggertype:"string"`
-	ProblemCount           int                  `json:"problemCount"`
-	DurationMinutes        int                  `json:"durationMinutes"`
+	ProblemIDs             []primitive.ObjectID `json:"problemIds,omitempty" swaggertype:"string"`
 	AIVoice                primitive.ObjectID   `json:"aiVoice,omitempty" swaggertype:"string"`
 	Instructions           string               `json:"instructions,omitempty"`
 	ScoringAgenda          primitive.ObjectID   `json:"scoringAgenda,omitempty" swaggertype:"string"`

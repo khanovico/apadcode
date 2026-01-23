@@ -8,6 +8,7 @@ import (
 
 const (
 	StatusDraft  = "draft"
+	StatusPublic = "public"
 	StatusActive = "active"
 )
 
@@ -18,8 +19,7 @@ type TestTemplate struct {
 	Description            string               `bson:"description,omitempty" json:"description,omitempty"`
 	Tags                   []string             `bson:"tags,omitempty" json:"tags,omitempty"`
 	TrackID                primitive.ObjectID   `bson:"trackId,omitempty" json:"trackId,omitempty"`
-	ProblemCount           int                  `bson:"problemCount" json:"problemCount"`
-	DurationMinutes        int                  `bson:"durationMinutes" json:"durationMinutes"`
+	ProblemIDs             []primitive.ObjectID `bson:"problemIds,omitempty" json:"problemIds,omitempty"`
 	AIVoiceID              primitive.ObjectID   `bson:"aiVoiceId,omitempty" json:"aiVoiceId,omitempty"`
 	Instructions           string               `bson:"instructions,omitempty" json:"instructions,omitempty"`
 	ScoringAgendaID        primitive.ObjectID   `bson:"scoringAgendaId,omitempty" json:"scoringAgendaId,omitempty"`

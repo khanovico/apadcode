@@ -14,6 +14,7 @@ func RegisterRoutes(r *mux.Router) {
 	r.Handle("/tests", middlewares.RequirePermission(permissions.TestEdit)(http.HandlerFunc(createTestHandler))).Methods("POST")
 	r.HandleFunc("/tests/{testId}", getTestHandler).Methods("GET")
 	r.Handle("/tests/{testId}", middlewares.RequirePermission(permissions.TestEdit)(http.HandlerFunc(updateTestHandler))).Methods("PUT")
+	r.Handle("/tests/{testId}", middlewares.RequirePermission(permissions.TestEdit)(http.HandlerFunc(deleteTestHandler))).Methods("DELETE")
 	r.HandleFunc("/test-config", getTestConfigHandler).Methods("GET")
 	r.Handle("/test-config", middlewares.RequirePermission(permissions.TestEdit)(http.HandlerFunc(updateTestConfigHandler))).Methods("PUT")
 }

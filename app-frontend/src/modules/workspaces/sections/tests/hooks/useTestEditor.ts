@@ -35,7 +35,6 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   const [name, setName] = useState('')
   const [track, setTrack] = useState('')
   const [description, setDescription] = useState('')
-  const [durationMinutes, setDurationMinutes] = useState(60)
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
 
@@ -47,10 +46,9 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
 
   const [problems, setProblems] = useState<Problem[]>([])
   const [selectedProblems, setSelectedProblems] = useState<Problem[]>([])
+  const [problemIds, setProblemIds] = useState<string[]>([])
   const [criteriaSearch, setCriteriaSearch] = useState('')
   const [criteriaExpanded, setCriteriaExpanded] = useState(false)
-  const [problemCountHint, setProblemCountHint] = useState<number | null>(null)
-
   const [config, setConfig] = useState<TestConfig | null>(null)
   const [configLoading, setConfigLoading] = useState(false)
   const [problemsLoading, setProblemsLoading] = useState(false)
@@ -82,12 +80,15 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   }, [workspaceId])
 
   useEffect(() => {
-    if (selectedProblems.length > 0 || problems.length === 0) return
-    if (problemCountHint !== null) {
-      const count = Math.min(problemCountHint, problems.length)
-      if (count > 0) setSelectedProblems(problems.slice(0, count))
+    if (!problemIds.length) {
+      if (selectedProblems.length) setSelectedProblems([])
+      return
     }
-  }, [problemCountHint, problems, selectedProblems.length])
+    if (!problems.length) return
+    const lookup = new Map(problems.map((problem) => [problem.id, problem]))
+    const next = problemIds.map((id) => lookup.get(id)).filter(Boolean) as Problem[]
+    setSelectedProblems(next)
+  }, [problemIds, problems, selectedProblems.length])
 
   useEffect(() => {
     if (!config) return
@@ -116,14 +117,13 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
         setDescription(test.description || '')
         setTags(test.tags || [])
         setTrack(test.track || '')
-        setDurationMinutes(test.durationMinutes)
         setAiVoice(test.aiVoice || '')
         setScoringAgenda(test.scoringAgenda || '')
         setScoringCriteria(test.scoringCriteria || [])
         setAiInstruction(test.instructions || '')
         setAllowInterviewerResults(test.allowInterviewerResults ?? true)
         setStatus(test.status)
-        setProblemCountHint(test.problemCount || 0)
+        setProblemIds(test.problemIds || [])
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load test'
@@ -158,16 +158,35 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
       })
       return next
     })
+    setProblemIds((prev) => {
+      const next = [...prev]
+      ids.forEach((id) => {
+        if (next.includes(id)) return
+        if (!lookup.has(id)) return
+        next.push(id)
+      })
+      return next
+    })
   }
 
   const removeProblem = (id: string) => {
     if (isReadOnly) return
     setSelectedProblems((prev) => prev.filter((problem) => problem.id !== id))
+    setProblemIds((prev) => prev.filter((pid) => pid !== id))
   }
 
   const moveProblem = (index: number, direction: number) => {
     if (isReadOnly) return
     setSelectedProblems((prev) => {
+      const nextIndex = index + direction
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev
+      const next = [...prev]
+      const temp = next[index]
+      next[index] = next[nextIndex]
+      next[nextIndex] = temp
+      return next
+    })
+    setProblemIds((prev) => {
       const nextIndex = index + direction
       if (nextIndex < 0 || nextIndex >= prev.length) return prev
       const next = [...prev]
@@ -260,10 +279,9 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     if (!name.trim()) issues.push('Add a test name.')
     if (!track) issues.push('Select a track.')
     if (selectedProblems.length === 0) issues.push('Add at least one problem.')
-    if (durationMinutes <= 0) issues.push('Set a valid duration.')
     if (config && scoringCriteria.length === 0) issues.push('Select at least one scoring criteria.')
     return issues
-  }, [config, durationMinutes, name, scoringCriteria.length, selectedProblems.length, track])
+  }, [config, name, scoringCriteria.length, selectedProblems.length, track])
 
   const canSave = canEdit && validationIssues.length === 0 && !saving && !!config
 
@@ -281,9 +299,8 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
         description: description.trim(),
         tags,
         track,
-        durationMinutes,
         status: nextStatus,
-        problemCount: selectedProblems.length,
+        problemIds,
         aiVoice,
         instructions: aiInstruction.trim(),
         scoringAgenda,
@@ -312,7 +329,6 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     name,
     track,
     description,
-    durationMinutes,
     tags,
     tagInput,
     aiVoice,
@@ -336,7 +352,6 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     setName,
     setTrack,
     setDescription,
-    setDurationMinutes,
     setTagInput,
     addTag,
     removeTag,

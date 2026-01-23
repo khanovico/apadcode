@@ -4,15 +4,21 @@ import { PERMISSIONS } from '@consts/permissions'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import { PaginatedTests, TestConfig, TestSortKey, TestTemplate, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import { hasPermission as hasRolePermission } from '@modules/workspaces/permissions'
+import Icon from '@ui/components/Icon'
 import Button from '@ui/components/Button'
+import IconButton from '@ui/components/IconButton'
 import Pagination from '@ui/components/Pagination'
 import Table, { Column } from '@ui/components/table'
-import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 import { useToast } from '@ui/components/ToastContext'
+import ConfirmDialog from '@ui/components/ConfirmDialog'
+import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
-const STATUS_OPTIONS = ['active', 'draft']
+const STATUS_OPTIONS = [
+  { label: 'Public', value: 'public' },
+  { label: 'Draft', value: 'draft' },
+]
 
 const TestsListPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
@@ -28,6 +34,9 @@ const TestsListPage = () => {
   const [statusFilters, setStatusFilters] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<TestSortKey>('updatedAt')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [pendingDelete, setPendingDelete] = useState<TestTemplate | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [refreshTick, setRefreshTick] = useState(0)
   const { push } = useToast()
   const canEdit = useMemo(() => hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT), [workspace.role])
   const toastRef = useRef(push)
@@ -64,7 +73,7 @@ const TestsListPage = () => {
         toastRef.current(msg, 'error')
       })
       .finally(() => setLoading(false))
-  }, [workspace.workspaceId, page, pageSize, search, trackFilters, statusFilters, sortKey, sortDir])
+  }, [workspace.workspaceId, page, pageSize, search, trackFilters, statusFilters, sortKey, sortDir, refreshTick])
 
   const trackOptions = useMemo(
     () => (config?.tracks || []).map((track) => ({ label: track.name, value: track.id })),
@@ -100,15 +109,15 @@ const TestsListPage = () => {
         />
       ),
       render: (row) => (
-        <span className={`chip ${row.status === 'active' ? '' : 'subtle'}`}>{row.status}</span>
+        <span className={`chip ${row.status === 'public' ? '' : 'subtle'}`}>
+          {row.status === 'public' ? 'Public' : 'Draft'}
+        </span>
       ),
     },
-    { key: 'problemCount', label: 'Problems', sortable: true },
     {
-      key: 'durationMinutes',
-      label: 'Duration',
-      sortable: true,
-      render: (row) => `${row.durationMinutes} min`,
+      key: 'problemIds',
+      label: 'Problems',
+      render: (row) => row.problemIds?.length || 0,
     },
     {
       key: 'updatedAt',
@@ -120,13 +129,18 @@ const TestsListPage = () => {
       key: 'actions',
       label: '',
       align: 'right',
-      render: (row) => (
-        <div className="table-actions" onClick={(event) => event.stopPropagation()}>
-          <Link className="button ghost small" to={`${WORKSPACE_ROUTES.tests(workspace.workspaceSlug)}/${row.id}`}>
-            {canEdit ? 'Edit' : 'View'}
-          </Link>
-        </div>
-      ),
+      render: (row) =>
+        canEdit ? (
+          <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+            <IconButton
+              icon={<Icon name="trash" />}
+              label="Delete test"
+              variant="ghost"
+              className="icon-button-plain"
+              onClick={() => setPendingDelete(row)}
+            />
+          </div>
+        ) : null,
     },
   ]
 
@@ -201,6 +215,31 @@ const TestsListPage = () => {
         totalPages={data?.totalPages || 1}
         onPrev={() => setPage((p) => Math.max(1, p - 1))}
         onNext={() => setPage((p) => ((data?.totalPages || 1) > p ? p + 1 : p))}
+      />
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title="Delete test template?"
+        description={pendingDelete ? `This will permanently remove "${pendingDelete.name}".` : undefined}
+        primaryLabel={deleting ? 'Deleting…' : 'Delete'}
+        cancelLabel="Cancel"
+        primaryVariant="danger"
+        onClose={() => setPendingDelete(null)}
+        primaryDisabled={deleting}
+        onPrimary={async () => {
+          if (!pendingDelete) return
+          try {
+            setDeleting(true)
+            await workspaceApi.deleteTest(workspace.workspaceId, pendingDelete.id)
+            toastRef.current('Test deleted', 'success')
+            setPendingDelete(null)
+            setRefreshTick((tick) => tick + 1)
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Failed to delete test'
+            toastRef.current(msg, 'error')
+          } finally {
+            setDeleting(false)
+          }
+        }}
       />
     </div>
   )

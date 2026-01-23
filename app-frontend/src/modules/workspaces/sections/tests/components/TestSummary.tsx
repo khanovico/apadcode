@@ -1,6 +1,6 @@
 type Props = {
   track: string
-  status: 'draft' | 'active'
+  status: 'draft' | 'public'
   problemsCount: number
   totalProblemMinutes: number
   selectedLanguagesCount: number
@@ -36,23 +36,15 @@ const TestSummary = ({
           </li>
           <li>
             <span className="helper">Status</span>
-            <strong>{status === 'active' ? 'Active' : 'Draft'}</strong>
+            <strong>{status === 'public' ? 'Public' : 'Draft'}</strong>
           </li>
           <li>
-            <span className="helper">Problems</span>
+            <span className="helper">Problems count</span>
             <strong>{problemsCount}</strong>
           </li>
           <li>
-            <span className="helper">Problem time</span>
+            <span className="helper">Test time</span>
             <strong>{totalProblemMinutes} min</strong>
-          </li>
-          <li>
-            <span className="helper">Languages</span>
-            <strong>{selectedLanguagesCount}</strong>
-          </li>
-          <li>
-            <span className="helper">Session limit</span>
-            <strong>{durationMinutes} min</strong>
           </li>
           <li>
             <span className="helper">AI voice</span>
@@ -63,7 +55,7 @@ const TestSummary = ({
             <strong>{scoringAgendaLabel}</strong>
           </li>
           <li>
-            <span className="helper">Criteria</span>
+            <span className="helper">Criteria count</span>
             <strong>{scoringCriteriaCount}</strong>
           </li>
           <li>

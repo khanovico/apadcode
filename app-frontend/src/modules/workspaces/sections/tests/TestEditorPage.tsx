@@ -34,7 +34,6 @@ const TestEditorPage = () => {
     name,
     track,
     description,
-    durationMinutes,
     tags,
     tagInput,
     aiVoice,
@@ -62,7 +61,6 @@ const TestEditorPage = () => {
     setName,
     setTrack,
     setDescription,
-    setDurationMinutes,
     setTagInput,
     addTag,
     removeTag,
@@ -97,21 +95,24 @@ const TestEditorPage = () => {
     return () => setBreadcrumbOverride(null)
   }, [isNew, listPath, name, setBreadcrumbOverride, testId])
 
-  const handleSave = async (nextStatus: 'draft' | 'active') => {
+  const handleSave = async (nextStatus: 'draft' | 'public') => {
     const res = await saveTest(nextStatus)
     if (!res) return
     push(nextStatus === 'draft' ? 'Draft saved' : 'Test saved', 'success')
-    if (isNew) {
-      navigate(`${listPath}/${res.id}`)
-    }
+    navigate(listPath)
   }
+
+  const saveTooltip = validationIssues.length ? validationIssues.join(' ') : ''
 
   return (
     <div className="panel">
       <div className="panel-header test-editor-header">
         <div className="panel-title">
           <div className="eyebrow">Tests</div>
-          <h2 style={{ margin: '6px 0' }}>{isNew ? 'Create test' : 'Edit test'}</h2>
+          <div className="test-editor-title-row">
+            <h2 style={{ margin: '6px 0' }}>{isNew ? 'Create test' : 'Edit test'}</h2>
+            <span className="chip subtle">{totalProblemMinutes} min</span>
+          </div>
           <p className="helper">
             {isNew
               ? 'Select problems and configure AI settings.'
@@ -124,12 +125,16 @@ const TestEditorPage = () => {
           </Link>
           {canEdit ? (
             <>
-              <Button className="small" variant="ghost" disabled={!canSave} onClick={() => handleSave('draft')}>
-                Save draft
-              </Button>
-              <Button className="small" variant="primary" disabled={!canSave} onClick={() => handleSave('active')}>
-                Save
-              </Button>
+              <span title={!canSave ? saveTooltip : ''}>
+                <Button className="small" variant="ghost" disabled={!canSave} onClick={() => handleSave('draft')}>
+                  Save draft
+                </Button>
+              </span>
+              <span title={!canSave ? saveTooltip : ''}>
+                <Button className="small" variant="primary" disabled={!canSave} onClick={() => handleSave('public')}>
+                  Save
+                </Button>
+              </span>
             </>
           ) : null}
         </div>
@@ -155,14 +160,12 @@ const TestEditorPage = () => {
             name={name}
             track={track}
             description={description}
-            durationMinutes={durationMinutes}
             tags={tags}
             tagInput={tagInput}
             isReadOnly={isReadOnly}
             trackOptions={trackOptions}
             onNameChange={setName}
             onTrackChange={setTrack}
-            onDurationChange={setDurationMinutes}
             onDescriptionChange={setDescription}
             onTagInputChange={setTagInput}
             onAddTag={addTag}
@@ -210,7 +213,7 @@ const TestEditorPage = () => {
           problemsCount={selectedProblems.length}
           totalProblemMinutes={totalProblemMinutes}
           selectedLanguagesCount={selectedLanguages.length}
-          durationMinutes={durationMinutes}
+          durationMinutes={totalProblemMinutes}
           aiVoiceLabel={aiVoiceLabel}
           scoringAgendaLabel={scoringAgendaLabel}
           scoringCriteriaCount={scoringCriteria.length}

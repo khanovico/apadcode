@@ -1191,7 +1191,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Sort field: name, problemCount, durationMinutes, updatedAt",
+                        "description": "Sort field: name, updatedAt",
                         "name": "sort",
                         "in": "query"
                     },
@@ -1401,6 +1401,68 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/tests.testResponse"
                         }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Tests"
+                ],
+                "summary": "Delete a test template in a workspace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Test ID",
+                        "name": "testId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
                     "400": {
                         "description": "Bad Request",
@@ -1919,17 +1981,17 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
-                "durationMinutes": {
-                    "type": "integer"
-                },
                 "instructions": {
                     "type": "string"
                 },
                 "name": {
                     "type": "string"
                 },
-                "problemCount": {
-                    "type": "integer"
+                "problemIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "scoringAgenda": {
                     "type": "string"
@@ -1969,9 +2031,6 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
-                "durationMinutes": {
-                    "type": "integer"
-                },
                 "id": {
                     "type": "string"
                 },
@@ -1981,8 +2040,8 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
-                "problemCount": {
-                    "type": "integer"
+                "problemIds": {
+                    "type": "string"
                 },
                 "scoringAgenda": {
                     "type": "string"

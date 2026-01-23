@@ -49,14 +49,6 @@ func createTestHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "name is required")
 		return
 	}
-	if req.ProblemCount <= 0 {
-		httputil.RespondError(w, http.StatusBadRequest, "problemCount is required")
-		return
-	}
-	if req.DurationMinutes <= 0 {
-		httputil.RespondError(w, http.StatusBadRequest, "durationMinutes is required")
-		return
-	}
 
 	trackID, err := parseObjectID(req.Track)
 	if err != nil {
@@ -78,14 +70,26 @@ func createTestHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid scoring criteria id")
 		return
 	}
+	problemIDs, err := parseObjectIDList(req.ProblemIDs)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problem id")
+		return
+	}
+	if len(problemIDs) == 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "problemIds is required")
+		return
+	}
 
 	status := strings.ToLower(strings.TrimSpace(req.Status))
 	if status == "" {
 		status = testtemplate.StatusDraft
 	}
-	if status != testtemplate.StatusActive && status != testtemplate.StatusDraft {
+	if status != testtemplate.StatusPublic && status != testtemplate.StatusDraft && status != testtemplate.StatusActive {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid status")
 		return
+	}
+	if status == testtemplate.StatusActive {
+		status = testtemplate.StatusPublic
 	}
 
 	allowResults := true
@@ -99,8 +103,7 @@ func createTestHandler(w http.ResponseWriter, r *http.Request) {
 		Description:            strings.TrimSpace(req.Description),
 		Tags:                   req.Tags,
 		TrackID:                trackID,
-		ProblemCount:           req.ProblemCount,
-		DurationMinutes:        req.DurationMinutes,
+		ProblemIDs:             problemIDs,
 		AIVoiceID:              aiVoiceID,
 		Instructions:           strings.TrimSpace(req.Instructions),
 		ScoringAgendaID:        scoringAgendaID,
@@ -129,7 +132,7 @@ func createTestHandler(w http.ResponseWriter, r *http.Request) {
 // @Param q query string false "Search by name (case-insensitive)"
 // @Param track query string false "Comma separated track IDs"
 // @Param status query string false "Comma separated status (draft,active)"
-// @Param sort query string false "Sort field: name, problemCount, durationMinutes, updatedAt"
+// @Param sort query string false "Sort field: name, updatedAt"
 // @Param dir query string false "Sort direction: asc or desc"
 // @Success 200 {object} paginatedTestsResponse
 // @Failure 401 {object} httputil.ErrorResponse
@@ -162,8 +165,28 @@ func listTestsHandler(w http.ResponseWriter, r *http.Request) {
 	if len(statuses) > 0 {
 		statuses = utils.FilterList(statuses, map[string]bool{
 			testtemplate.StatusDraft:  true,
+			testtemplate.StatusPublic: true,
 			testtemplate.StatusActive: true,
 		})
+	}
+
+	if len(statuses) > 0 {
+		hasPublic := false
+		hasActive := false
+		for _, status := range statuses {
+			if status == testtemplate.StatusPublic {
+				hasPublic = true
+			}
+			if status == testtemplate.StatusActive {
+				hasActive = true
+			}
+		}
+		if hasPublic {
+			statuses = append(statuses, testtemplate.StatusActive)
+		}
+		if hasActive {
+			statuses = append(statuses, testtemplate.StatusPublic)
+		}
 	}
 
 	tracks, err := parseObjectIDList(utils.ParseCommaList(r.URL.Query().Get("track")))
@@ -174,8 +197,6 @@ func listTestsHandler(w http.ResponseWriter, r *http.Request) {
 
 	allowedSort := map[string]string{
 		"name":            "name",
-		"problemcount":    "problemCount",
-		"durationminutes": "durationMinutes",
 		"updatedat":       "updatedAt",
 	}
 	sortField := "updatedAt"
@@ -311,14 +332,6 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "name is required")
 		return
 	}
-	if req.ProblemCount <= 0 {
-		httputil.RespondError(w, http.StatusBadRequest, "problemCount is required")
-		return
-	}
-	if req.DurationMinutes <= 0 {
-		httputil.RespondError(w, http.StatusBadRequest, "durationMinutes is required")
-		return
-	}
 
 	trackID, err := parseObjectID(req.Track)
 	if err != nil {
@@ -340,14 +353,26 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid scoring criteria id")
 		return
 	}
+	problemIDs, err := parseObjectIDList(req.ProblemIDs)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problem id")
+		return
+	}
+	if len(problemIDs) == 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "problemIds is required")
+		return
+	}
 
 	status := strings.ToLower(strings.TrimSpace(req.Status))
 	if status == "" {
 		status = testtemplate.StatusDraft
 	}
-	if status != testtemplate.StatusActive && status != testtemplate.StatusDraft {
+	if status != testtemplate.StatusPublic && status != testtemplate.StatusDraft && status != testtemplate.StatusActive {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid status")
 		return
+	}
+	if status == testtemplate.StatusActive {
+		status = testtemplate.StatusPublic
 	}
 
 	allowResults := true
@@ -360,8 +385,7 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 		"description":             strings.TrimSpace(req.Description),
 		"tags":                    req.Tags,
 		"trackId":                 trackID,
-		"problemCount":            req.ProblemCount,
-		"durationMinutes":         req.DurationMinutes,
+		"problemIds":              problemIDs,
 		"aiVoiceId":               aiVoiceID,
 		"instructions":            strings.TrimSpace(req.Instructions),
 		"scoringAgendaId":         scoringAgendaID,
@@ -390,6 +414,47 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 	respondTest(w, t)
 }
 
+// DeleteTest godoc
+// @Summary Delete a test template in a workspace
+// @Tags Tests
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param testId path string true "Test ID"
+// @Success 204
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/tests/{testId} [delete]
+func deleteTestHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	idHex := mux.Vars(r)["testId"]
+	testID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid test id")
+		return
+	}
+
+	deleted, err := testtemplate.Delete(r.Context(), testID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to delete test")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not delete test")
+		return
+	}
+	if !deleted {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func respondTest(w http.ResponseWriter, t *testtemplate.TestTemplate) {
 	httputil.RespondJSON(w, http.StatusOK, toTestResponse(t))
 }
@@ -402,17 +467,24 @@ func toTestResponse(t *testtemplate.TestTemplate) testResponse {
 		Description:            t.Description,
 		Tags:                   t.Tags,
 		Track:                  t.TrackID,
-		ProblemCount:           t.ProblemCount,
-		DurationMinutes:        t.DurationMinutes,
+		ProblemIDs:             t.ProblemIDs,
 		AIVoice:                t.AIVoiceID,
 		Instructions:           t.Instructions,
 		ScoringAgenda:          t.ScoringAgendaID,
 		ScoringCriteria:        t.ScoringCriteriaIDs,
 		AllowInterviewerResult: t.AllowInterviewerResult,
-		Status:                 t.Status,
+		Status:                 normalizeStatus(t.Status),
 		UpdatedAtUnix:          t.UpdatedAt.Unix(),
 		CreatedAtUnix:          t.CreatedAt.Unix(),
 	}
+}
+
+func normalizeStatus(status string) string {
+	status = strings.ToLower(strings.TrimSpace(status))
+	if status == testtemplate.StatusActive {
+		return testtemplate.StatusPublic
+	}
+	return status
 }
 
 func parseObjectID(value string) (primitive.ObjectID, error) {

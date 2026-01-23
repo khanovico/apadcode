@@ -5,18 +5,16 @@ import type { SelectOption } from '../constants'
 
 type Props = {
   loading: boolean
-  status: 'draft' | 'active'
+  status: 'draft' | 'public'
   name: string
   track: string
   description: string
-  durationMinutes: number
   tags: string[]
   tagInput: string
   isReadOnly: boolean
   trackOptions: SelectOption[]
   onNameChange: (value: string) => void
   onTrackChange: (value: string) => void
-  onDurationChange: (value: number) => void
   onDescriptionChange: (value: string) => void
   onTagInputChange: (value: string) => void
   onAddTag: () => void
@@ -29,14 +27,12 @@ const TestDetailsSection = ({
   name,
   track,
   description,
-  durationMinutes,
   tags,
   tagInput,
   isReadOnly,
   trackOptions,
   onNameChange,
   onTrackChange,
-  onDurationChange,
   onDescriptionChange,
   onTagInputChange,
   onAddTag,
@@ -49,7 +45,7 @@ const TestDetailsSection = ({
           <h3>Details</h3>
           <p className="helper">Define the test and the role it targets.</p>
         </div>
-        <span className="chip subtle">{status === 'active' ? 'Active' : 'Draft'}</span>
+        <span className="chip subtle">{status === 'public' ? 'Public' : 'Draft'}</span>
       </div>
       {loading ? <div className="helper">Loading test...</div> : null}
       <div className="field-row">
@@ -67,17 +63,6 @@ const TestDetailsSection = ({
           <Dropdown value={track} options={trackOptions} onChange={onTrackChange} disabled={isReadOnly} />
         </label>
       </div>
-      <label className="field">
-        <span>Session duration (minutes)</span>
-        <Input
-          type="number"
-          min={15}
-          max={240}
-          value={durationMinutes}
-          onChange={(event) => onDurationChange(parseInt(event.target.value || '0', 10))}
-          disabled={isReadOnly}
-        />
-      </label>
       <label className="field">
         <span>Description</span>
         <textarea
