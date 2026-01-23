@@ -51,6 +51,7 @@ export type Problem = {
   difficulty: string
   tags: string[]
   timeLimitMinutes: number
+  languages?: string[]
   description: string
   inputSpec: string
   outputSpec: string
@@ -77,13 +78,11 @@ export type TestTemplate = {
   track: string
   problemCount: number
   durationMinutes: number
-  languages: string[]
   aiVoice?: string
   instructions?: string
   scoringAgenda?: string
   scoringCriteria?: string[]
   allowInterviewerResults?: boolean
-  problemLanguages?: Record<string, string[]>
   status: 'draft' | 'active'
   updatedAt: number
   createdAt: number
@@ -107,155 +106,30 @@ export type TestSavePayload = {
   track: string
   durationMinutes: number
   status: TestTemplate['status']
-  languages: string[]
   problemCount: number
   aiVoice?: string
   instructions?: string
   scoringAgenda?: string
   scoringCriteria?: string[]
   allowInterviewerResults?: boolean
-  problemLanguages?: Record<string, string[]>
 }
 
-const stubTestsStore: Record<string, TestTemplate[]> = {}
-
-const buildStubTests = (workspaceId: string): TestTemplate[] => {
-  const now = Math.floor(Date.now() / 1000)
-  const defaultCriteria = ['correctness', 'code-quality', 'communication', 'problem-solving', 'critical-thinking']
-  const defaultProblemLanguages: Record<string, string[]> = {
-    'prob-1': ['TypeScript', 'JavaScript'],
-    'prob-2': ['TypeScript', 'JavaScript'],
-    'prob-3': ['Python', 'Go'],
-    'prob-4': ['Go', 'Java'],
-  }
-  return [
-    {
-      id: `test-${workspaceId}-01`,
-      workspaceId,
-      name: 'Frontend Foundations',
-      description: 'Foundational UI and state management scenarios.',
-      tags: ['ui', 'react', 'state'],
-      track: 'Frontend',
-      problemCount: 2,
-      durationMinutes: 75,
-      languages: ['TypeScript', 'JavaScript'],
-      aiVoice: 'clarity',
-      instructions: 'Focus on tradeoffs and UI accessibility.',
-      scoringAgenda: 'balanced',
-      scoringCriteria: defaultCriteria,
-      allowInterviewerResults: true,
-      problemLanguages: {
-        'prob-1': defaultProblemLanguages['prob-1'],
-        'prob-2': defaultProblemLanguages['prob-2'],
-      },
-      status: 'active',
-      updatedAt: now - 86400 * 2,
-      createdAt: now - 86400 * 12,
-    },
-    {
-      id: `test-${workspaceId}-02`,
-      workspaceId,
-      name: 'Backend Essentials',
-      description: 'APIs, data access, and reliability checkpoints.',
-      tags: ['api', 'systems'],
-      track: 'Backend',
-      problemCount: 3,
-      durationMinutes: 90,
-      languages: ['Go', 'Java'],
-      aiVoice: 'focused',
-      instructions: 'Probe reasoning and resilience under constraints.',
-      scoringAgenda: 'execution',
-      scoringCriteria: defaultCriteria,
-      allowInterviewerResults: false,
-      problemLanguages: {
-        'prob-1': defaultProblemLanguages['prob-1'],
-        'prob-2': defaultProblemLanguages['prob-2'],
-        'prob-3': defaultProblemLanguages['prob-3'],
-      },
-      status: 'active',
-      updatedAt: now - 86400 * 6,
-      createdAt: now - 86400 * 20,
-    },
-    {
-      id: `test-${workspaceId}-03`,
-      workspaceId,
-      name: 'Fullstack Sprint',
-      description: 'Cross-stack delivery, integration, and ownership.',
-      tags: ['fullstack', 'delivery'],
-      track: 'Fullstack',
-      problemCount: 4,
-      durationMinutes: 120,
-      languages: ['TypeScript', 'Python'],
-      aiVoice: 'balanced',
-      instructions: 'Balance speed with architecture clarity.',
-      scoringAgenda: 'product',
-      scoringCriteria: defaultCriteria,
-      allowInterviewerResults: true,
-      problemLanguages: {
-        'prob-1': defaultProblemLanguages['prob-1'],
-        'prob-2': defaultProblemLanguages['prob-2'],
-        'prob-3': defaultProblemLanguages['prob-3'],
-        'prob-4': defaultProblemLanguages['prob-4'],
-      },
-      status: 'draft',
-      updatedAt: now - 86400 * 4,
-      createdAt: now - 86400 * 9,
-    },
-    {
-      id: `test-${workspaceId}-04`,
-      workspaceId,
-      name: 'Data Signals',
-      description: 'Data-oriented thinking with signal extraction.',
-      tags: ['data', 'analysis'],
-      track: 'Data',
-      problemCount: 2,
-      durationMinutes: 60,
-      languages: ['Python'],
-      aiVoice: 'precise',
-      instructions: 'Look for reasoning clarity and validation habits.',
-      scoringAgenda: 'analysis',
-      scoringCriteria: defaultCriteria,
-      allowInterviewerResults: true,
-      problemLanguages: {
-        'prob-2': defaultProblemLanguages['prob-2'],
-        'prob-3': defaultProblemLanguages['prob-3'],
-      },
-      status: 'active',
-      updatedAt: now - 86400 * 1,
-      createdAt: now - 86400 * 5,
-    },
-    {
-      id: `test-${workspaceId}-05`,
-      workspaceId,
-      name: 'API Reliability',
-      description: 'Operational maturity and failure-mode thinking.',
-      tags: ['reliability', 'api'],
-      track: 'Backend',
-      problemCount: 3,
-      durationMinutes: 80,
-      languages: ['Node.js', 'Go'],
-      aiVoice: 'calm',
-      instructions: 'Emphasize observability and edge cases.',
-      scoringAgenda: 'reliability',
-      scoringCriteria: defaultCriteria,
-      allowInterviewerResults: false,
-      problemLanguages: {
-        'prob-2': defaultProblemLanguages['prob-2'],
-        'prob-3': defaultProblemLanguages['prob-3'],
-        'prob-4': defaultProblemLanguages['prob-4'],
-      },
-      status: 'draft',
-      updatedAt: now - 86400 * 9,
-      createdAt: now - 86400 * 18,
-    },
-  ]
+export type TestConfig = {
+  id: string
+  workspaceId: string
+  tracks: { id: string; name: string }[]
+  aiVoices: { id: string; name: string; url: string }[]
+  scoringAgendas: { id: string; agenda: string; description: string }[]
+  scoringCriteria: { id: string; name: string; description: string }[]
+  updatedAt: number
+  createdAt: number
 }
 
-const getStubTests = (workspaceId: string) => {
-  if (!stubTestsStore[workspaceId]) {
-    stubTestsStore[workspaceId] = buildStubTests(workspaceId)
-  }
-  return stubTestsStore[workspaceId]
+export type TestConfigPayload = {
+  tracks: { id?: string; name: string }[]
+  aiVoices: { id?: string; name: string; url: string }[]
+  scoringAgendas: { id?: string; agenda: string; description: string }[]
+  scoringCriteria: { id?: string; name: string; description: string }[]
 }
 
 export const workspaceApi = {
@@ -306,6 +180,10 @@ export const workspaceApi = {
     if (options?.latest) params.set('latest', '1')
     return apiClient.get<PaginatedProblems>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems?${params.toString()}`)
   },
+  getTestConfig: (workspaceId: string) =>
+    apiClient.get<TestConfig>(`${API_PATHS.WORKSPACES}/${workspaceId}/test-config`),
+  updateTestConfig: (workspaceId: string, payload: TestConfigPayload) =>
+    apiClient.put<TestConfig>(`${API_PATHS.WORKSPACES}/${workspaceId}/test-config`, payload),
   listTests: (
     workspaceId: string,
     page = 1,
@@ -318,110 +196,27 @@ export const workspaceApi = {
       sortDir?: 'asc' | 'desc'
     },
   ) => {
-    const all = getStubTests(workspaceId)
-    let filtered = [...all]
+    const params = new URLSearchParams()
+    params.set('page', String(page))
+    params.set('pageSize', String(pageSize))
+    if (options?.search) params.set('q', options.search)
+    if (options?.tracks?.length) params.set('track', options.tracks.join(','))
+    if (options?.statuses?.length) params.set('status', options.statuses.join(','))
+    if (options?.sortBy) params.set('sort', options.sortBy)
+    if (options?.sortDir) params.set('dir', options.sortDir)
 
-    if (options?.search) {
-      const q = options.search.trim().toLowerCase()
-      if (q) {
-        filtered = filtered.filter(
-          (test) => test.name.toLowerCase().includes(q) || test.track.toLowerCase().includes(q),
-        )
-      }
-    }
-
-    if (options?.tracks?.length) {
-      const set = new Set(options.tracks.map((track) => track.toLowerCase()))
-      filtered = filtered.filter((test) => set.has(test.track.toLowerCase()))
-    }
-
-    if (options?.statuses?.length) {
-      const set = new Set(options.statuses.map((status) => status.toLowerCase()))
-      filtered = filtered.filter((test) => set.has(test.status.toLowerCase()))
-    }
-
-    const sortBy = options?.sortBy || 'updatedAt'
-    const dir = options?.sortDir === 'asc' ? 1 : -1
-    filtered.sort((a, b) => {
-      const aVal = a[sortBy]
-      const bVal = b[sortBy]
-      if (typeof aVal === 'number' && typeof bVal === 'number') {
-        return (aVal - bVal) * dir
-      }
-      return String(aVal).localeCompare(String(bVal)) * dir
-    })
-
-    const total = filtered.length
-    const totalPages = Math.max(1, Math.ceil(total / pageSize))
-    const start = (page - 1) * pageSize
-    const items = filtered.slice(start, start + pageSize)
-
-    return Promise.resolve({
-      items,
-      page,
-      pageSize,
-      total,
-      totalPages,
-    })
+    return apiClient.get<PaginatedTests>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests?${params.toString()}`)
   },
-  getTest: (workspaceId: string, id: string) => {
-    const match = getStubTests(workspaceId).find((test) => test.id === id)
-    if (!match) {
-      return Promise.reject(new Error('Test not found'))
-    }
-    return Promise.resolve(match)
-  },
+  getTest: (workspaceId: string, id: string) =>
+    apiClient.get<TestTemplate>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}`),
   saveTest: (workspaceId: string, payload: TestSavePayload) => {
-    const now = Math.floor(Date.now() / 1000)
-    const store = getStubTests(workspaceId)
     if (payload.id) {
-      const index = store.findIndex((test) => test.id === payload.id)
-      if (index === -1) {
-        return Promise.reject(new Error('Test not found'))
-      }
-      const updated = {
-        ...store[index],
-        name: payload.name,
-        description: payload.description,
-        tags: payload.tags,
-        track: payload.track,
-        durationMinutes: payload.durationMinutes,
-        languages: payload.languages,
-        problemCount: payload.problemCount,
-        status: payload.status,
-        aiVoice: payload.aiVoice,
-        instructions: payload.instructions,
-        scoringAgenda: payload.scoringAgenda,
-        scoringCriteria: payload.scoringCriteria,
-        allowInterviewerResults: payload.allowInterviewerResults,
-        problemLanguages: payload.problemLanguages,
-        updatedAt: now,
-      }
-      store[index] = updated
-      return Promise.resolve(updated)
+      return apiClient.put<TestTemplate>(
+        `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${payload.id}`,
+        payload,
+      )
     }
-    const newTest: TestTemplate = {
-      id: `test-${workspaceId}-${now}`,
-      workspaceId,
-      name: payload.name,
-      description: payload.description,
-      tags: payload.tags,
-      track: payload.track,
-      problemCount: payload.problemCount,
-      durationMinutes: payload.durationMinutes,
-      languages: payload.languages,
-      aiVoice: payload.aiVoice,
-      instructions: payload.instructions,
-      scoringAgenda: payload.scoringAgenda,
-      scoringCriteria: payload.scoringCriteria,
-      allowInterviewerResults: payload.allowInterviewerResults,
-      problemLanguages: payload.problemLanguages,
-      status: payload.status,
-      updatedAt: now,
-      createdAt: now,
-    }
-    store.unshift(newTest)
-    return Promise.resolve(newTest)
+    return apiClient.post<TestTemplate>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests`, payload)
   },
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),

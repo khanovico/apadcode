@@ -72,18 +72,6 @@ const TestSummary = ({
           </li>
         </ul>
       </div>
-      {validationIssues.length ? (
-        <div className="subtle-card">
-          <div className="eyebrow">Needs attention</div>
-          <ul className="meta-list">
-            {validationIssues.map((issue) => (
-              <li key={issue}>
-                <span className="helper">{issue}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </aside>
   )
 }

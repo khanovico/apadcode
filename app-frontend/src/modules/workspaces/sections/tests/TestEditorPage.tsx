@@ -2,8 +2,8 @@ import { useEffect } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import Button from '@ui/components/Button'
 import { PERMISSIONS } from '@consts/permissions'
-import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import { useToast } from '@ui/components/ToastContext'
+import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import type { WorkspaceMembership } from '@modules/workspaces/api'
 import { hasPermission as hasRolePermission } from '@modules/workspaces/permissions'
 import { useWorkspaceBreadcrumb } from '@modules/workspaces/context/BreadcrumbContext'
@@ -28,6 +28,7 @@ const TestEditorPage = () => {
     isNew,
     isReadOnly,
     loading,
+    problemsLoading,
     error,
     status,
     name,
@@ -44,12 +45,10 @@ const TestEditorPage = () => {
     criteriaSearch,
     criteriaExpanded,
     selectedProblems,
-    availableProblems,
-    problemPicker,
-    problemSettings,
-    languageEditors,
+    allProblems,
     selectedLanguages,
     totalProblemMinutes,
+    trackLabel,
     aiVoiceLabel,
     scoringAgendaLabel,
     scoringAgendaDescription,
@@ -60,7 +59,6 @@ const TestEditorPage = () => {
     aiVoiceOptions,
     scoringAgendaOptions,
     scoringCriteriaOptions,
-    languageOptions,
     setName,
     setTrack,
     setDescription,
@@ -68,12 +66,9 @@ const TestEditorPage = () => {
     setTagInput,
     addTag,
     removeTag,
-    setProblemPicker,
-    addProblem,
+    addProblems,
     removeProblem,
     moveProblem,
-    toggleProblemLanguage,
-    toggleLanguageEditor,
     setAiVoice,
     setScoringAgenda,
     setAiInstruction,
@@ -176,18 +171,12 @@ const TestEditorPage = () => {
 
           <TestProblemsSection
             selectedProblems={selectedProblems}
-            availableProblems={availableProblems}
-            problemPicker={problemPicker}
-            problemSettings={problemSettings}
-            languageEditors={languageEditors}
-            languageOptions={languageOptions}
+            allProblems={allProblems}
+            isLoading={problemsLoading}
             isReadOnly={isReadOnly}
-            onProblemPickerChange={setProblemPicker}
-            onAddProblem={addProblem}
+            onAddProblems={addProblems}
             onMoveProblem={moveProblem}
             onRemoveProblem={removeProblem}
-            onToggleLanguageEditor={toggleLanguageEditor}
-            onToggleProblemLanguage={toggleProblemLanguage}
           />
 
           <TestAISettingsSection
@@ -216,7 +205,7 @@ const TestEditorPage = () => {
         </div>
 
         <TestSummary
-          track={track}
+          track={trackLabel || track}
           status={status}
           problemsCount={selectedProblems.length}
           totalProblemMinutes={totalProblemMinutes}

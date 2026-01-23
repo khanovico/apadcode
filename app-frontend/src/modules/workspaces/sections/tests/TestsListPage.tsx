@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { PERMISSIONS } from '@consts/permissions'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import { PaginatedTests, TestSortKey, TestTemplate, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import { PaginatedTests, TestConfig, TestSortKey, TestTemplate, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import { hasPermission as hasRolePermission } from '@modules/workspaces/permissions'
 import Button from '@ui/components/Button'
 import Pagination from '@ui/components/Pagination'
@@ -12,13 +12,13 @@ import { useToast } from '@ui/components/ToastContext'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
-const TRACK_OPTIONS = ['Frontend', 'Backend', 'Fullstack', 'Data']
 const STATUS_OPTIONS = ['active', 'draft']
 
 const TestsListPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
   const navigate = useNavigate()
   const [data, setData] = useState<PaginatedTests | null>(null)
+  const [config, setConfig] = useState<TestConfig | null>(null)
   const [page, setPage] = useState(1)
   const pageSize = 10
   const [loading, setLoading] = useState(false)
@@ -30,6 +30,22 @@ const TestsListPage = () => {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const { push } = useToast()
   const canEdit = useMemo(() => hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT), [workspace.role])
+  const toastRef = useRef(push)
+
+  useEffect(() => {
+    toastRef.current = push
+  }, [push])
+
+  useEffect(() => {
+    if (!workspace.workspaceId) return
+    workspaceApi
+      .getTestConfig(workspace.workspaceId)
+      .then((res) => setConfig(res))
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Failed to load test config'
+        toastRef.current(msg, 'error')
+      })
+  }, [workspace.workspaceId])
 
   useEffect(() => {
     if (!workspace.workspaceId) return
@@ -45,10 +61,19 @@ const TestsListPage = () => {
       .then((res) => setData(res))
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load tests'
-        push(msg, 'error')
+        toastRef.current(msg, 'error')
       })
       .finally(() => setLoading(false))
   }, [workspace.workspaceId, page, pageSize, search, trackFilters, statusFilters, sortKey, sortDir])
+
+  const trackOptions = useMemo(
+    () => (config?.tracks || []).map((track) => ({ label: track.name, value: track.id })),
+    [config],
+  )
+
+  const trackLookup = useMemo(() => {
+    return new Map((config?.tracks || []).map((track) => [track.id, track.name]))
+  }, [config])
 
   const columns: Column<TestTemplate>[] = [
     { key: 'name', label: 'Name', sortable: true },
@@ -57,12 +82,12 @@ const TestsListPage = () => {
       label: (
         <FilterHeader
           title="Track"
-          options={TRACK_OPTIONS}
+          options={trackOptions}
           selected={trackFilters}
           onToggle={(val) => toggleFilter(val, trackFilters, setTrackFilters)}
         />
       ),
-      render: (row) => <span className="chip subtle">{row.track}</span>,
+      render: (row) => <span className="chip subtle">{trackLookup.get(row.track) || row.track}</span>,
     },
     {
       key: 'status',

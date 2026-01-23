@@ -7,6 +7,7 @@ import (
 	"github.com/apadlab/portal-backend/models/invite"
 	"github.com/apadlab/portal-backend/models/membership"
 	"github.com/apadlab/portal-backend/models/testconfig"
+	"github.com/apadlab/portal-backend/models/testtemplate"
 	"github.com/apadlab/portal-backend/models/user"
 	"github.com/apadlab/portal-backend/models/workspace"
 )
@@ -27,6 +28,9 @@ func EnsureIndexes(ctx context.Context) error {
 	}
 	if err := testconfig.EnsureIndexes(ctx); err != nil {
 		return fmt.Errorf("test config indexes: %w", err)
+	}
+	if err := testtemplate.EnsureIndexes(ctx); err != nil {
+		return fmt.Errorf("test indexes: %w", err)
 	}
 	return nil
 }

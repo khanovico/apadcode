@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+export type FilterOption = string | { label: string; value: string }
+
 export type FilterHeaderProps = {
   title: string
-  options: string[]
+  options: FilterOption[]
   selected: string[]
   onToggle: (value: string) => void
 }
@@ -47,6 +49,8 @@ export const FilterHeader = ({ title, options, selected, onToggle }: FilterHeade
     }
   }, [open, title])
 
+  const normalized = options.map((opt) => (typeof opt === 'string' ? { label: opt, value: opt } : opt))
+
   return (
     <>
       <button
@@ -66,14 +70,14 @@ export const FilterHeader = ({ title, options, selected, onToggle }: FilterHeade
               style={{ top: coords.top, left: coords.left }}
             >
               <h5>{title}</h5>
-              {options.map((opt) => (
-                <label key={opt} className="filter-option">
+              {normalized.map((opt) => (
+                <label key={opt.value} className="filter-option">
                   <input
                     type="checkbox"
-                    checked={selected.includes(opt)}
-                    onChange={() => onToggle(opt)}
+                    checked={selected.includes(opt.value)}
+                    onChange={() => onToggle(opt.value)}
                   />
-                  <span>{opt}</span>
+                  <span>{opt.label}</span>
                 </label>
               ))}
             </div>,

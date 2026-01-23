@@ -1,18 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { workspaceApi, type TestTemplate } from '@modules/workspaces/api'
-import {
-  AI_VOICE_OPTIONS,
-  DEFAULT_PROBLEM_LANGUAGES,
-  DEFAULT_SCORING_CRITERIA,
-  LANGUAGE_OPTIONS,
-  PROBLEM_LIBRARY,
-  SCORING_AGENDA_OPTIONS,
-  SCORING_AGENDAS,
-  SCORING_CRITERIA,
-  TRACK_OPTIONS,
-  type ProblemOption,
-  type ProblemSettings,
-} from '../constants'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { workspaceApi, type Problem, type TestConfig, type TestTemplate } from '@modules/workspaces/api'
+import type { ScoringCriterionOption, SelectOption } from '../constants'
 
 type UseTestEditorArgs = {
   workspaceId?: string
@@ -21,30 +9,23 @@ type UseTestEditorArgs = {
   onError: (message: string) => void
 }
 
-const getNextProblemId = (selected: ProblemOption[]) => {
-  const selectedIds = new Set(selected.map((problem) => problem.id))
-  const next = PROBLEM_LIBRARY.find((problem) => !selectedIds.has(problem.id))
-  return next?.id || ''
-}
+const toSelectOptions = (items: Array<{ id: string; name: string }>) =>
+  items.map((item) => ({ label: item.name, value: item.id }))
 
-const buildProblemSettings = (problems: ProblemOption[], problemLanguages?: Record<string, string[]>) => {
-  return Object.fromEntries(
-    problems.map((problem) => [
-      problem.id,
-      {
-        languages:
-          problemLanguages?.[problem.id] && problemLanguages[problem.id].length > 0
-            ? problemLanguages[problem.id]
-            : [...DEFAULT_PROBLEM_LANGUAGES],
-      },
-    ]),
-  )
+const withFallbackOption = (options: SelectOption[], value: string) => {
+  if (!value) return options
+  if (options.some((option) => option.value === value)) return options
+  return [{ label: value, value }, ...options]
 }
 
 const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorArgs) => {
   const isNew = !testId
   const isReadOnly = !canEdit
-  const initialProblems = PROBLEM_LIBRARY.slice(0, 2)
+  const onErrorRef = useRef(onError)
+
+  useEffect(() => {
+    onErrorRef.current = onError
+  }, [onError])
 
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -52,48 +33,77 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   const [status, setStatus] = useState<TestTemplate['status']>('draft')
 
   const [name, setName] = useState('')
-  const [track, setTrack] = useState(TRACK_OPTIONS[0].value)
+  const [track, setTrack] = useState('')
   const [description, setDescription] = useState('')
   const [durationMinutes, setDurationMinutes] = useState(60)
   const [tags, setTags] = useState<string[]>([])
   const [tagInput, setTagInput] = useState('')
 
-  const [aiVoice, setAiVoice] = useState(AI_VOICE_OPTIONS[0].value)
-  const [scoringAgenda, setScoringAgenda] = useState(SCORING_AGENDAS[0].value)
-  const [scoringCriteria, setScoringCriteria] = useState<string[]>(DEFAULT_SCORING_CRITERIA)
+  const [aiVoice, setAiVoice] = useState('')
+  const [scoringAgenda, setScoringAgenda] = useState('')
+  const [scoringCriteria, setScoringCriteria] = useState<string[]>([])
   const [aiInstruction, setAiInstruction] = useState('')
   const [allowInterviewerResults, setAllowInterviewerResults] = useState(true)
 
-  const [selectedProblems, setSelectedProblems] = useState<ProblemOption[]>(initialProblems)
-  const [problemPicker, setProblemPicker] = useState(getNextProblemId(initialProblems))
-  const [problemSettings, setProblemSettings] = useState<ProblemSettings>(() => buildProblemSettings(initialProblems))
-  const [languageEditors, setLanguageEditors] = useState<Record<string, boolean>>({})
+  const [problems, setProblems] = useState<Problem[]>([])
+  const [selectedProblems, setSelectedProblems] = useState<Problem[]>([])
   const [criteriaSearch, setCriteriaSearch] = useState('')
   const [criteriaExpanded, setCriteriaExpanded] = useState(false)
+  const [problemCountHint, setProblemCountHint] = useState<number | null>(null)
 
-  const availableProblems = useMemo(
-    () => PROBLEM_LIBRARY.filter((problem) => !selectedProblems.some((selected) => selected.id === problem.id)),
-    [selectedProblems],
-  )
-
-  useEffect(() => {
-    if (!availableProblems.length) {
-      setProblemPicker('')
-      return
-    }
-    if (problemPicker && availableProblems.some((problem) => problem.id === problemPicker)) return
-    setProblemPicker(availableProblems[0].id)
-  }, [availableProblems, problemPicker])
+  const [config, setConfig] = useState<TestConfig | null>(null)
+  const [configLoading, setConfigLoading] = useState(false)
+  const [problemsLoading, setProblemsLoading] = useState(false)
 
   useEffect(() => {
-    setProblemSettings((prev) => {
-      const next: ProblemSettings = {}
-      selectedProblems.forEach((problem) => {
-        next[problem.id] = prev[problem.id] || { languages: [...DEFAULT_PROBLEM_LANGUAGES] }
+    if (!workspaceId) return
+    setConfigLoading(true)
+    workspaceApi
+      .getTestConfig(workspaceId)
+      .then((res) => setConfig(res))
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Failed to load test config'
+        onErrorRef.current(msg)
       })
-      return next
-    })
-  }, [selectedProblems])
+      .finally(() => setConfigLoading(false))
+  }, [workspaceId])
+
+  useEffect(() => {
+    if (!workspaceId) return
+    setProblemsLoading(true)
+    workspaceApi
+      .listProblems(workspaceId, 1, 200, { latest: true })
+      .then((res) => setProblems(res.items))
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : 'Failed to load problems'
+        onErrorRef.current(msg)
+      })
+      .finally(() => setProblemsLoading(false))
+  }, [workspaceId])
+
+  useEffect(() => {
+    if (selectedProblems.length > 0 || problems.length === 0) return
+    if (problemCountHint !== null) {
+      const count = Math.min(problemCountHint, problems.length)
+      if (count > 0) setSelectedProblems(problems.slice(0, count))
+    }
+  }, [problemCountHint, problems, selectedProblems.length])
+
+  useEffect(() => {
+    if (!config) return
+    if (!track && config.tracks.length > 0) {
+      setTrack(config.tracks[0].id)
+    }
+    if (!aiVoice && config.aiVoices.length > 0) {
+      setAiVoice(config.aiVoices[0].id)
+    }
+    if (!scoringAgenda && config.scoringAgendas.length > 0) {
+      setScoringAgenda(config.scoringAgendas[0].id)
+    }
+    if (scoringCriteria.length === 0 && config.scoringCriteria.length > 0) {
+      setScoringCriteria(config.scoringCriteria.slice(0, 5).map((criterion) => criterion.id))
+    }
+  }, [aiVoice, config, scoringAgenda, scoringCriteria.length, track])
 
   useEffect(() => {
     if (!workspaceId || !testId) return
@@ -105,19 +115,15 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
         setName(test.name)
         setDescription(test.description || '')
         setTags(test.tags || [])
-        setTrack(test.track)
+        setTrack(test.track || '')
         setDurationMinutes(test.durationMinutes)
-        setAiVoice(test.aiVoice || AI_VOICE_OPTIONS[0].value)
-        setScoringAgenda(test.scoringAgenda || SCORING_AGENDAS[0].value)
-        setScoringCriteria(test.scoringCriteria || DEFAULT_SCORING_CRITERIA)
+        setAiVoice(test.aiVoice || '')
+        setScoringAgenda(test.scoringAgenda || '')
+        setScoringCriteria(test.scoringCriteria || [])
         setAiInstruction(test.instructions || '')
         setAllowInterviewerResults(test.allowInterviewerResults ?? true)
         setStatus(test.status)
-        if (test.problemCount) {
-          const nextProblems = PROBLEM_LIBRARY.slice(0, Math.max(1, test.problemCount))
-          setSelectedProblems(nextProblems)
-          setProblemSettings(buildProblemSettings(nextProblems, test.problemLanguages))
-        }
+        setProblemCountHint(test.problemCount || 0)
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load test'
@@ -139,27 +145,19 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     setTags((prev) => prev.filter((item) => item !== tag))
   }
 
-  const toggleProblemLanguage = (problemId: string, lang: string) => {
-    if (isReadOnly) return
-    setProblemSettings((prev) => {
-      const current = prev[problemId]?.languages || []
-      const next = current.includes(lang) ? current.filter((item) => item !== lang) : [...current, lang]
-      return { ...prev, [problemId]: { languages: next } }
+  const addProblems = (ids: string[]) => {
+    if (isReadOnly || ids.length === 0) return
+    const lookup = new Map(problems.map((problem) => [problem.id, problem]))
+    setSelectedProblems((prev) => {
+      const next = [...prev]
+      ids.forEach((id) => {
+        const match = lookup.get(id)
+        if (!match) return
+        if (next.some((item) => item.id === match.id)) return
+        next.push(match)
+      })
+      return next
     })
-  }
-
-  const toggleLanguageEditor = (problemId: string) => {
-    if (isReadOnly) return
-    setLanguageEditors((prev) => ({ ...prev, [problemId]: !prev[problemId] }))
-  }
-
-  const addProblem = () => {
-    if (isReadOnly || !problemPicker) return
-    const match = PROBLEM_LIBRARY.find((problem) => problem.id === problemPicker)
-    if (!match || selectedProblems.some((problem) => problem.id === match.id)) return
-    const next = [...selectedProblems, match]
-    setSelectedProblems(next)
-    setProblemPicker(getNextProblemId(next))
   }
 
   const removeProblem = (id: string) => {
@@ -169,13 +167,15 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
 
   const moveProblem = (index: number, direction: number) => {
     if (isReadOnly) return
-    const nextIndex = index + direction
-    if (nextIndex < 0 || nextIndex >= selectedProblems.length) return
-    const next = [...selectedProblems]
-    const temp = next[index]
-    next[index] = next[nextIndex]
-    next[nextIndex] = temp
-    setSelectedProblems(next)
+    setSelectedProblems((prev) => {
+      const nextIndex = index + direction
+      if (nextIndex < 0 || nextIndex >= prev.length) return prev
+      const next = [...prev]
+      const temp = next[index]
+      next[index] = next[nextIndex]
+      next[nextIndex] = temp
+      return next
+    })
   }
 
   const toggleCriterion = (value: string) => {
@@ -190,37 +190,70 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   const selectedLanguages = useMemo(() => {
     const set = new Set<string>()
     selectedProblems.forEach((problem) => {
-      const langs = problemSettings[problem.id]?.languages || []
+      const langs = problem.languages || []
       langs.forEach((lang) => set.add(lang))
     })
     return Array.from(set)
-  }, [problemSettings, selectedProblems])
+  }, [selectedProblems])
 
   const totalProblemMinutes = useMemo(
     () => selectedProblems.reduce((sum, problem) => sum + problem.timeLimitMinutes, 0),
     [selectedProblems],
   )
 
+  const trackOptions = useMemo(() => {
+    const base = toSelectOptions(config?.tracks || [])
+    return withFallbackOption(base, track)
+  }, [config, track])
+
+  const aiVoiceOptions = useMemo(() => {
+    const base = toSelectOptions(config?.aiVoices || [])
+    return withFallbackOption(base, aiVoice)
+  }, [aiVoice, config])
+
+  const scoringAgendaOptions = useMemo(() => {
+    const base = (config?.scoringAgendas || []).map((agenda) => ({ label: agenda.agenda, value: agenda.id }))
+    return withFallbackOption(base, scoringAgenda)
+  }, [config, scoringAgenda])
+
+  const scoringCriteriaOptions: ScoringCriterionOption[] = useMemo(
+    () =>
+      (config?.scoringCriteria || []).map((criterion) => ({
+        value: criterion.id,
+        label: criterion.name,
+        description: criterion.description,
+      })),
+    [config],
+  )
+
   const aiVoiceLabel = useMemo(() => {
-    return AI_VOICE_OPTIONS.find((option) => option.value === aiVoice)?.label || aiVoice
-  }, [aiVoice])
+    const match = (config?.aiVoices || []).find((option) => option.id === aiVoice)
+    return match?.name || aiVoice
+  }, [aiVoice, config])
+
+  const trackLabel = useMemo(() => {
+    const match = (config?.tracks || []).find((option) => option.id === track)
+    return match?.name || track
+  }, [config, track])
 
   const scoringAgendaLabel = useMemo(() => {
-    return SCORING_AGENDAS.find((option) => option.value === scoringAgenda)?.label || scoringAgenda
-  }, [scoringAgenda])
+    const match = (config?.scoringAgendas || []).find((option) => option.id === scoringAgenda)
+    return match?.agenda || scoringAgenda
+  }, [config, scoringAgenda])
 
   const scoringAgendaDescription = useMemo(() => {
-    return SCORING_AGENDAS.find((option) => option.value === scoringAgenda)?.description || ''
-  }, [scoringAgenda])
+    const match = (config?.scoringAgendas || []).find((option) => option.id === scoringAgenda)
+    return match?.description || ''
+  }, [config, scoringAgenda])
 
   const filteredCriteria = useMemo(() => {
     const query = criteriaSearch.trim().toLowerCase()
-    if (!query) return SCORING_CRITERIA
-    return SCORING_CRITERIA.filter(
+    if (!query) return scoringCriteriaOptions
+    return scoringCriteriaOptions.filter(
       (criterion) =>
         criterion.label.toLowerCase().includes(query) || criterion.description.toLowerCase().includes(query),
     )
-  }, [criteriaSearch])
+  }, [criteriaSearch, scoringCriteriaOptions])
 
   const validationIssues = useMemo(() => {
     const issues: string[] = []
@@ -228,19 +261,16 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     if (!track) issues.push('Select a track.')
     if (selectedProblems.length === 0) issues.push('Add at least one problem.')
     if (durationMinutes <= 0) issues.push('Set a valid duration.')
-    if (selectedProblems.some((problem) => (problemSettings[problem.id]?.languages || []).length === 0)) {
-      issues.push('Pick at least one language per problem.')
-    }
-    if (scoringCriteria.length === 0) issues.push('Select at least one scoring criteria.')
+    if (config && scoringCriteria.length === 0) issues.push('Select at least one scoring criteria.')
     return issues
-  }, [durationMinutes, name, problemSettings, scoringCriteria.length, selectedProblems, track])
+  }, [config, durationMinutes, name, scoringCriteria.length, selectedProblems.length, track])
 
-  const canSave = canEdit && validationIssues.length === 0 && !saving
+  const canSave = canEdit && validationIssues.length === 0 && !saving && !!config
 
   const saveTest = async (nextStatus: TestTemplate['status']) => {
     if (!workspaceId || !canEdit) return null
     if (validationIssues.length) {
-      onError('Fix validation issues before saving.')
+      onErrorRef.current('Fix validation issues before saving.')
       return null
     }
     try {
@@ -253,22 +283,18 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
         track,
         durationMinutes,
         status: nextStatus,
-        languages: selectedLanguages,
         problemCount: selectedProblems.length,
         aiVoice,
         instructions: aiInstruction.trim(),
         scoringAgenda,
         scoringCriteria,
         allowInterviewerResults,
-        problemLanguages: Object.fromEntries(
-          selectedProblems.map((problem) => [problem.id, problemSettings[problem.id]?.languages || []]),
-        ),
       })
       setStatus(res.status)
       return res
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to save test'
-      onError(msg)
+      onErrorRef.current(msg)
       return null
     } finally {
       setSaving(false)
@@ -278,7 +304,8 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   return {
     isNew,
     isReadOnly,
-    loading,
+    loading: loading || configLoading || problemsLoading,
+    problemsLoading,
     saving,
     error,
     status,
@@ -296,12 +323,10 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     criteriaSearch,
     criteriaExpanded,
     selectedProblems,
-    availableProblems,
-    problemPicker,
-    problemSettings,
-    languageEditors,
+    allProblems: problems,
     selectedLanguages,
     totalProblemMinutes,
+    trackLabel,
     aiVoiceLabel,
     scoringAgendaLabel,
     scoringAgendaDescription,
@@ -315,12 +340,9 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     setTagInput,
     addTag,
     removeTag,
-    setProblemPicker,
-    addProblem,
+    addProblems,
     removeProblem,
     moveProblem,
-    toggleProblemLanguage,
-    toggleLanguageEditor,
     setAiVoice,
     setScoringAgenda,
     setAiInstruction,
@@ -329,11 +351,10 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     toggleCriteriaExpanded,
     setAllowInterviewerResults,
     saveTest,
-    trackOptions: TRACK_OPTIONS,
-    aiVoiceOptions: AI_VOICE_OPTIONS,
-    scoringAgendaOptions: SCORING_AGENDA_OPTIONS,
-    scoringCriteriaOptions: SCORING_CRITERIA,
-    languageOptions: LANGUAGE_OPTIONS,
+    trackOptions,
+    aiVoiceOptions,
+    scoringAgendaOptions,
+    scoringCriteriaOptions,
   }
 }
 

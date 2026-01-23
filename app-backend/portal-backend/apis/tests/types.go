@@ -65,3 +65,45 @@ type testConfigResponse struct {
 	UpdatedAtUnix   int64                     `json:"updatedAt"`
 	CreatedAtUnix   int64                     `json:"createdAt"`
 }
+
+type testRequest struct {
+	Name                   string   `json:"name"`
+	Description            string   `json:"description,omitempty"`
+	Tags                   []string `json:"tags,omitempty"`
+	Track                  string   `json:"track"`
+	ProblemCount           int      `json:"problemCount"`
+	DurationMinutes        int      `json:"durationMinutes"`
+	AIVoice                string   `json:"aiVoice,omitempty"`
+	Instructions           string   `json:"instructions,omitempty"`
+	ScoringAgenda          string   `json:"scoringAgenda,omitempty"`
+	ScoringCriteria        []string `json:"scoringCriteria,omitempty"`
+	AllowInterviewerResult *bool    `json:"allowInterviewerResults,omitempty"`
+	Status                 string   `json:"status,omitempty"`
+}
+
+type testResponse struct {
+	ID                     primitive.ObjectID   `json:"id" swaggertype:"string"`
+	WorkspaceID            primitive.ObjectID   `json:"workspaceId" swaggertype:"string"`
+	Name                   string               `json:"name"`
+	Description            string               `json:"description,omitempty"`
+	Tags                   []string             `json:"tags,omitempty"`
+	Track                  primitive.ObjectID   `json:"track" swaggertype:"string"`
+	ProblemCount           int                  `json:"problemCount"`
+	DurationMinutes        int                  `json:"durationMinutes"`
+	AIVoice                primitive.ObjectID   `json:"aiVoice,omitempty" swaggertype:"string"`
+	Instructions           string               `json:"instructions,omitempty"`
+	ScoringAgenda          primitive.ObjectID   `json:"scoringAgenda,omitempty" swaggertype:"string"`
+	ScoringCriteria        []primitive.ObjectID `json:"scoringCriteria,omitempty" swaggertype:"string"`
+	AllowInterviewerResult bool                 `json:"allowInterviewerResults"`
+	Status                 string               `json:"status"`
+	UpdatedAtUnix          int64                `json:"updatedAt"`
+	CreatedAtUnix          int64                `json:"createdAt"`
+}
+
+type paginatedTestsResponse struct {
+	Items      []testResponse `json:"items"`
+	Page       int64          `json:"page"`
+	PageSize   int64          `json:"pageSize"`
+	Total      int64          `json:"total"`
+	TotalPages int64          `json:"totalPages"`
+}

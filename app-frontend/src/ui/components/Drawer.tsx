@@ -8,12 +8,29 @@ type DrawerProps = {
   actionsClassName?: string
   header?: ReactNode
   bodyClassName?: string
+  modal?: boolean
+  className?: string
 }
 
-const Drawer = ({ title, open, onClose, actions, actionsClassName = '', header, bodyClassName = '', children }: PropsWithChildren<DrawerProps>) => {
+const Drawer = ({
+  title,
+  open,
+  onClose,
+  actions,
+  actionsClassName = '',
+  header,
+  bodyClassName = '',
+  modal = true,
+  className = '',
+  children,
+}: PropsWithChildren<DrawerProps>) => {
+  const wrapperClassName = ['drawer', open ? 'open' : '', modal ? '' : 'non-modal', className]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className={`drawer ${open ? 'open' : ''}`}>
-      <div className="drawer-backdrop" onClick={onClose} />
+    <div className={wrapperClassName}>
+      {modal ? <div className="drawer-backdrop" onClick={onClose} /> : null}
       <aside className="drawer-panel">
         {header ? <header className="drawer-header">{header}</header> : null}
         <div className={`drawer-body ${bodyClassName}`}>{children}</div>

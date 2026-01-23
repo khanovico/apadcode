@@ -23,7 +23,7 @@ import (
 // @Success 200 {object} testConfigResponse
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 500 {object} httputil.ErrorResponse
-// @Router /api/v1/workspaces/{workspaceId}/tests/config [get]
+// @Router /api/v1/workspaces/{workspaceId}/test-config [get]
 func getTestConfigHandler(w http.ResponseWriter, r *http.Request) {
 	authCtx, ok := contextx.GetAuth(r.Context())
 	if !ok || authCtx.WorkspaceID.IsZero() {
@@ -68,7 +68,7 @@ func getTestConfigHandler(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 403 {object} httputil.ErrorResponse
 // @Failure 500 {object} httputil.ErrorResponse
-// @Router /api/v1/workspaces/{workspaceId}/tests/config [put]
+// @Router /api/v1/workspaces/{workspaceId}/test-config [put]
 func updateTestConfigHandler(w http.ResponseWriter, r *http.Request) {
 	authCtx, ok := contextx.GetAuth(r.Context())
 	if !ok || authCtx.WorkspaceID.IsZero() {

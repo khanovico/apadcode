@@ -177,6 +177,203 @@ definitions:
       workspaceId:
         type: string
     type: object
+  tests.aiVoiceRequest:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  tests.aiVoiceResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      url:
+        type: string
+    type: object
+  tests.paginatedTestsResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/tests.testResponse'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+      totalPages:
+        type: integer
+    type: object
+  tests.scoringAgendaRequest:
+    properties:
+      agenda:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+    type: object
+  tests.scoringAgendaResponse:
+    properties:
+      agenda:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+    type: object
+  tests.scoringCriteriaRequest:
+    properties:
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  tests.scoringCriteriaResponse:
+    properties:
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  tests.testConfigRequest:
+    properties:
+      aiVoices:
+        items:
+          $ref: '#/definitions/tests.aiVoiceRequest'
+        type: array
+      scoringAgendas:
+        items:
+          $ref: '#/definitions/tests.scoringAgendaRequest'
+        type: array
+      scoringCriteria:
+        items:
+          $ref: '#/definitions/tests.scoringCriteriaRequest'
+        type: array
+      tracks:
+        items:
+          $ref: '#/definitions/tests.trackOptionRequest'
+        type: array
+    type: object
+  tests.testConfigResponse:
+    properties:
+      aiVoices:
+        items:
+          $ref: '#/definitions/tests.aiVoiceResponse'
+        type: array
+      createdAt:
+        type: integer
+      id:
+        type: string
+      scoringAgendas:
+        items:
+          $ref: '#/definitions/tests.scoringAgendaResponse'
+        type: array
+      scoringCriteria:
+        items:
+          $ref: '#/definitions/tests.scoringCriteriaResponse'
+        type: array
+      tracks:
+        items:
+          $ref: '#/definitions/tests.trackOptionResponse'
+        type: array
+      updatedAt:
+        type: integer
+      workspaceId:
+        type: string
+    type: object
+  tests.testRequest:
+    properties:
+      aiVoice:
+        type: string
+      allowInterviewerResults:
+        type: boolean
+      description:
+        type: string
+      durationMinutes:
+        type: integer
+      instructions:
+        type: string
+      name:
+        type: string
+      problemCount:
+        type: integer
+      scoringAgenda:
+        type: string
+      scoringCriteria:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      track:
+        type: string
+    type: object
+  tests.testResponse:
+    properties:
+      aiVoice:
+        type: string
+      allowInterviewerResults:
+        type: boolean
+      createdAt:
+        type: integer
+      description:
+        type: string
+      durationMinutes:
+        type: integer
+      id:
+        type: string
+      instructions:
+        type: string
+      name:
+        type: string
+      problemCount:
+        type: integer
+      scoringAgenda:
+        type: string
+      scoringCriteria:
+        type: string
+      status:
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      track:
+        type: string
+      updatedAt:
+        type: integer
+      workspaceId:
+        type: string
+    type: object
+  tests.trackOptionRequest:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  tests.trackOptionResponse:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
   workspaces.createWorkspaceRequest:
     properties:
       name:
@@ -850,6 +1047,269 @@ paths:
       summary: Create a new version of a problem
       tags:
       - Problems
+  /api/v1/workspaces/{workspaceId}/test-config:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.testConfigResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get test configuration for a workspace
+      tags:
+      - Tests
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test config payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/tests.testConfigRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.testConfigResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update test configuration for a workspace
+      tags:
+      - Tests
+  /api/v1/workspaces/{workspaceId}/tests:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Page number (starting at 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (max 100)
+        in: query
+        name: pageSize
+        type: integer
+      - description: Search by name (case-insensitive)
+        in: query
+        name: q
+        type: string
+      - description: Comma separated track IDs
+        in: query
+        name: track
+        type: string
+      - description: Comma separated status (draft,active)
+        in: query
+        name: status
+        type: string
+      - description: 'Sort field: name, problemCount, durationMinutes, updatedAt'
+        in: query
+        name: sort
+        type: string
+      - description: 'Sort direction: asc or desc'
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.paginatedTestsResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List test templates in a workspace (paginated)
+      tags:
+      - Tests
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/tests.testRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.testResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a test template in a workspace
+      tags:
+      - Tests
+  /api/v1/workspaces/{workspaceId}/tests/{testId}:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.testResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a test template in a workspace
+      tags:
+      - Tests
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      - description: Test payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/tests.testRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.testResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a test template in a workspace
+      tags:
+      - Tests
   /health:
     get:
       produces:
