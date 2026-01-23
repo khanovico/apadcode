@@ -14,9 +14,15 @@ const getPreferredTheme = () => {
 
 const applyTheme = (theme) => {
   const body = document.body
-  THEMES.forEach((t) => body.classList.remove(`theme-${t}`))
+  const root = document.documentElement
+  THEMES.forEach((t) => {
+    body.classList.remove(`theme-${t}`)
+    root.classList.remove(`theme-${t}`)
+  })
   body.classList.add(`theme-${theme}`)
+  root.classList.add(`theme-${theme}`)
   body.setAttribute('data-color-mode', theme)
+  root.setAttribute('data-color-mode', theme)
 }
 
 export const useTheme = () => {

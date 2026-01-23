@@ -86,11 +86,6 @@ const TestsListPage = () => {
       render: (row) => `${row.durationMinutes} min`,
     },
     {
-      key: 'languages',
-      label: 'Languages',
-      render: (row) => (row.languages?.length ? row.languages.join(', ') : '-'),
-    },
-    {
       key: 'updatedAt',
       label: 'Updated',
       sortable: true,

@@ -8,9 +8,17 @@ type Props = {
   onChange: (value: string) => void
   placeholder?: string
   className?: string
+  disabled?: boolean
 }
 
-const Dropdown = ({ value, options, onChange, placeholder = 'Select…', className = '' }: Props) => {
+const Dropdown = ({
+  value,
+  options,
+  onChange,
+  placeholder = 'Select…',
+  className = '',
+  disabled = false,
+}: Props) => {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
   const current = options.find((o) => o.value === value)
@@ -25,9 +33,21 @@ const Dropdown = ({ value, options, onChange, placeholder = 'Select…', classNa
     return () => document.removeEventListener('mousedown', onClick)
   }, [open])
 
+  useEffect(() => {
+    if (disabled && open) setOpen(false)
+  }, [disabled, open])
+
   return (
     <div className={`dropdown ${className}`} ref={ref}>
-      <button type="button" className="dropdown-trigger" onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className="dropdown-trigger"
+        disabled={disabled}
+        onClick={() => {
+          if (disabled) return
+          setOpen((o) => !o)
+        }}
+      >
         <span>{current ? current.label : placeholder}</span>
         <span className={`chevron ${open ? 'open' : ''}`}>▾</span>
       </button>

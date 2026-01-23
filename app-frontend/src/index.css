@@ -37,7 +37,8 @@
   --topbar-height: 56px;
 }
 
-body.theme-light {
+body.theme-light,
+html.theme-light {
   --bg-base: #f8fafc;
   --bg-surface: #ffffff;
   --card-bg: rgba(255, 255, 255, 0.9);
@@ -57,7 +58,8 @@ body.theme-light {
   --shadow-elevated: 0 16px 40px rgba(15, 23, 42, 0.18);
 }
 
-body.theme-dark {
+body.theme-dark,
+html.theme-dark {
   --bg-base: #0b1221;
   --bg-surface: #0f172a;
   --card-bg: rgba(18, 26, 46, 0.9);
@@ -106,7 +108,18 @@ button {
   scrollbar-color: var(--border-strong) transparent;
 }
 
+html,
+body {
+  scrollbar-color: var(--border-strong) transparent;
+}
+
 *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
@@ -116,6 +129,13 @@ button {
 }
 
 *::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+html::-webkit-scrollbar-thumb,
+body::-webkit-scrollbar-thumb {
   background-color: var(--border-strong);
   border: 2px solid transparent;
   background-clip: content-box;

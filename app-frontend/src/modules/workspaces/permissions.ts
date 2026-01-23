@@ -1,5 +1,5 @@
 const rolePermissions: Record<string, string[]> = {
-  owner: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view'],
+  owner: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view', 'test.edit'],
   admin: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view', 'test.edit'],
   member: ['view'],
 }
