@@ -125,6 +125,8 @@ definitions:
             type: string
           type: object
         type: array
+      status:
+        type: string
       tags:
         items:
           type: string
@@ -582,6 +584,18 @@ paths:
         in: query
         name: status
         type: string
+      - description: 'Sort field: title, difficulty, status, timeLimitMinutes, updatedAt'
+        in: query
+        name: sort
+        type: string
+      - description: 'Sort direction: asc or desc'
+        in: query
+        name: dir
+        type: string
+      - description: Only return latest version per root problem
+        in: query
+        name: latest
+        type: boolean
       produces:
       - application/json
       responses:
@@ -732,6 +746,108 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a problem by ID
+      tags:
+      - Problems
+  /api/v1/workspaces/{workspaceId}/problems/{problemId}/publish:
+    put:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.problemResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Publish a draft problem
+      tags:
+      - Problems
+  /api/v1/workspaces/{workspaceId}/problems/{problemId}/versions:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      - description: 'Target status: draft or published'
+        in: query
+        name: status
+        type: string
+      - description: Problem payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/problems.problemRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.problemResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a new version of a problem
       tags:
       - Problems
   /health:

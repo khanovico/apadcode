@@ -14,4 +14,6 @@ func RegisterRoutes(r *mux.Router) {
 	r.HandleFunc("/problems", listProblemsHandler).Methods("GET")
 	r.HandleFunc("/problems/{problemId}", getProblemHandler).Methods("GET")
 	r.Handle("/problems/{problemId}", middlewares.RequirePermission(permissions.ContentEdit)(http.HandlerFunc(updateProblemHandler))).Methods("PUT")
+	r.Handle("/problems/{problemId}/publish", middlewares.RequirePermission(permissions.ContentEdit)(http.HandlerFunc(publishProblemHandler))).Methods("PUT")
+	r.Handle("/problems/{problemId}/versions", middlewares.RequirePermission(permissions.ContentEdit)(http.HandlerFunc(createProblemVersionHandler))).Methods("POST")
 }

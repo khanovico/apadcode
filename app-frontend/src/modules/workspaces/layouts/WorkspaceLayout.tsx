@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import { useWorkspaceAccess } from '../hooks/useWorkspaceAccess'
 import WorkspaceSidebar from '../components/WorkspaceSidebar'
 import WorkspaceTopbar from '../components/WorkspaceTopbar'
 import { buildWorkspaceNav } from '../nav'
+import { BreadcrumbContext, BreadcrumbItem } from '../context/BreadcrumbContext'
 
 const WorkspaceLayout = () => {
   const { workspace, loading, error, signOut, switchWorkspace } = useWorkspaceAccess()
   const location = useLocation()
   const navItems = useMemo(() => buildWorkspaceNav(workspace?.workspaceSlug || ''), [workspace?.workspaceSlug])
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [breadcrumbOverride, setBreadcrumbOverrideState] = useState<{
+    path: string
+    items: BreadcrumbItem[]
+  } | null>(null)
 
   const labelMap: Record<string, string> = {
     '/users': 'Users',
@@ -23,7 +27,7 @@ const WorkspaceLayout = () => {
     '/settings': 'Settings',
   }
 
-  const breadcrumb = useMemo(() => {
+  const computedBreadcrumb = useMemo(() => {
     const parts = location.pathname.split('/').filter(Boolean)
     if (parts.length === 0) return []
 
@@ -51,6 +55,33 @@ const WorkspaceLayout = () => {
 
     return crumbs
   }, [location.pathname, navItems])
+
+  const breadcrumb = useMemo(() => {
+    if (breadcrumbOverride && breadcrumbOverride.path === location.pathname) {
+      return breadcrumbOverride.items
+    }
+    return computedBreadcrumb
+  }, [breadcrumbOverride, computedBreadcrumb, location.pathname])
+
+  const setBreadcrumbOverride = useCallback(
+    (items: BreadcrumbItem[] | null) => {
+      if (!items) {
+        setBreadcrumbOverrideState(null)
+        return
+      }
+      setBreadcrumbOverrideState((prev) => {
+        const samePath = prev?.path === location.pathname
+        const sameItems =
+          !!prev &&
+          prev.items.length === items.length &&
+          prev.items.every((item, idx) => item.label === items[idx].label && item.to === items[idx].to)
+        if (samePath && sameItems) return prev
+        return { path: location.pathname, items }
+      })
+    },
+    [location.pathname],
+  )
+  const breadcrumbValue = useMemo(() => ({ setBreadcrumbOverride }), [setBreadcrumbOverride])
 
   const closeSidebar = () => setSidebarOpen(false)
 
@@ -93,7 +124,9 @@ const WorkspaceLayout = () => {
               )}
             </div>
           ) : (
-            <Outlet context={{ workspace }} />
+            <BreadcrumbContext.Provider value={breadcrumbValue}>
+              <Outlet context={{ workspace }} />
+            </BreadcrumbContext.Provider>
           )}
         </main>
       </div>

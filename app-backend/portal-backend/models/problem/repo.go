@@ -81,7 +81,7 @@ type ListParams struct {
 	Sort        bson.D
 }
 
-func List(ctx context.Context, params ListParams) ([]Problem, int64, error) {
+func buildMatch(params ListParams) bson.M {
 	match := bson.M{"workspaceId": params.WorkspaceID}
 	if params.Search != "" {
 		rx := primitive.Regex{Pattern: ".*" + strings.ReplaceAll(params.Search, ".", "\\.") + ".*", Options: "i"}
@@ -96,6 +96,11 @@ func List(ctx context.Context, params ListParams) ([]Problem, int64, error) {
 	if len(params.Statuses) > 0 {
 		match["status"] = bson.M{"$in": params.Statuses}
 	}
+	return match
+}
+
+func List(ctx context.Context, params ListParams) ([]Problem, int64, error) {
+	match := buildMatch(params)
 
 	coll := dbmongo.GetDatabase().Collection(collection)
 
@@ -123,6 +128,96 @@ func List(ctx context.Context, params ListParams) ([]Problem, int64, error) {
 	}
 
 	return problems, total, nil
+}
+
+func ListLatest(ctx context.Context, params ListParams) ([]Problem, int64, error) {
+	match := buildMatch(params)
+	coll := dbmongo.GetDatabase().Collection(collection)
+
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: match}},
+		bson.D{{Key: "$addFields", Value: bson.M{"rootId": bson.M{"$ifNull": []interface{}{"$parentId", "$_id"}}}}},
+		bson.D{{Key: "$sort", Value: bson.D{{Key: "version", Value: -1}, {Key: "updatedAt", Value: -1}}}},
+		bson.D{{Key: "$group", Value: bson.M{"_id": "$rootId", "doc": bson.M{"$first": "$$ROOT"}}}},
+		bson.D{{Key: "$replaceRoot", Value: bson.M{"newRoot": "$doc"}}},
+	}
+
+	sort := params.Sort
+	if len(sort) == 0 {
+		sort = bson.D{{Key: "updatedAt", Value: -1}}
+	}
+	pipeline = append(pipeline, bson.D{{Key: "$sort", Value: sort}})
+	if params.Skip > 0 {
+		pipeline = append(pipeline, bson.D{{Key: "$skip", Value: params.Skip}})
+	}
+	if params.Limit > 0 {
+		pipeline = append(pipeline, bson.D{{Key: "$limit", Value: params.Limit}})
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer cur.Close(ctx)
+
+	var problems []Problem
+	if err := cur.All(ctx, &problems); err != nil {
+		return nil, 0, err
+	}
+
+	countPipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: match}},
+		bson.D{{Key: "$addFields", Value: bson.M{"rootId": bson.M{"$ifNull": []interface{}{"$parentId", "$_id"}}}}},
+		bson.D{{Key: "$group", Value: bson.M{"_id": "$rootId"}}},
+		bson.D{{Key: "$count", Value: "total"}},
+	}
+
+	countCur, err := coll.Aggregate(ctx, countPipeline)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer countCur.Close(ctx)
+
+	total := int64(0)
+	var countRes []bson.M
+	if err := countCur.All(ctx, &countRes); err != nil {
+		return nil, 0, err
+	}
+	if len(countRes) > 0 {
+		switch v := countRes[0]["total"].(type) {
+		case int32:
+			total = int64(v)
+		case int64:
+			total = v
+		case float64:
+			total = int64(v)
+		}
+	}
+
+	return problems, total, nil
+}
+
+func NextVersion(ctx context.Context, workspaceID primitive.ObjectID, rootID primitive.ObjectID) (int, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{
+		"workspaceId": workspaceID,
+		"$or": []bson.M{
+			{"_id": rootID},
+			{"parentId": rootID},
+		},
+	}
+	opts := options.FindOne().SetSort(bson.D{{Key: "version", Value: -1}})
+	var p Problem
+	if err := coll.FindOne(ctx, filter, opts).Decode(&p); err != nil {
+		if err == mongodriver.ErrNoDocuments {
+			return 1, nil
+		}
+		return 0, err
+	}
+	if p.Version <= 0 {
+		return 2, nil
+	}
+	return p.Version + 1, nil
 }
 
 func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (*Problem, error) {

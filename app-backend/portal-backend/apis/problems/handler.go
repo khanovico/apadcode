@@ -52,9 +52,14 @@ func createProblemHandler(w http.ResponseWriter, r *http.Request) {
 		req.TimeLimit = 60
 	}
 
+	status := strings.ToLower(req.Status)
+	if status != problem.StatusPublished {
+		status = problem.StatusDraft
+	}
+
 	p := &problem.Problem{
 		WorkspaceID: authCtx.WorkspaceID,
-		Status:      problem.StatusDraft,
+		Status:      status,
 		Version:     1,
 		Title:       req.Title,
 		Difficulty:  req.Difficulty,
@@ -88,10 +93,13 @@ func createProblemHandler(w http.ResponseWriter, r *http.Request) {
 // @Param workspaceId path string true "Workspace ID"
 // @Param page query int false "Page number (starting at 1)"
 // @Param pageSize query int false "Page size (max 100)"
-// @Param q query string false "Search by title (case-insensitive)"
-// @Param tags query string false "Comma separated tags"
-// @Param difficulty query string false "Comma separated difficulty"
-// @Param status query string false "Comma separated status (draft,published)"
+	// @Param q query string false "Search by title (case-insensitive)"
+	// @Param tags query string false "Comma separated tags"
+	// @Param difficulty query string false "Comma separated difficulty"
+	// @Param status query string false "Comma separated status (draft,published)"
+	// @Param sort query string false "Sort field: title, difficulty, status, timeLimitMinutes, updatedAt"
+	// @Param dir query string false "Sort direction: asc or desc"
+	// @Param latest query bool false "Only return latest version per root problem"
 // @Success 200 {object} paginatedProblemsResponse
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 500 {object} httputil.ErrorResponse
@@ -105,6 +113,8 @@ func listProblemsHandler(w http.ResponseWriter, r *http.Request) {
 
 	page := int64(1)
 	pageSize := int64(20)
+	sortBy := strings.ToLower(r.URL.Query().Get("sort"))
+	sortDir := strings.ToLower(r.URL.Query().Get("dir"))
 	if p := r.URL.Query().Get("page"); p != "" {
 		if val, err := strconv.ParseInt(p, 10, 64); err == nil && val > 0 {
 			page = val
@@ -125,6 +135,30 @@ func listProblemsHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	allowedSort := map[string]string{
+		"title":            "title",
+		"difficulty":       "difficulty",
+		"status":           "status",
+		"timelimitminutes": "timeLimitMinutes",
+		"updatedat":        "updatedAt",
+	}
+	sortField := "updatedAt"
+	if sortBy != "" {
+		if mapped, ok := allowedSort[strings.ToLower(sortBy)]; ok {
+			sortField = mapped
+		}
+	}
+	dirVal := -1
+	if sortField != "updatedAt" {
+		dirVal = 1
+	}
+	if sortDir == "desc" {
+		dirVal = -1
+	}
+	if sortDir == "asc" {
+		dirVal = 1
+	}
+
 	params := problem.ListParams{
 		WorkspaceID: authCtx.WorkspaceID,
 		Search:      strings.TrimSpace(r.URL.Query().Get("q")),
@@ -133,10 +167,18 @@ func listProblemsHandler(w http.ResponseWriter, r *http.Request) {
 		Statuses:    statuses,
 		Skip:        skip,
 		Limit:       pageSize,
-		Sort:        bson.D{{Key: "updatedAt", Value: -1}},
+		Sort:        bson.D{{Key: sortField, Value: dirVal}},
 	}
 
-	items, total, err := problem.List(r.Context(), params)
+	latestOnly := strings.ToLower(r.URL.Query().Get("latest"))
+	var items []problem.Problem
+	var total int64
+	var err error
+	if latestOnly == "1" || latestOnly == "true" {
+		items, total, err = problem.ListLatest(r.Context(), params)
+	} else {
+		items, total, err = problem.List(r.Context(), params)
+	}
 	if err != nil {
 		log4v.WithError(err).Error("failed to list problems")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not list problems")
@@ -268,39 +310,6 @@ func updateProblemHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if current.Status == problem.StatusPublished {
-		version := current.Version
-		if version <= 0 {
-			version = 1
-		}
-		draft := &problem.Problem{
-			WorkspaceID: authCtx.WorkspaceID,
-			ParentID:    &current.ID,
-			Status:      problem.StatusDraft,
-			Version:     version + 1,
-			Title:       req.Title,
-			Difficulty:  req.Difficulty,
-			Tags:        req.Tags,
-			TimeLimit:   req.TimeLimit,
-			Description: req.Description,
-			InputSpec:   req.InputSpec,
-			OutputSpec:  req.OutputSpec,
-			Constraints: req.Constraints,
-			CreatedBy:   authCtx.UserID,
-			Samples:     make([]problem.Sample, 0, len(req.Samples)),
-		}
-		for _, s := range req.Samples {
-			draft.Samples = append(draft.Samples, problem.Sample{Input: s["input"], Output: s["output"]})
-		}
-		if err := problem.Create(r.Context(), draft); err != nil {
-			log4v.WithError(err).Error("failed to create draft version")
-			httputil.RespondError(w, http.StatusInternalServerError, "could not create draft version")
-			return
-		}
-		respondProblem(w, draft)
-		return
-	}
-
 	update := bson.M{
 		"title":            req.Title,
 		"difficulty":       req.Difficulty,
@@ -313,6 +322,18 @@ func updateProblemHandler(w http.ResponseWriter, r *http.Request) {
 		"samples":          req.Samples,
 	}
 
+	if req.Status != "" {
+		status := strings.ToLower(req.Status)
+		if status != problem.StatusDraft && status != problem.StatusPublished {
+			httputil.RespondError(w, http.StatusBadRequest, "invalid status")
+			return
+		}
+		update["status"] = status
+		if status == problem.StatusPublished && current.Version == 0 {
+			update["version"] = 1
+		}
+	}
+
 	if err := problem.Update(r.Context(), problemID, authCtx.WorkspaceID, update); err != nil {
 		log4v.WithError(err).Error("failed to update problem")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not update problem")
@@ -322,6 +343,180 @@ func updateProblemHandler(w http.ResponseWriter, r *http.Request) {
 	p, err := problem.FindByID(r.Context(), problemID, authCtx.WorkspaceID)
 	if err != nil || p == nil {
 		httputil.RespondError(w, http.StatusInternalServerError, "problem updated but could not fetch")
+		return
+	}
+
+	respondProblem(w, p)
+}
+
+// CreateProblemVersion godoc
+// @Summary Create a new version of a problem
+// @Tags Problems
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param problemId path string true "Problem ID"
+// @Param status query string false "Target status: draft or published"
+// @Param payload body problemRequest true "Problem payload"
+// @Success 200 {object} problemResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/problems/{problemId}/versions [post]
+func createProblemVersionHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	vars := mux.Vars(r)
+	idHex := vars["problemId"]
+	if idHex == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "problemId is required")
+		return
+	}
+	problemID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problemId")
+		return
+	}
+
+	current, err := problem.FindByID(r.Context(), problemID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch problem for version")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create version")
+		return
+	}
+	if current == nil {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+
+	var req problemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	req.Title = strings.TrimSpace(req.Title)
+	if req.Title == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "title is required")
+		return
+	}
+	if req.TimeLimit <= 0 {
+		req.TimeLimit = 60
+	}
+
+	status := strings.ToLower(r.URL.Query().Get("status"))
+	if status != problem.StatusPublished {
+		status = problem.StatusDraft
+	}
+
+	rootID := current.ID
+	if current.ParentID != nil {
+		rootID = *current.ParentID
+	}
+
+	nextVersion, err := problem.NextVersion(r.Context(), authCtx.WorkspaceID, rootID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to compute next version")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create version")
+		return
+	}
+
+	newProblem := &problem.Problem{
+		WorkspaceID: authCtx.WorkspaceID,
+		ParentID:    &rootID,
+		Status:      status,
+		Version:     nextVersion,
+		Title:       req.Title,
+		Difficulty:  req.Difficulty,
+		Tags:        req.Tags,
+		TimeLimit:   req.TimeLimit,
+		Description: req.Description,
+		InputSpec:   req.InputSpec,
+		OutputSpec:  req.OutputSpec,
+		Constraints: req.Constraints,
+		CreatedBy:   authCtx.UserID,
+		Samples:     make([]problem.Sample, 0, len(req.Samples)),
+	}
+	for _, s := range req.Samples {
+		newProblem.Samples = append(newProblem.Samples, problem.Sample{Input: s["input"], Output: s["output"]})
+	}
+
+	if err := problem.Create(r.Context(), newProblem); err != nil {
+		log4v.WithError(err).Error("failed to create problem version")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create version")
+		return
+	}
+
+	respondProblem(w, newProblem)
+}
+
+// PublishProblem godoc
+// @Summary Publish a draft problem
+// @Tags Problems
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param problemId path string true "Problem ID"
+// @Success 200 {object} problemResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/problems/{problemId}/publish [put]
+func publishProblemHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	vars := mux.Vars(r)
+	idHex := vars["problemId"]
+	if idHex == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "problemId is required")
+		return
+	}
+	problemID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problemId")
+		return
+	}
+
+	current, err := problem.FindByID(r.Context(), problemID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch problem for publish")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not publish problem")
+		return
+	}
+	if current == nil {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+	if current.Status == problem.StatusPublished {
+		respondProblem(w, current)
+		return
+	}
+
+	update := bson.M{"status": problem.StatusPublished}
+	if current.Version == 0 {
+		update["version"] = 1
+	}
+	if err := problem.Update(r.Context(), problemID, authCtx.WorkspaceID, update); err != nil {
+		log4v.WithError(err).Error("failed to publish problem")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not publish problem")
+		return
+	}
+
+	p, err := problem.FindByID(r.Context(), problemID, authCtx.WorkspaceID)
+	if err != nil || p == nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "problem published but could not fetch")
 		return
 	}
 

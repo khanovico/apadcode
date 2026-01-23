@@ -1,4 +1,5 @@
-import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { WorkspaceMembership } from '../../api'
 import Button from '@ui/components/Button'
 import { useToast } from '@ui/components/ToastContext'
@@ -10,6 +11,10 @@ import TagInput from './components/TagInput'
 import SamplesEditor from './components/SamplesEditor'
 import ProblemPreview from './components/ProblemPreview'
 import useProblemEditor from './hooks/useProblemEditor'
+import ConfirmDialog from '@ui/components/ConfirmDialog'
+import { useWorkspaceBreadcrumb } from '../../context/BreadcrumbContext'
+import IconButton from '@ui/components/IconButton'
+import Icon from '@ui/components/Icon'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
@@ -18,6 +23,9 @@ const ProblemEditorPage = () => {
   const { problemId } = useParams()
   const { push } = useToast()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const breadcrumb = useWorkspaceBreadcrumb()
+  const [confirmAction, setConfirmAction] = useState<'publish' | 'draft' | null>(null)
 
   const {
     isNew,
@@ -34,8 +42,10 @@ const ProblemEditorPage = () => {
     constraints,
     samples,
     saving,
+    publishing,
     loading,
     preview,
+    hasChanges,
     setTitle,
     setDifficulty,
     setTagInput,
@@ -49,43 +59,139 @@ const ProblemEditorPage = () => {
     addSample,
     removeSample,
     updateSample,
-    save,
+    saveDraft,
+    publish,
   } = useProblemEditor({
     workspaceId: workspace.workspaceId,
     problemId,
     onError: (msg) => push(msg, 'error'),
-    onSaved: (savedId) => {
-      push('Problem saved', 'success')
-      if (savedId && savedId !== problemId) {
-        navigate(WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, savedId))
-      }
-    },
   })
+
+  const setBreadcrumbOverride = breadcrumb?.setBreadcrumbOverride
+
+  useEffect(() => {
+    if (!setBreadcrumbOverride) return
+    const label = title.trim() || (isNew ? 'New problem' : 'Problem')
+    const listPath = WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)
+    const editorPath = WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, problemId)
+    setBreadcrumbOverride([
+      { label: 'Problems', to: listPath },
+      { label, to: editorPath },
+    ])
+    return () => setBreadcrumbOverride(null)
+  }, [setBreadcrumbOverride, title, isNew, workspace.workspaceSlug, problemId])
+
+  const handleSaveDraft = async (asNewVersion: boolean) => {
+    const res = await saveDraft(asNewVersion)
+    if (!res) return
+    push('Draft saved', 'success')
+    if (res.id && res.id !== problemId) {
+      navigate(WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, res.id))
+    }
+  }
+
+  const handlePublish = async (asNewVersion: boolean) => {
+    const res = await publish(asNewVersion)
+    if (!res) return
+    push('Problem published', 'success')
+    navigate(WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug))
+  }
+
+  const isPreviewMode = searchParams.get('view') === 'preview'
+  const openPreview = () => {
+    const next = new URLSearchParams(searchParams)
+    next.set('view', 'preview')
+    setSearchParams(next)
+  }
+  const closePreview = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('view')
+    setSearchParams(next)
+  }
+
+  const showPublish = status === 'draft' || hasChanges
+  const showSave = hasChanges
+
+  const actionsDisabled = saving || publishing
+  const publishLabel = publishing ? 'Publishing…' : 'Publish'
+  const saveLabel = saving ? 'Saving…' : 'Save draft'
+
 
   return (
     <div className="panel">
-      <div className="panel-header">
-        <div>
+      <div className="panel-header problem-editor-header">
+        <div className="panel-title">
           <div className="eyebrow">Problems</div>
-          <h2 style={{ margin: '6px 0' }}>{isNew ? 'Create problem' : 'Edit problem'}</h2>
-          <p className="helper">{isNew ? 'Draft a new coding challenge.' : `Editing problem ${problemId || ''}.`}</p>
+          <h2 className="problem-editor-title" style={{ margin: '6px 0' }}>
+            {isNew ? 'Create problem' : 'Edit problem'}
+          </h2>
           <div className="preview-meta">
             <span className="chip subtle">{status === 'published' ? 'Published' : 'Draft'}</span>
             <span className="chip subtle">v{version}</span>
           </div>
         </div>
-        <div className="actions">
-          <Link className="button ghost" to={WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)}>
-            ← Back to list
-          </Link>
-          <Button variant="primary" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : 'Save draft'}
-          </Button>
+        <div className="editor-actions">
+          <div className="editor-actions-row editor-actions-preview">
+            {!isPreviewMode ? (
+            <IconButton
+              onClick={openPreview}
+              label="Preview"
+              icon={<Icon name="preview" />}
+              className="mobile-only"
+              variant="ghost"
+            />
+          ) : (
+            <IconButton
+              onClick={closePreview}
+              label="Back to editor"
+              icon={<Icon name="edit" />}
+              className="mobile-only"
+              variant="ghost"
+            />
+          )}
+          </div>
+          <div className="editor-actions-row">
+            <Link className="button ghost small" to={WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)}>
+              Back to list
+            </Link>
+            {showPublish ? (
+              <Button
+                className="small"
+                variant="success"
+                onClick={() => {
+                  if (isNew) {
+                    handlePublish(false)
+                } else {
+                  setConfirmAction('publish')
+                }
+              }}
+              disabled={actionsDisabled}
+            >
+              {publishLabel}
+            </Button>
+            ) : null}
+            {showSave ? (
+              <Button
+                className="small"
+                variant="primary"
+                onClick={() => {
+                  if (isNew) {
+                    handleSaveDraft(false)
+                } else {
+                  setConfirmAction('draft')
+                }
+              }}
+              disabled={actionsDisabled}
+            >
+              {saveLabel}
+            </Button>
+          ) : null}
+          </div>
         </div>
       </div>
 
       <Split
-        className="problem-editor split"
+        className={`problem-editor split ${isPreviewMode ? 'preview-mode' : ''}`}
         direction="horizontal"
         sizes={[60, 40]}
         minSize={[360, 320]}
@@ -202,6 +308,43 @@ const ProblemEditorPage = () => {
           samples={preview.samples}
         />
       </Split>
+      <ConfirmDialog
+        open={confirmAction === 'publish'}
+        title="Publish as a new version?"
+        description="You can create a new published version or update the current one."
+        primaryLabel="New version"
+        secondaryLabel="Update current"
+        primaryVariant="success"
+        onPrimary={async () => {
+          setConfirmAction(null)
+          await handlePublish(true)
+        }}
+        onSecondary={async () => {
+          setConfirmAction(null)
+          await handlePublish(false)
+        }}
+        onClose={() => setConfirmAction(null)}
+        primaryDisabled={publishing || saving}
+        secondaryDisabled={publishing || saving}
+      />
+      <ConfirmDialog
+        open={confirmAction === 'draft'}
+        title="Save as a new version?"
+        description="You can save a new draft version or update the current draft."
+        primaryLabel="New version"
+        secondaryLabel="Update current"
+        onPrimary={async () => {
+          setConfirmAction(null)
+          await handleSaveDraft(true)
+        }}
+        onSecondary={async () => {
+          setConfirmAction(null)
+          await handleSaveDraft(false)
+        }}
+        onClose={() => setConfirmAction(null)}
+        primaryDisabled={saving || publishing}
+        secondaryDisabled={saving || publishing}
+      />
     </div>
   )
 }

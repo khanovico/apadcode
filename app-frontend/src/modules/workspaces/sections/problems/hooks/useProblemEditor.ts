@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Problem, workspaceApi } from '../../../api'
 
 type Sample = { in: string; out: string }
@@ -7,10 +7,37 @@ type Params = {
   workspaceId: string
   problemId?: string
   onError: (message: string) => void
-  onSaved?: (id?: string) => void
 }
 
-const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) => {
+type Snapshot = {
+  title: string
+  difficulty: string
+  tags: string[]
+  timeLimit: number
+  description: string
+  inputSpec: string
+  outputSpec: string
+  constraints: string
+  samples: Sample[]
+}
+
+const buildSnapshotFromProblem = (problem: Problem): Snapshot => {
+  const mappedSamples = (problem.samples || []).map((s) => ({ in: s.input, out: s.output }))
+  return {
+    title: problem.title || '',
+    difficulty: problem.difficulty || 'medium',
+    tags: problem.tags || [],
+    timeLimit: problem.timeLimitMinutes || 60,
+    description: problem.description || '',
+    inputSpec: problem.inputSpec || '',
+    outputSpec: problem.outputSpec || '',
+    constraints: problem.constraints || '',
+    samples: mappedSamples.length > 0 ? mappedSamples : [{ in: '', out: '' }],
+  }
+}
+
+const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
+  const onErrorRef = useRef(onError)
   const isNew = !problemId
   const [title, setTitle] = useState('')
   const [status, setStatus] = useState<'draft' | 'published'>('draft')
@@ -25,7 +52,41 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
   const [constraints, setConstraints] = useState('')
   const [samples, setSamples] = useState<Sample[]>([{ in: '', out: '' }])
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const [loading, setLoading] = useState(!isNew)
+  const [publishing, setPublishing] = useState(false)
+  const publishingRef = useRef(false)
+  const [baseline, setBaseline] = useState<Snapshot | null>(null)
+
+  useEffect(() => {
+    onErrorRef.current = onError
+  }, [onError])
+
+  const snapshot = useMemo<Snapshot>(
+    () => ({
+      title,
+      difficulty,
+      tags,
+      timeLimit,
+      description,
+      inputSpec,
+      outputSpec,
+      constraints,
+      samples,
+    }),
+    [title, difficulty, tags, timeLimit, description, inputSpec, outputSpec, constraints, samples],
+  )
+
+  const hasChanges = useMemo(() => {
+    if (!baseline) return false
+    return JSON.stringify(snapshot) !== JSON.stringify(baseline)
+  }, [snapshot, baseline])
+
+  useEffect(() => {
+    if (isNew && !baseline) {
+      setBaseline(snapshot)
+    }
+  }, [isNew, baseline, snapshot])
 
   const addTag = () => {
     const value = tagInput.trim()
@@ -58,31 +119,70 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
     [title, difficulty, description, inputSpec, outputSpec, constraints, samples, tags, timeLimit],
   )
 
-  const save = () => {
+  const payload = () => ({
+    title,
+    difficulty,
+    tags,
+    timeLimitMinutes: timeLimit,
+    description,
+    inputSpec,
+    outputSpec,
+    constraints,
+    samples: samples.map((s) => ({ input: s.in, output: s.out })),
+  })
+
+  const saveDraft = async (asNewVersion: boolean) => {
+    if (savingRef.current) return null
+    savingRef.current = true
     setSaving(true)
-    workspaceApi
-      .saveProblem(workspaceId, {
-        id: problemId,
-        title,
-        difficulty,
-        tags,
-        timeLimitMinutes: timeLimit,
-        description,
-        inputSpec,
-        outputSpec,
-        constraints,
-        samples: samples.map((s) => ({ input: s.in, output: s.out })),
-      })
-      .then((res: Problem) => {
-        if (res?.status) setStatus(res.status as any)
-        if (res?.version) setVersion(res.version)
-        onSaved?.(res?.id)
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : 'Failed to save problem'
-        onError(msg)
-      })
-      .finally(() => setSaving(false))
+    try {
+      let res: Problem
+      if (!problemId) {
+        res = await workspaceApi.saveProblem(workspaceId, { ...payload(), status: 'draft' })
+      } else if (asNewVersion) {
+        res = await workspaceApi.createProblemVersion(workspaceId, problemId, payload(), 'draft')
+      } else {
+        res = await workspaceApi.saveProblem(workspaceId, { id: problemId, status: 'draft', ...payload() })
+      }
+      if (res?.status) setStatus(res.status as any)
+      if (res?.version) setVersion(res.version)
+      setBaseline(snapshot)
+      return res
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to save draft'
+      onErrorRef.current?.(msg)
+      return null
+    } finally {
+      setSaving(false)
+      savingRef.current = false
+    }
+  }
+
+  const publish = async (asNewVersion: boolean) => {
+    if (publishingRef.current) return null
+    publishingRef.current = true
+    setPublishing(true)
+    try {
+      let res: Problem
+      if (!problemId) {
+        res = await workspaceApi.saveProblem(workspaceId, { status: 'published', ...payload() })
+      } else if (asNewVersion) {
+        res = await workspaceApi.createProblemVersion(workspaceId, problemId, payload(), 'published')
+      } else {
+        res = await workspaceApi.saveProblem(workspaceId, { id: problemId, status: 'published', ...payload() })
+      }
+      if (res?.status) setStatus(res.status as any)
+      if (res?.version) setVersion(res.version)
+      setBaseline(snapshot)
+      return res
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to publish problem'
+      onErrorRef.current?.(msg)
+      return null
+    } finally {
+      setPublishing(false)
+      publishingRef.current = false
+    }
   }
 
   useEffect(() => {
@@ -91,24 +191,26 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
     workspaceApi
       .getProblem(workspaceId, problemId)
       .then((problem: Problem) => {
-        setTitle(problem.title)
+        const loaded = buildSnapshotFromProblem(problem)
+        setTitle(loaded.title)
         setStatus((problem.status as any) || 'draft')
         setVersion(problem.version || 1)
-        setDifficulty(problem.difficulty as any)
-        setTags(problem.tags || [])
-        setTimeLimit(problem.timeLimitMinutes || 60)
-        setDescription(problem.description || '')
-        setInputSpec(problem.inputSpec || '')
-        setOutputSpec(problem.outputSpec || '')
-        setConstraints(problem.constraints || '')
-        setSamples((problem.samples || []).map((s) => ({ in: s.input, out: s.output })) || [{ in: '', out: '' }])
+        setDifficulty(loaded.difficulty as any)
+        setTags(loaded.tags || [])
+        setTimeLimit(loaded.timeLimit || 60)
+        setDescription(loaded.description || '')
+        setInputSpec(loaded.inputSpec || '')
+        setOutputSpec(loaded.outputSpec || '')
+        setConstraints(loaded.constraints || '')
+        setSamples(loaded.samples.length > 0 ? loaded.samples : [{ in: '', out: '' }])
+        setBaseline(loaded)
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load problem'
-        onError(msg)
+        onErrorRef.current?.(msg)
       })
       .finally(() => setLoading(false))
-  }, [problemId, workspaceId, onError])
+  }, [problemId, workspaceId])
 
   return {
     isNew,
@@ -125,8 +227,10 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
     constraints,
     samples,
     saving,
+    publishing,
     loading,
     preview,
+    hasChanges,
     setTitle,
     setStatus,
     setVersion,
@@ -143,7 +247,8 @@ const useProblemEditor = ({ workspaceId, problemId, onError, onSaved }: Params) 
     addSample,
     removeSample,
     updateSample,
-    save,
+    saveDraft,
+    publish,
   }
 }
 

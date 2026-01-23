@@ -5,6 +5,7 @@ type problemRequest struct {
 	Difficulty  string              `json:"difficulty"`
 	Tags        []string            `json:"tags"`
 	TimeLimit   int                 `json:"timeLimitMinutes"`
+	Status      string              `json:"status,omitempty"`
 	Description string              `json:"description"`
 	InputSpec   string              `json:"inputSpec"`
 	OutputSpec  string              `json:"outputSpec"`

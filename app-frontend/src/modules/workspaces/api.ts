@@ -94,7 +94,15 @@ export const workspaceApi = {
     workspaceId: string,
     page = 1,
     pageSize = 20,
-    options?: { search?: string; tags?: string[]; difficulty?: string[]; statuses?: string[] },
+    options?: {
+      search?: string
+      tags?: string[]
+      difficulty?: string[]
+      statuses?: string[]
+      sortBy?: string
+      sortDir?: 'asc' | 'desc'
+      latest?: boolean
+    },
   ) => {
     const params = new URLSearchParams()
     params.set('page', String(page))
@@ -103,11 +111,21 @@ export const workspaceApi = {
     if (options?.tags?.length) params.set('tags', options.tags.join(','))
     if (options?.difficulty?.length) params.set('difficulty', options.difficulty.join(','))
     if (options?.statuses?.length) params.set('status', options.statuses.join(','))
+    if (options?.sortBy) params.set('sort', options.sortBy)
+    if (options?.sortDir) params.set('dir', options.sortDir)
+    if (options?.latest) params.set('latest', '1')
     return apiClient.get<PaginatedProblems>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems?${params.toString()}`)
   },
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
-  saveProblem: (workspaceId: string, payload: Partial<Problem> & { id?: string }) => {
+  publishProblem: (workspaceId: string, id: string) =>
+    apiClient.put<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}/publish`, {}),
+  createProblemVersion: (
+    workspaceId: string,
+    id: string,
+    payload: Partial<Problem>,
+    status: 'draft' | 'published',
+  ) => {
     const body = {
       title: payload.title || '',
       difficulty: payload.difficulty || 'medium',
@@ -118,6 +136,25 @@ export const workspaceApi = {
       outputSpec: payload.outputSpec || '',
       constraints: payload.constraints || '',
       samples: payload.samples || [],
+    }
+    const params = new URLSearchParams({ status })
+    return apiClient.post<Problem>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}/versions?${params.toString()}`,
+      body,
+    )
+  },
+  saveProblem: (workspaceId: string, payload: Partial<Problem> & { id?: string; status?: 'draft' | 'published' }) => {
+    const body = {
+      title: payload.title || '',
+      difficulty: payload.difficulty || 'medium',
+      tags: payload.tags || [],
+      timeLimitMinutes: payload.timeLimitMinutes || 60,
+      description: payload.description || '',
+      inputSpec: payload.inputSpec || '',
+      outputSpec: payload.outputSpec || '',
+      constraints: payload.constraints || '',
+      samples: payload.samples || [],
+      status: payload.status,
     }
     if (payload.id) {
       return apiClient.put<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${payload.id}`, body)
