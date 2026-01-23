@@ -1,8 +1,8 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
+import { WorkspaceMembership } from '@modules/workspaces/api'
 import ThemeToggle from '@ui/components/ThemeToggle'
 import Button from '@ui/components/Button'
-import { WorkspaceMembership } from '../api'
-import { Link } from 'react-router-dom'
 
 type Props = {
   breadcrumb: { label: string; to: string }[]

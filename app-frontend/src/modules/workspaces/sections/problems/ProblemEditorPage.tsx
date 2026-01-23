@@ -1,20 +1,20 @@
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom'
-import { useEffect, useState } from 'react'
-import { WorkspaceMembership } from '../../api'
-import Button from '@ui/components/Button'
-import { useToast } from '@ui/components/ToastContext'
-import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import Dropdown from '@ui/components/Dropdown'
-import Split from 'react-split'
 import MDEditor from '@uiw/react-md-editor'
-import TagInput from './components/TagInput'
-import SamplesEditor from './components/SamplesEditor'
-import ProblemPreview from './components/ProblemPreview'
-import useProblemEditor from './hooks/useProblemEditor'
+import Split from 'react-split'
+import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import { WorkspaceMembership } from '@modules/workspaces/api'
+import { useWorkspaceBreadcrumb } from '@modules/workspaces/context/BreadcrumbContext'
+import Button from '@ui/components/Button'
 import ConfirmDialog from '@ui/components/ConfirmDialog'
-import { useWorkspaceBreadcrumb } from '../../context/BreadcrumbContext'
-import IconButton from '@ui/components/IconButton'
+import Dropdown from '@ui/components/Dropdown'
 import Icon from '@ui/components/Icon'
+import IconButton from '@ui/components/IconButton'
+import { useToast } from '@ui/components/ToastContext'
+import ProblemPreview from './components/ProblemPreview'
+import SamplesEditor from './components/SamplesEditor'
+import TagInput from './components/TagInput'
+import useProblemEditor from './hooks/useProblemEditor'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 
@@ -26,6 +26,11 @@ const ProblemEditorPage = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const breadcrumb = useWorkspaceBreadcrumb()
   const [confirmAction, setConfirmAction] = useState<'publish' | 'draft' | null>(null)
+  const listPath = WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)
+  const getEditorPath = useCallback(
+    (id?: string) => WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, id),
+    [workspace.workspaceSlug],
+  )
 
   const {
     isNew,
@@ -72,21 +77,19 @@ const ProblemEditorPage = () => {
   useEffect(() => {
     if (!setBreadcrumbOverride) return
     const label = title.trim() || (isNew ? 'New problem' : 'Problem')
-    const listPath = WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)
-    const editorPath = WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, problemId)
     setBreadcrumbOverride([
       { label: 'Problems', to: listPath },
-      { label, to: editorPath },
+      { label, to: getEditorPath(problemId) },
     ])
     return () => setBreadcrumbOverride(null)
-  }, [setBreadcrumbOverride, title, isNew, workspace.workspaceSlug, problemId])
+  }, [setBreadcrumbOverride, title, isNew, listPath, problemId, getEditorPath])
 
   const handleSaveDraft = async (asNewVersion: boolean) => {
     const res = await saveDraft(asNewVersion)
     if (!res) return
     push('Draft saved', 'success')
     if (res.id && res.id !== problemId) {
-      navigate(WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, res.id))
+      navigate(getEditorPath(res.id))
     }
   }
 
@@ -94,7 +97,7 @@ const ProblemEditorPage = () => {
     const res = await publish(asNewVersion)
     if (!res) return
     push('Problem published', 'success')
-    navigate(WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug))
+    navigate(listPath)
   }
 
   const isPreviewMode = searchParams.get('view') === 'preview'
@@ -116,7 +119,6 @@ const ProblemEditorPage = () => {
   const publishLabel = publishing ? 'Publishing…' : 'Publish'
   const saveLabel = saving ? 'Saving…' : 'Save draft'
 
-
   return (
     <div className="panel">
       <div className="panel-header problem-editor-header">
@@ -133,25 +135,25 @@ const ProblemEditorPage = () => {
         <div className="editor-actions">
           <div className="editor-actions-row editor-actions-preview">
             {!isPreviewMode ? (
-            <IconButton
-              onClick={openPreview}
-              label="Preview"
-              icon={<Icon name="preview" />}
-              className="mobile-only"
-              variant="ghost"
-            />
-          ) : (
-            <IconButton
-              onClick={closePreview}
-              label="Back to editor"
-              icon={<Icon name="edit" />}
-              className="mobile-only"
-              variant="ghost"
-            />
-          )}
+              <IconButton
+                onClick={openPreview}
+                label="Preview"
+                icon={<Icon name="preview" />}
+                className="mobile-only"
+                variant="ghost"
+              />
+            ) : (
+              <IconButton
+                onClick={closePreview}
+                label="Back to editor"
+                icon={<Icon name="edit" />}
+                className="mobile-only"
+                variant="ghost"
+              />
+            )}
           </div>
           <div className="editor-actions-row">
-            <Link className="button ghost small" to={WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)}>
+            <Link className="button ghost small" to={listPath}>
               Back to list
             </Link>
             {showPublish ? (
@@ -161,14 +163,14 @@ const ProblemEditorPage = () => {
                 onClick={() => {
                   if (isNew) {
                     handlePublish(false)
-                } else {
-                  setConfirmAction('publish')
-                }
-              }}
-              disabled={actionsDisabled}
-            >
-              {publishLabel}
-            </Button>
+                  } else {
+                    setConfirmAction('publish')
+                  }
+                }}
+                disabled={actionsDisabled}
+              >
+                {publishLabel}
+              </Button>
             ) : null}
             {showSave ? (
               <Button
@@ -177,15 +179,15 @@ const ProblemEditorPage = () => {
                 onClick={() => {
                   if (isNew) {
                     handleSaveDraft(false)
-                } else {
-                  setConfirmAction('draft')
-                }
-              }}
-              disabled={actionsDisabled}
-            >
-              {saveLabel}
-            </Button>
-          ) : null}
+                  } else {
+                    setConfirmAction('draft')
+                  }
+                }}
+                disabled={actionsDisabled}
+              >
+                {saveLabel}
+              </Button>
+            ) : null}
           </div>
         </div>
       </div>

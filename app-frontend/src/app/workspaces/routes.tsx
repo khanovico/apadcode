@@ -1,10 +1,11 @@
 import { Route } from 'react-router-dom'
+import { APP_ROUTE_PATHS } from '@consts/routePaths'
+import WorkspaceChooserPage from '@modules/workspaces/pages/WorkspaceChooserPage'
 import RequireAuth from '../RequireAuth'
-import WorkspaceChooserPage from '../../modules/workspaces/pages/WorkspaceChooserPage'
 
 export const workspaceRoutes = (
   <Route element={<RequireAuth />}>
-    <Route path="/workspaces" element={<WorkspaceChooserPage />} />
-    <Route path="/workspaces/new" element={<WorkspaceChooserPage />} />
+    <Route path={APP_ROUTE_PATHS.workspaces} element={<WorkspaceChooserPage />} />
+    <Route path={APP_ROUTE_PATHS.workspacesNew} element={<WorkspaceChooserPage />} />
   </Route>
 )

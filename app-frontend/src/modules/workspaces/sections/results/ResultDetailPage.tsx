@@ -1,5 +1,5 @@
 import { useOutletContext, useParams } from 'react-router-dom'
-import { WorkspaceMembership } from '../../api'
+import { WorkspaceMembership } from '@modules/workspaces/api'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 

@@ -1,22 +1,21 @@
 import { Route } from 'react-router-dom'
-import RequireAuth from '../RequireAuth'
-import WorkspaceLayout from '@modules/workspaces/layouts/WorkspaceLayout'
-import WorkspaceDashboardPage from '@modules/workspaces/sections/dashboard/DashboardPage'
-import WorkspaceUsersPage from '@modules/workspaces/sections/users/UsersPage'
-import WorkspaceInviteMemberPage from '@modules/workspaces/sections/users/InviteMemberPage'
-import TestsListPage from '@modules/workspaces/sections/tests/TestsListPage'
-import TestEditorPage from '@modules/workspaces/sections/tests/TestEditorPage'
-import ResultsListPage from '@modules/workspaces/sections/results/ResultsListPage'
-import ResultDetailPage from '@modules/workspaces/sections/results/ResultDetailPage'
-import WorkspaceSettingsPage from '@modules/workspaces/sections/settings/WorkspaceSettingsPage'
+import { APP_ROUTE_PATHS } from '@consts/routePaths'
 import { problemRoutes } from '@modules/workspaces/sections/problems/routes'
+import { userRoutes } from '@modules/workspaces/sections/users/routes'
+import WorkspaceSettingsPage from '@modules/workspaces/sections/settings/WorkspaceSettingsPage'
+import WorkspaceDashboardPage from '@modules/workspaces/sections/dashboard/DashboardPage'
+import ResultDetailPage from '@modules/workspaces/sections/results/ResultDetailPage'
+import ResultsListPage from '@modules/workspaces/sections/results/ResultsListPage'
+import TestEditorPage from '@modules/workspaces/sections/tests/TestEditorPage'
+import TestsListPage from '@modules/workspaces/sections/tests/TestsListPage'
+import WorkspaceLayout from '@modules/workspaces/layouts/WorkspaceLayout'
+import RequireAuth from '../RequireAuth'
 
 export const workspaceAppRoutes = (
   <Route element={<RequireAuth />}>
-    <Route path="/:workspaceSlug/*" element={<WorkspaceLayout />}>
+    <Route path={APP_ROUTE_PATHS.workspaceApp} element={<WorkspaceLayout />}>
       <Route index element={<WorkspaceDashboardPage />} />
-      <Route path="users" element={<WorkspaceUsersPage />} />
-      <Route path="users/invite" element={<WorkspaceInviteMemberPage />} />
+      {userRoutes}
       {problemRoutes}
       <Route path="tests" element={<TestsListPage />} />
       <Route path="tests/new" element={<TestEditorPage />} />

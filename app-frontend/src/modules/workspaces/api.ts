@@ -1,5 +1,5 @@
-import { API_PATHS } from '../../consts/apiPaths'
-import { apiClient } from '../../lib/apiClient'
+import { API_PATHS } from '@consts/apiPaths'
+import { apiClient } from '@lib/apiClient'
 
 export type Workspace = {
   id: string
@@ -154,7 +154,7 @@ export const workspaceApi = {
       outputSpec: payload.outputSpec || '',
       constraints: payload.constraints || '',
       samples: payload.samples || [],
-      status: payload.status,
+      ...(payload.status ? { status: payload.status } : {}),
     }
     if (payload.id) {
       return apiClient.put<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${payload.id}`, body)

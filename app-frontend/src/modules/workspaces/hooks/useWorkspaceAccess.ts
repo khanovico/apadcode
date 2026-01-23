@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { workspaceApi, WorkspaceMembership } from '../api'
-import { workspaceState } from '@state/workspace'
+import { APP_ROUTE_PATHS, AUTH_ROUTES } from '@consts/routePaths'
 import { authState } from '@state/auth'
+import { workspaceState } from '@state/workspace'
+import { WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 
 type WorkspaceAccessState = {
   workspace: WorkspaceMembership | null
@@ -45,7 +46,7 @@ export const useWorkspaceAccess = () => {
         const match = list.find((item) => item.workspaceSlug === workspaceSlug)
         if (!match) {
           workspaceState.clear()
-          navigate('/workspaces', { replace: true })
+          navigate(APP_ROUTE_PATHS.workspaces, { replace: true })
           return
         }
         workspaceState.set({
@@ -63,7 +64,7 @@ export const useWorkspaceAccess = () => {
         if (statusCode === 401) {
           authState.clear()
           workspaceState.clear()
-          navigate('/auth/signin', { replace: true })
+          navigate(AUTH_ROUTES.signIn, { replace: true })
           return
         }
         setState((prev) => ({ ...prev, loading: false, error: message }))
@@ -77,11 +78,11 @@ export const useWorkspaceAccess = () => {
   const signOut = () => {
     authState.clear()
     workspaceState.clear()
-    navigate('/auth/signin', { replace: true })
+    navigate(AUTH_ROUTES.signIn, { replace: true })
   }
 
   const switchWorkspace = () => {
-    navigate('/workspaces', { replace: true })
+    navigate(APP_ROUTE_PATHS.workspaces, { replace: true })
   }
 
   return { ...state, signOut, switchWorkspace }

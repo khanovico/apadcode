@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useOutletContext, Link } from 'react-router-dom'
-import { WorkspaceMembership, PaginatedProblems, workspaceApi } from '../../api'
-import Table, { Column } from '@ui/components/table'
-import Pagination from '@ui/components/Pagination'
-import Button from '@ui/components/Button'
-import { useToast } from '@ui/components/ToastContext'
+import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
+import { PaginatedProblems, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import Button from '@ui/components/Button'
 import Checkbox from '@ui/components/Checkbox'
+import Pagination from '@ui/components/Pagination'
+import Table, { Column } from '@ui/components/table'
+import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
+import { useToast } from '@ui/components/ToastContext'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 

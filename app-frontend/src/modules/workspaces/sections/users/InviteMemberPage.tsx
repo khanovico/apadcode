@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Link, useOutletContext, useNavigate } from 'react-router-dom'
-import Button from '@ui/components/Button'
-import { workspaceApi, WorkspaceMembership } from '../../api'
+import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import { WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import { useToast } from '@ui/components/ToastContext'
+import Button from '@ui/components/Button'
 
 type OutletCtx = { workspace: WorkspaceMembership }
 

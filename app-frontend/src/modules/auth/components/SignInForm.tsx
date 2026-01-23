@@ -1,9 +1,10 @@
 import { ChangeEvent, FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { authState } from '../../../state/auth'
-import { workspaceState } from '../../../state/workspace'
+import { APP_ROUTE_PATHS } from '@consts/routePaths'
+import { authState } from '@state/auth'
+import { workspaceState } from '@state/workspace'
+import FormField from '@ui/components/FormField'
 import { authApi } from '../api'
-import FormField from '../../../ui/components/FormField'
 
 const SignInForm = () => {
   const [form, setForm] = useState({
@@ -33,7 +34,7 @@ const SignInForm = () => {
           workspaceState.clear()
           const memberships = res.memberships || []
           setStatus({ loading: false, error: '', success: 'Signed in. Redirecting…' })
-          navigate('/workspaces', {
+          navigate(APP_ROUTE_PATHS.workspaces, {
             replace: true,
             state: memberships.length ? { memberships } : undefined,
           })

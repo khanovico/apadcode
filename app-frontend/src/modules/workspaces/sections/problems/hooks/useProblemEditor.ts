@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Problem, workspaceApi } from '../../../api'
+import { Problem, workspaceApi } from '@modules/workspaces/api'
 
 type Sample = { in: string; out: string }
 

@@ -1,10 +1,11 @@
-import { Link, useLocation } from 'react-router-dom'
 import { ReactNode } from 'react'
-import ThemeToggle from '../../../ui/components/ThemeToggle'
+import { Link, useLocation } from 'react-router-dom'
+import { AUTH_ROUTES } from '@consts/routePaths'
+import ThemeToggle from '@ui/components/ThemeToggle'
 
 const navLinks = [
-  { to: '/auth/signin', label: 'Sign in' },
-  { to: '/auth/signup', label: 'Sign up' },
+  { to: AUTH_ROUTES.signIn, label: 'Sign in' },
+  { to: AUTH_ROUTES.signUp, label: 'Sign up' },
   // Accept invite intentionally hidden from primary nav; accessed via invite link.
 ]
 

@@ -1,7 +1,7 @@
+import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
+import { WorkspaceMembership } from '@modules/workspaces/api'
 import { WorkspaceNavItem } from '../nav'
-import { WorkspaceMembership } from '../api'
-import { useEffect, useMemo, useState } from 'react'
 
 type Props = {
   workspace: WorkspaceMembership | null

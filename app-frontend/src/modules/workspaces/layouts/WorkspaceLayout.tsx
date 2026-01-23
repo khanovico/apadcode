@@ -1,31 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { useWorkspaceAccess } from '../hooks/useWorkspaceAccess'
-import WorkspaceSidebar from '../components/WorkspaceSidebar'
-import WorkspaceTopbar from '../components/WorkspaceTopbar'
-import { buildWorkspaceNav } from '../nav'
-import { BreadcrumbContext, BreadcrumbItem } from '../context/BreadcrumbContext'
+import { WORKSPACE_BREADCRUMB_LABELS, WORKSPACE_ROOT_LABEL } from '@consts/routePaths'
+import { BreadcrumbContext, BreadcrumbItem } from '@modules/workspaces/context/BreadcrumbContext'
+import WorkspaceSidebar from '@modules/workspaces/components/WorkspaceSidebar'
+import WorkspaceTopbar from '@modules/workspaces/components/WorkspaceTopbar'
+import { useWorkspaceAccess } from '@modules/workspaces/hooks/useWorkspaceAccess'
+import { buildWorkspaceNav } from '@modules/workspaces/nav'
 
 const WorkspaceLayout = () => {
-  const { workspace, loading, error, signOut, switchWorkspace } = useWorkspaceAccess()
   const location = useLocation()
+  const { workspace, loading, error, signOut, switchWorkspace } = useWorkspaceAccess()
   const navItems = useMemo(() => buildWorkspaceNav(workspace?.workspaceSlug || ''), [workspace?.workspaceSlug])
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [breadcrumbOverride, setBreadcrumbOverrideState] = useState<{
     path: string
     items: BreadcrumbItem[]
   } | null>(null)
-
-  const labelMap: Record<string, string> = {
-    '/users': 'Users',
-    '/users/invite': 'Invite new member',
-    '/problems': 'Problems',
-    '/problems/list': 'List',
-    '/problems/editor': 'Editor',
-    '/tests': 'Tests',
-    '/results': 'Results',
-    '/settings': 'Settings',
-  }
 
   const computedBreadcrumb = useMemo(() => {
     const parts = location.pathname.split('/').filter(Boolean)
@@ -38,7 +28,7 @@ const WorkspaceLayout = () => {
     // root (dashboard) breadcrumb only when at base
     const crumbs: { label: string; to: string }[] = []
     if (parts.length === 1) {
-      crumbs.push({ label: 'Dashboard', to: base })
+      crumbs.push({ label: WORKSPACE_ROOT_LABEL, to: base })
       return crumbs
     }
 
@@ -47,7 +37,7 @@ const WorkspaceLayout = () => {
     parts.slice(1).forEach((part) => {
       accum = `${accum}/${part}`
       const stripSlug = accum.replace(`/${slug}`, '') || '/'
-      const override = labelMap[stripSlug]
+      const override = WORKSPACE_BREADCRUMB_LABELS[stripSlug]
       const exact = flatNav.find((n) => n.to === accum)
       const label = override || (exact ? exact.label : decodeURIComponent(part))
       crumbs.push({ label, to: accum })
@@ -83,12 +73,13 @@ const WorkspaceLayout = () => {
   )
   const breadcrumbValue = useMemo(() => ({ setBreadcrumbOverride }), [setBreadcrumbOverride])
 
-  const closeSidebar = () => setSidebarOpen(false)
+  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  const toggleSidebar = useCallback(() => setSidebarOpen((open) => !open), [])
 
   // close mobile sidebar when navigation changes
   useEffect(() => {
     closeSidebar()
-  }, [location.pathname])
+  }, [closeSidebar, location.pathname])
 
   return (
     <div className={`workspace-shell ${sidebarOpen ? 'nav-open' : ''}`}>
@@ -98,7 +89,7 @@ const WorkspaceLayout = () => {
         <WorkspaceTopbar
           breadcrumb={breadcrumb}
           workspace={workspace}
-          onToggleSidebar={() => setSidebarOpen((open) => !open)}
+          onToggleSidebar={toggleSidebar}
           onSwitchWorkspace={switchWorkspace}
           onSignOut={signOut}
         />

@@ -1,6 +1,6 @@
-import { apiClient } from '../../lib/apiClient'
-import { API_PATHS } from '../../consts/apiPaths'
-import { WorkspaceMembership } from '../workspaces/api'
+import { API_PATHS } from '@consts/apiPaths'
+import { apiClient } from '@lib/apiClient'
+import { WorkspaceMembership } from '@modules/workspaces/api'
 
 export type User = {
   id: string

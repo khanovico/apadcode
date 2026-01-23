@@ -1,14 +1,15 @@
 import { Navigate, Route } from 'react-router-dom'
-import SignInPage from '../../modules/auth/pages/SignInPage'
-import SignUpPage from '../../modules/auth/pages/SignUpPage'
-import AcceptInvitePage from '../../modules/auth/pages/AcceptInvitePage'
+import { AUTH_ROUTE_SEGMENTS, AUTH_ROUTES, APP_ROUTE_PATHS } from '@consts/routePaths'
+import AcceptInvitePage from '@modules/auth/pages/AcceptInvitePage'
+import SignInPage from '@modules/auth/pages/SignInPage'
+import SignUpPage from '@modules/auth/pages/SignUpPage'
 
 export const authRoutes = (
-  <Route path="/auth">
-    <Route index element={<Navigate to="/auth/signin" replace />} />
-    <Route path="signin" element={<SignInPage />} />
-    <Route path="signup" element={<SignUpPage />} />
-    <Route path="accept-invite" element={<AcceptInvitePage />} />
-    <Route path="*" element={<Navigate to="/auth/signin" replace />} />
+  <Route path={APP_ROUTE_PATHS.auth}>
+    <Route index element={<Navigate to={AUTH_ROUTES.signIn} replace />} />
+    <Route path={AUTH_ROUTE_SEGMENTS.signIn} element={<SignInPage />} />
+    <Route path={AUTH_ROUTE_SEGMENTS.signUp} element={<SignUpPage />} />
+    <Route path={AUTH_ROUTE_SEGMENTS.acceptInvite} element={<AcceptInvitePage />} />
+    <Route path="*" element={<Navigate to={AUTH_ROUTES.signIn} replace />} />
   </Route>
 )

@@ -1,10 +1,11 @@
 import { ChangeEvent, FormEvent, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import ThemeToggle from '@ui/components/ThemeToggle'
-import FormField from '@ui/components/FormField'
-import { workspaceApi, WorkspaceMembership } from '../api'
-import { workspaceState } from '@state/workspace'
+import { AUTH_ROUTES } from '@consts/routePaths'
 import { authState } from '@state/auth'
+import { workspaceState } from '@state/workspace'
+import { WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import FormField from '@ui/components/FormField'
+import ThemeToggle from '@ui/components/ThemeToggle'
 
 const WorkspaceChooserPage = () => {
   const location = useLocation()
@@ -33,7 +34,7 @@ const WorkspaceChooserPage = () => {
         if (status === 401) {
           authState.clear()
           workspaceState.clear()
-          navigate('/auth/signin', { replace: true })
+          navigate(AUTH_ROUTES.signIn, { replace: true })
           return
         }
         setError(message)
@@ -86,7 +87,7 @@ const WorkspaceChooserPage = () => {
   const handleSignOut = () => {
     authState.clear()
     workspaceState.clear()
-    navigate('/auth/signin', { replace: true })
+    navigate(AUTH_ROUTES.signIn, { replace: true })
   }
 
   return (
