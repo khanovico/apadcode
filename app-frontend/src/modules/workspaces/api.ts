@@ -68,6 +68,104 @@ export type PaginatedProblems = {
   totalPages: number
 }
 
+export type TestTemplate = {
+  id: string
+  workspaceId: string
+  name: string
+  track: string
+  problemCount: number
+  durationMinutes: number
+  languages: string[]
+  status: 'draft' | 'active'
+  updatedAt: number
+  createdAt: number
+}
+
+export type PaginatedTests = {
+  items: TestTemplate[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
+export type TestSortKey = 'name' | 'updatedAt' | 'problemCount' | 'durationMinutes'
+
+const stubTestsStore: Record<string, TestTemplate[]> = {}
+
+const buildStubTests = (workspaceId: string): TestTemplate[] => {
+  const now = Math.floor(Date.now() / 1000)
+  return [
+    {
+      id: `test-${workspaceId}-01`,
+      workspaceId,
+      name: 'Frontend Foundations',
+      track: 'Frontend',
+      problemCount: 2,
+      durationMinutes: 75,
+      languages: ['TypeScript', 'JavaScript'],
+      status: 'active',
+      updatedAt: now - 86400 * 2,
+      createdAt: now - 86400 * 12,
+    },
+    {
+      id: `test-${workspaceId}-02`,
+      workspaceId,
+      name: 'Backend Essentials',
+      track: 'Backend',
+      problemCount: 3,
+      durationMinutes: 90,
+      languages: ['Go', 'Java'],
+      status: 'active',
+      updatedAt: now - 86400 * 6,
+      createdAt: now - 86400 * 20,
+    },
+    {
+      id: `test-${workspaceId}-03`,
+      workspaceId,
+      name: 'Fullstack Sprint',
+      track: 'Fullstack',
+      problemCount: 4,
+      durationMinutes: 120,
+      languages: ['TypeScript', 'Python'],
+      status: 'draft',
+      updatedAt: now - 86400 * 4,
+      createdAt: now - 86400 * 9,
+    },
+    {
+      id: `test-${workspaceId}-04`,
+      workspaceId,
+      name: 'Data Signals',
+      track: 'Data',
+      problemCount: 2,
+      durationMinutes: 60,
+      languages: ['Python'],
+      status: 'active',
+      updatedAt: now - 86400 * 1,
+      createdAt: now - 86400 * 5,
+    },
+    {
+      id: `test-${workspaceId}-05`,
+      workspaceId,
+      name: 'API Reliability',
+      track: 'Backend',
+      problemCount: 3,
+      durationMinutes: 80,
+      languages: ['Node.js', 'Go'],
+      status: 'draft',
+      updatedAt: now - 86400 * 9,
+      createdAt: now - 86400 * 18,
+    },
+  ]
+}
+
+const getStubTests = (workspaceId: string) => {
+  if (!stubTestsStore[workspaceId]) {
+    stubTestsStore[workspaceId] = buildStubTests(workspaceId)
+  }
+  return stubTestsStore[workspaceId]
+}
+
 export const workspaceApi = {
   list: () => apiClient.get<WorkspaceMembership[]>(API_PATHS.WORKSPACES),
   create: (payload: { name: string }) => apiClient.post<CreateWorkspaceResponse>(API_PATHS.WORKSPACES, payload),
@@ -115,6 +213,64 @@ export const workspaceApi = {
     if (options?.sortDir) params.set('dir', options.sortDir)
     if (options?.latest) params.set('latest', '1')
     return apiClient.get<PaginatedProblems>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems?${params.toString()}`)
+  },
+  listTests: (
+    workspaceId: string,
+    page = 1,
+    pageSize = 10,
+    options?: {
+      search?: string
+      tracks?: string[]
+      statuses?: string[]
+      sortBy?: TestSortKey
+      sortDir?: 'asc' | 'desc'
+    },
+  ) => {
+    const all = getStubTests(workspaceId)
+    let filtered = [...all]
+
+    if (options?.search) {
+      const q = options.search.trim().toLowerCase()
+      if (q) {
+        filtered = filtered.filter(
+          (test) => test.name.toLowerCase().includes(q) || test.track.toLowerCase().includes(q),
+        )
+      }
+    }
+
+    if (options?.tracks?.length) {
+      const set = new Set(options.tracks.map((track) => track.toLowerCase()))
+      filtered = filtered.filter((test) => set.has(test.track.toLowerCase()))
+    }
+
+    if (options?.statuses?.length) {
+      const set = new Set(options.statuses.map((status) => status.toLowerCase()))
+      filtered = filtered.filter((test) => set.has(test.status.toLowerCase()))
+    }
+
+    const sortBy = options?.sortBy || 'updatedAt'
+    const dir = options?.sortDir === 'asc' ? 1 : -1
+    filtered.sort((a, b) => {
+      const aVal = a[sortBy]
+      const bVal = b[sortBy]
+      if (typeof aVal === 'number' && typeof bVal === 'number') {
+        return (aVal - bVal) * dir
+      }
+      return String(aVal).localeCompare(String(bVal)) * dir
+    })
+
+    const total = filtered.length
+    const totalPages = Math.max(1, Math.ceil(total / pageSize))
+    const start = (page - 1) * pageSize
+    const items = filtered.slice(start, start + pageSize)
+
+    return Promise.resolve({
+      items,
+      page,
+      pageSize,
+      total,
+      totalPages,
+    })
   },
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),

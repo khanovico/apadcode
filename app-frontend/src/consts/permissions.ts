@@ -6,6 +6,7 @@ export const PERMISSIONS = {
   CONTENT_EDIT: 'content.edit',
   CONTENT_VIEW: 'content.view',
   DATA_EXPORT: 'data.export',
+  TEST_EDIT: 'test.edit',
 } as const
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS]

@@ -757,6 +757,16 @@ textarea.input {
   border-bottom: 1px solid var(--border-soft);
 }
 
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.table-actions .button {
+  white-space: nowrap;
+}
+
 .data-table th {
   background: var(--pill-bg);
   color: var(--text-secondary);

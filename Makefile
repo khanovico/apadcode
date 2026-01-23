@@ -32,13 +32,17 @@ portal-backend-build:
 portal-backend-test:
 	cd $(BACKEND_DIR) && go test -v ./...
 
-# Run backend server
-portal-backend-run:
-	doppler run -- bash -c "cd $(BACKEND_DIR) && go run ."
 
 # Run backend server in development mode
 portal-backend-dev:
 	doppler run -- bash -c "cd $(BACKEND_DIR) && go run ."
+
+# Run backend server
+portal-backend-run:
+	cd $(BACKEND_DIR) && \
+	swag init --parseDependency --parseInternal --generalInfo main.go --output docs && \
+	go mod tidy && \
+	go build -o bin/portal-backend . && doppler run -- bash -c "go run ."
 
 # Generate Swagger docs
 portal-backend-swagger:
