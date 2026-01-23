@@ -10,6 +10,7 @@ const (
 	ContentEdit     = "content.edit"
 	ContentView     = "content.view"
 	DataExport      = "data.export"
+	TestEdit        = "test.edit"
 )
 
 var rolePermissions = map[string][]string{
@@ -21,6 +22,7 @@ var rolePermissions = map[string][]string{
 		ContentEdit,
 		ContentView,
 		DataExport,
+		TestEdit,
 	},
 	membership.RoleAdmin: {
 		WorkspaceManage,
@@ -29,6 +31,7 @@ var rolePermissions = map[string][]string{
 		ContentEdit,
 		ContentView,
 		DataExport,
+		TestEdit,
 	},
 	membership.RoleMember: {
 		ContentEdit,

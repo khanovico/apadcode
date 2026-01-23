@@ -9,6 +9,7 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
 	"github.com/apadlab/portal-backend/models/membership"
+	"github.com/apadlab/portal-backend/models/testconfig"
 	"github.com/apadlab/portal-backend/models/workspace"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
@@ -132,6 +133,13 @@ func createWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 	if err := membership.Create(r.Context(), m); err != nil && !errors.Is(err, membership.ErrMembershipExists) {
 		log4v.WithError(err).Warn("failed to create owner membership for workspace")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not create workspace membership")
+		return
+	}
+
+	cfg := testconfig.DefaultConfig(ws.ID)
+	if err := testconfig.Create(r.Context(), cfg); err != nil && !errors.Is(err, testconfig.ErrConfigExists) {
+		log4v.WithError(err).Error("failed to create test config for workspace")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create workspace test config")
 		return
 	}
 

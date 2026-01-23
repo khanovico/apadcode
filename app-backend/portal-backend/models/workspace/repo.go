@@ -97,6 +97,32 @@ func FindBySlug(ctx context.Context, slug string) (*Workspace, error) {
 	return &w, nil
 }
 
+func ListAllIDs(ctx context.Context) ([]primitive.ObjectID, error) {
+	coll := dbmongo.GetDatabase().Collection(workspacesCollection)
+	cur, err := coll.Find(ctx, bson.M{}, options.Find().SetProjection(bson.M{"_id": 1}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	ids := make([]primitive.ObjectID, 0)
+	for cur.Next(ctx) {
+		var row struct {
+			ID primitive.ObjectID `bson:"_id"`
+		}
+		if err := cur.Decode(&row); err != nil {
+			return nil, err
+		}
+		if !row.ID.IsZero() {
+			ids = append(ids, row.ID)
+		}
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
 func NormalizeSlug(name string) string {
 	slug := strings.ToLower(name)
 	slug = strings.TrimSpace(slug)
