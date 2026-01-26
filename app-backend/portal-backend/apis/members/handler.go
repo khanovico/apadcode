@@ -4,12 +4,14 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/apadlab/portal-backend/models/membership"
 	"github.com/apadlab/portal-backend/models/user"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/s3"
 	"github.com/apadlab/portal-backend/utils"
 )
 
@@ -100,12 +102,23 @@ func listMembersHandler(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]memberResponse, 0, len(members))
 	for _, m := range members {
+		avatarURL := ""
+		if m.User.AvatarURL != "" {
+			// Convert avatarUrl (S3 key) to presigned URL
+			presignedURL, err := s3.GeneratePresignedURL(r.Context(), m.User.AvatarURL, 1*time.Hour)
+			if err != nil {
+				log4v.WithError(err).Warn("failed to generate presigned URL for user avatar")
+			} else {
+				avatarURL = presignedURL
+			}
+		}
 		items = append(items, memberResponse{
 			ID:           m.ID.Hex(),
 			WorkspaceID:  m.WorkspaceID.Hex(),
 			UserID:       m.UserID.Hex(),
 			UserName:     m.User.Name,
 			UserEmail:    m.User.Email,
+			AvatarURL:    avatarURL,
 			UserStatus:   m.User.Status,
 			Role:         m.Role,
 			JoinedAtUnix: m.CreatedAt.Unix(),

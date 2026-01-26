@@ -6,6 +6,7 @@ type memberResponse struct {
 	UserID       string `json:"userId"`
 	UserName     string `json:"name"`
 	UserEmail    string `json:"email"`
+	AvatarURL    string `json:"avatarUrl,omitempty"`
 	UserStatus   string `json:"status"`
 	Role         string `json:"role"`
 	JoinedAtUnix int64  `json:"joinedAt"`

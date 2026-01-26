@@ -2474,6 +2474,9 @@ const docTemplate = `{
         "members.memberResponse": {
             "type": "object",
             "properties": {
+                "avatarUrl": {
+                    "type": "string"
+                },
                 "email": {
                     "type": "string"
                 },

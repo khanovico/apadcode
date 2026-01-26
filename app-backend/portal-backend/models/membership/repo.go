@@ -121,6 +121,7 @@ type MemberWithUser struct {
 		ID        primitive.ObjectID `bson:"_id"`
 		Name      string             `bson:"name"`
 		Email     string             `bson:"email"`
+		AvatarURL string             `bson:"avatarUrl,omitempty"`
 		Status    string             `bson:"status"`
 		CreatedAt time.Time          `bson:"createdAt"`
 	} `bson:"user"`

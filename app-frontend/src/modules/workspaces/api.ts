@@ -30,6 +30,7 @@ export type WorkspaceMember = {
   userId: string
   name: string
   email: string
+  avatarUrl?: string
   status: string
   role: string
   joinedAt: number

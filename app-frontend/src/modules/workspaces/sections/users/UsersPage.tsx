@@ -195,7 +195,7 @@ const UsersPage = () => {
         {selected ? (
           <>
             <div className="drawer-profile-hero">
-              <Avatar name={selected.name} size="xl" />
+              <Avatar name={selected.name} size="xl" imageUrl={selected.avatarUrl} />
               <div className="drawer-profile-name">{selected.name}</div>
               <div className="drawer-profile-email">{selected.email}</div>
               <div className="drawer-profile-tags">
