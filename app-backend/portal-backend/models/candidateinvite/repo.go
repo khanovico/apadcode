@@ -193,6 +193,50 @@ func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID, testID
 	return invites, nil
 }
 
+type ListParams struct {
+	WorkspaceID primitive.ObjectID
+	TestID      *primitive.ObjectID
+	Statuses    []string
+	Skip        int64
+	Limit       int64
+	Sort        bson.D
+}
+
+func ListByWorkspacePaginated(ctx context.Context, params ListParams) ([]CandidateInvite, int64, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{"workspaceId": params.WorkspaceID}
+	if params.TestID != nil && !params.TestID.IsZero() {
+		filter["testId"] = *params.TestID
+	}
+	if len(params.Statuses) > 0 {
+		filter["status"] = bson.M{"$in": params.Statuses}
+	}
+
+	// Get total count
+	total, err := coll.CountDocuments(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	// Get paginated results
+	sort := params.Sort
+	if len(sort) == 0 {
+		sort = bson.D{{Key: "createdAt", Value: -1}}
+	}
+	findOpts := options.Find().SetSort(sort).SetSkip(params.Skip).SetLimit(params.Limit)
+	cur, err := coll.Find(ctx, filter, findOpts)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer cur.Close(ctx)
+
+	var invites []CandidateInvite
+	if err := cur.All(ctx, &invites); err != nil {
+		return nil, 0, err
+	}
+	return invites, total, nil
+}
+
 func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, status string) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
 	_, err := coll.UpdateOne(ctx, bson.M{

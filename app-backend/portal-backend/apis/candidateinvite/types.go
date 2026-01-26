@@ -23,3 +23,10 @@ type createCandidateInvitesResponse struct {
 	Failed  int                       `json:"failed"`
 }
 
+type paginatedCandidateInvitesResponse struct {
+	Items      []candidateInviteResponse `json:"items"`
+	Page       int64                     `json:"page"`
+	PageSize   int64                     `json:"pageSize"`
+	Total      int64                     `json:"total"`
+	TotalPages int64                     `json:"totalPages"`
+}

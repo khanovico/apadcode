@@ -3,10 +3,12 @@ package candidateinvite
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 
@@ -205,13 +207,18 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 // ListCandidateInvites godoc
-// @Summary List candidate invites for a test
+// @Summary List candidate invites for a test (paginated)
 // @Tags Candidate Invites
 // @Produce json
 // @Security BearerAuth
 // @Param workspaceId path string true "Workspace ID"
 // @Param testId path string true "Test ID"
-// @Success 200 {array} candidateInviteResponse
+// @Param page query int false "Page number (starting at 1)"
+// @Param pageSize query int false "Page size (max 100)"
+// @Param statuses query string false "Comma separated statuses (pending,sent,finished,failed,cancelled)"
+// @Param sort query string false "Sort field: candidateEmail, status, createdAt"
+// @Param dir query string false "Sort direction: asc or desc"
+// @Success 200 {object} paginatedCandidateInvitesResponse
 // @Failure 400 {object} httputil.ErrorResponse
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 404 {object} httputil.ErrorResponse
@@ -243,7 +250,75 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	invites, err := candidateinvite.ListByWorkspace(r.Context(), authCtx.WorkspaceID, &testID)
+	// Parse pagination parameters
+	page := int64(1)
+	pageSize := int64(20)
+	if p := r.URL.Query().Get("page"); p != "" {
+		if val, err := strconv.ParseInt(p, 10, 64); err == nil && val > 0 {
+			page = val
+		}
+	}
+	if ps := r.URL.Query().Get("pageSize"); ps != "" {
+		if val, err := strconv.ParseInt(ps, 10, 64); err == nil && val > 0 && val <= 100 {
+			pageSize = val
+		}
+	}
+	skip := (page - 1) * pageSize
+
+	// Parse status filters
+	statuses := []string{}
+	if statusParam := r.URL.Query().Get("statuses"); statusParam != "" {
+		statusList := strings.Split(statusParam, ",")
+		validStatuses := map[string]bool{
+			candidateinvite.StatusPending:   true,
+			candidateinvite.StatusSent:      true,
+			candidateinvite.StatusFinished:  true,
+			candidateinvite.StatusFailed:    true,
+			candidateinvite.StatusCancelled: true,
+		}
+		for _, s := range statusList {
+			s = strings.TrimSpace(s)
+			if validStatuses[s] {
+				statuses = append(statuses, s)
+			}
+		}
+	}
+
+	// Parse sorting
+	sortBy := strings.ToLower(r.URL.Query().Get("sort"))
+	sortDir := strings.ToLower(r.URL.Query().Get("dir"))
+	allowedSort := map[string]string{
+		"candidateemail": "candidateEmail",
+		"status":         "status",
+		"createdat":      "createdAt",
+	}
+	sortField := "createdAt"
+	if sortBy != "" {
+		if mapped, ok := allowedSort[sortBy]; ok {
+			sortField = mapped
+		}
+	}
+	dirVal := -1
+	if sortField != "createdAt" {
+		dirVal = 1
+	}
+	if sortDir == "desc" {
+		dirVal = -1
+	}
+	if sortDir == "asc" {
+		dirVal = 1
+	}
+
+	params := candidateinvite.ListParams{
+		WorkspaceID: authCtx.WorkspaceID,
+		TestID:      &testID,
+		Statuses:    statuses,
+		Skip:        skip,
+		Limit:       pageSize,
+		Sort:        bson.D{{Key: sortField, Value: dirVal}},
+	}
+
+	invites, total, err := candidateinvite.ListByWorkspacePaginated(r.Context(), params)
 	if err != nil {
 		log4v.WithError(err).Error("failed to list candidate invites")
 		httputil.RespondError(w, http.StatusInternalServerError, "could not list invites")
@@ -264,7 +339,18 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	httputil.RespondJSON(w, http.StatusOK, response)
+	totalPages := int64(0)
+	if pageSize > 0 {
+		totalPages = (total + pageSize - 1) / pageSize
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, paginatedCandidateInvitesResponse{
+		Items:      response,
+		Page:       page,
+		PageSize:   pageSize,
+		Total:      total,
+		TotalPages: totalPages,
+	})
 }
 
 // CancelCandidateInvite godoc

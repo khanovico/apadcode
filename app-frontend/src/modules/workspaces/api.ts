@@ -108,6 +108,14 @@ export type CandidateInvite = {
   updatedAt: number
 }
 
+export type PaginatedCandidateInvites = {
+  items: CandidateInvite[]
+  page: number
+  pageSize: number
+  total: number
+  totalPages: number
+}
+
 export type TestSavePayload = {
   id?: string
   name: string
@@ -234,8 +242,34 @@ export const workspaceApi = {
       `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`,
       { emails },
     ),
-  listCandidateInvites: (workspaceId: string, testId: string) =>
-    apiClient.get<CandidateInvite[]>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`),
+  listCandidateInvites: (
+    workspaceId: string,
+    testId: string,
+    page: number,
+    pageSize: number,
+    options?: {
+      statuses?: string[]
+      sortBy?: string
+      sortDir?: 'asc' | 'desc'
+    },
+  ) => {
+    const params = new URLSearchParams({
+      page: page.toString(),
+      pageSize: pageSize.toString(),
+    })
+    if (options?.statuses && options.statuses.length > 0) {
+      params.append('statuses', options.statuses.join(','))
+    }
+    if (options?.sortBy) {
+      params.append('sort', options.sortBy)
+    }
+    if (options?.sortDir) {
+      params.append('dir', options.sortDir)
+    }
+    return apiClient.get<PaginatedCandidateInvites>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites?${params.toString()}`,
+    )
+  },
   cancelCandidateInvite: (workspaceId: string, testId: string, inviteId: string) =>
     apiClient.post<CandidateInvite>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites/${inviteId}/cancel`, {}),
   getProblem: (workspaceId: string, id: string) =>

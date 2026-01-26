@@ -1510,7 +1510,7 @@ const docTemplate = `{
                 "tags": [
                     "Candidate Invites"
                 ],
-                "summary": "List candidate invites for a test",
+                "summary": "List candidate invites for a test (paginated)",
                 "parameters": [
                     {
                         "type": "string",
@@ -1525,16 +1525,43 @@ const docTemplate = `{
                         "name": "testId",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number (starting at 1)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (max 100)",
+                        "name": "pageSize",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Comma separated statuses (pending,sent,finished,failed,cancelled)",
+                        "name": "statuses",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort field: candidateEmail, status, createdAt",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort direction: asc or desc",
+                        "name": "dir",
+                        "in": "query"
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/candidateinvite.candidateInviteResponse"
-                            }
+                            "$ref": "#/definitions/candidateinvite.paginatedCandidateInvitesResponse"
                         }
                     },
                     "400": {
@@ -1858,6 +1885,29 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/candidateinvite.candidateInviteResponse"
                     }
+                }
+            }
+        },
+        "candidateinvite.paginatedCandidateInvitesResponse": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/candidateinvite.candidateInviteResponse"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "totalPages": {
+                    "type": "integer"
                 }
             }
         },

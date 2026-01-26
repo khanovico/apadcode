@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CandidateInvite, workspaceApi } from '@modules/workspaces/api'
+import { CandidateInvite, PaginatedCandidateInvites, workspaceApi } from '@modules/workspaces/api'
 import Table, { Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
+import Pagination from '@ui/components/Pagination'
 import Icon from '@ui/components/Icon'
 import IconButton from '@ui/components/IconButton'
 import ConfirmDialog from '@ui/components/ConfirmDialog'
@@ -21,7 +22,9 @@ const STATUS_OPTIONS = [
 ]
 
 const InvitesTable = ({ workspaceId, testId }: Props) => {
-  const [invites, setInvites] = useState<CandidateInvite[]>([])
+  const [page, setPage] = useState(1)
+  const pageSize = 20
+  const [data, setData] = useState<PaginatedCandidateInvites | null>(null)
   const [loading, setLoading] = useState(false)
   const [statusFilters, setStatusFilters] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<'candidateEmail' | 'status' | 'createdAt'>('createdAt')
@@ -34,52 +37,21 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
     if (!workspaceId || !testId) return
     setLoading(true)
     workspaceApi
-      .listCandidateInvites(workspaceId, testId)
-      .then((res) => setInvites(res))
+      .listCandidateInvites(workspaceId, testId, page, pageSize, {
+        statuses: statusFilters.length > 0 ? statusFilters : undefined,
+        sortBy: sortKey,
+        sortDir,
+      })
+      .then((res) => setData(res))
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to load invites'
         push(msg, 'error')
       })
       .finally(() => setLoading(false))
-  }, [workspaceId, testId, push])
+  }, [workspaceId, testId, page, statusFilters, sortKey, sortDir, push])
 
-  const filteredAndSortedInvites = useMemo(() => {
-    let filtered = invites
-
-    // Apply status filters
-    if (statusFilters.length > 0) {
-      filtered = filtered.filter((inv) => statusFilters.includes(inv.status))
-    }
-
-    // Apply sorting
-    const sorted = [...filtered].sort((a, b) => {
-      let aVal: string | number
-      let bVal: string | number
-
-      switch (sortKey) {
-        case 'candidateEmail':
-          aVal = a.candidateEmail.toLowerCase()
-          bVal = b.candidateEmail.toLowerCase()
-          break
-        case 'status':
-          aVal = a.status
-          bVal = b.status
-          break
-        case 'createdAt':
-          aVal = a.createdAt
-          bVal = b.createdAt
-          break
-        default:
-          return 0
-      }
-
-      if (aVal < bVal) return sortDir === 'asc' ? -1 : 1
-      if (aVal > bVal) return sortDir === 'asc' ? 1 : -1
-      return 0
-    })
-
-    return sorted
-  }, [invites, statusFilters, sortKey, sortDir])
+  const invites = data?.items ?? []
+  const totalPages = data?.totalPages ?? 0
 
   const handleSort = (key: string) => {
     if (key === sortKey) {
@@ -89,6 +61,12 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
       setSortKey(key as typeof sortKey)
       setSortDir(defaultDir)
     }
+    setPage(1)
+  }
+
+  const handleStatusFilterChange = (val: string) => {
+    toggleFilter(val, statusFilters, setStatusFilters)
+    setPage(1)
   }
 
   const getStatusChipClass = (status: string) => {
@@ -128,7 +106,12 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
     setCancelling(true)
     try {
       const updated = await workspaceApi.cancelCandidateInvite(workspaceId, testId, pendingCancel.id)
-      setInvites((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)))
+      if (data) {
+        setData({
+          ...data,
+          items: data.items.map((inv) => (inv.id === updated.id ? updated : inv)),
+        })
+      }
       push('Invite cancelled successfully', 'success')
       setPendingCancel(null)
     } catch (err: unknown) {
@@ -150,8 +133,9 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
       align: 'right',
       width: '60px',
       render: (row) => {
-        const index = filteredAndSortedInvites.findIndex((inv) => inv.id === row.id)
-        return <span className="helper">{index >= 0 ? index + 1 : ''}</span>
+        const index = invites.findIndex((inv) => inv.id === row.id)
+        const rowNumber = index >= 0 ? (page - 1) * pageSize + index + 1 : 0
+        return <span className="helper">{rowNumber}</span>
       },
     },
       {
@@ -162,12 +146,12 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
       {
         key: 'status',
         label: (
-          <FilterHeader
-            title="Status"
-            options={STATUS_OPTIONS}
-            selected={statusFilters}
-            onToggle={(val) => toggleFilter(val, statusFilters, setStatusFilters)}
-          />
+        <FilterHeader
+          title="Status"
+          options={STATUS_OPTIONS}
+          selected={statusFilters}
+          onToggle={handleStatusFilterChange}
+        />
         ),
         render: (row) => <span className={getStatusChipClass(row.status)}>{getStatusLabel(row.status)}</span>,
       },
@@ -183,7 +167,7 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
         align: 'right',
         width: '60px',
         render: (row) => (
-          <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+          <div className="table-actions" onClick={(event) => event.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: '32px' }}>
             {canCancel(row) ? (
               <IconButton
                 icon={<Icon name="cancel" />}
@@ -196,7 +180,7 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
           </div>
         ),
       },
-    ], [filteredAndSortedInvites, statusFilters])
+    ], [page, pageSize, invites, statusFilters])
 
   return (
     <div className="panel">
@@ -210,12 +194,19 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
 
       <Table
         columns={columns}
-        rows={filteredAndSortedInvites}
+        rows={invites}
         loading={loading}
         emptyMessage="No invites found for this test."
         sortKey={sortKey}
         sortDir={sortDir}
         onSort={handleSort}
+      />
+
+      <Pagination
+        page={page}
+        totalPages={totalPages || 1}
+        onPrev={() => setPage((p) => Math.max(1, p - 1))}
+        onNext={() => setPage((p) => (totalPages && p < totalPages ? p + 1 : p))}
       />
 
       <ConfirmDialog

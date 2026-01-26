@@ -79,6 +79,21 @@ definitions:
           $ref: '#/definitions/candidateinvite.candidateInviteResponse'
         type: array
     type: object
+  candidateinvite.paginatedCandidateInvitesResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/candidateinvite.candidateInviteResponse'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+      totalPages:
+        type: integer
+    type: object
   http.ErrorResponse:
     properties:
       error:
@@ -1398,15 +1413,33 @@ paths:
         name: testId
         required: true
         type: string
+      - description: Page number (starting at 1)
+        in: query
+        name: page
+        type: integer
+      - description: Page size (max 100)
+        in: query
+        name: pageSize
+        type: integer
+      - description: Comma separated statuses (pending,sent,finished,failed,cancelled)
+        in: query
+        name: statuses
+        type: string
+      - description: 'Sort field: candidateEmail, status, createdAt'
+        in: query
+        name: sort
+        type: string
+      - description: 'Sort direction: asc or desc'
+        in: query
+        name: dir
+        type: string
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/candidateinvite.candidateInviteResponse'
-            type: array
+            $ref: '#/definitions/candidateinvite.paginatedCandidateInvitesResponse'
         "400":
           description: Bad Request
           schema:
@@ -1425,7 +1458,7 @@ paths:
             $ref: '#/definitions/http.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: List candidate invites for a test
+      summary: List candidate invites for a test (paginated)
       tags:
       - Candidate Invites
     post:
