@@ -6,6 +6,7 @@ export type User = {
   id: string
   email: string
   name: string
+  avatarUrl?: string
   status?: string
 }
 
@@ -48,4 +49,5 @@ export const authApi = {
   acceptInvite: (payload: AcceptInvitePayload) =>
     apiClient.post<AuthResponse>(API_PATHS.AUTH_ACCEPT_INVITE, payload),
   signin: (payload: SignInPayload) => apiClient.post<AuthResponse>(API_PATHS.AUTH_SIGNIN, payload),
+  me: () => apiClient.get<{ user: User }>(API_PATHS.AUTH_ME),
 }

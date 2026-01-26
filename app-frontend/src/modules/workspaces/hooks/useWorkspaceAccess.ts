@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { APP_ROUTE_PATHS, AUTH_ROUTES } from '@consts/routePaths'
 import { authState } from '@state/auth'
@@ -15,14 +15,17 @@ export const useWorkspaceAccess = () => {
   const { workspaceSlug = '' } = useParams()
   const navigate = useNavigate()
   const cached = workspaceState.get()
+  const loadedSlugRef = useRef<string | null>(null)
   const [state, setState] = useState<WorkspaceAccessState>(() => {
     if (cached && cached.slug === workspaceSlug) {
+      loadedSlugRef.current = workspaceSlug
       return {
         workspace: {
           workspaceId: cached.id,
           workspaceSlug: cached.slug,
           workspaceName: cached.name,
           role: cached.role || 'member',
+          logoUrl: cached.logoUrl,
         },
         loading: false,
         error: '',
@@ -32,13 +35,13 @@ export const useWorkspaceAccess = () => {
   })
 
   useEffect(() => {
+    // Skip if we already loaded this workspace
+    if (loadedSlugRef.current === workspaceSlug) {
+      return
+    }
+
     let cancelled = false
-    setState((prev) => {
-      if (prev.workspace && prev.workspace.workspaceSlug === workspaceSlug) {
-        return { ...prev, loading: false, error: '' }
-      }
-      return { workspace: prev.workspace, loading: true, error: '' }
-    })
+    setState((prev) => ({ ...prev, loading: true }))
     workspaceApi
       .list()
       .then((list) => {
@@ -54,7 +57,9 @@ export const useWorkspaceAccess = () => {
           slug: match.workspaceSlug,
           name: match.workspaceName,
           role: match.role,
+          logoUrl: match.logoUrl || '',
         })
+        loadedSlugRef.current = workspaceSlug
         setState({ workspace: match, loading: false, error: '' })
       })
       .catch((err: unknown) => {

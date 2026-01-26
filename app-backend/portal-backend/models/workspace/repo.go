@@ -123,6 +123,13 @@ func ListAllIDs(ctx context.Context) ([]primitive.ObjectID, error) {
 	return ids, nil
 }
 
+func Update(ctx context.Context, id interface{}, update bson.M) error {
+	coll := dbmongo.GetDatabase().Collection(workspacesCollection)
+	update["updatedAt"] = time.Now().UTC()
+	_, err := coll.UpdateByID(ctx, id, bson.M{"$set": update})
+	return err
+}
+
 func NormalizeSlug(name string) string {
 	slug := strings.ToLower(name)
 	slug = strings.TrimSpace(slug)

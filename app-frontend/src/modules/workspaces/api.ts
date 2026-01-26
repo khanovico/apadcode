@@ -5,6 +5,7 @@ export type Workspace = {
   id: string
   name: string
   slug: string
+  logoUrl?: string
   ownerId?: string
   createdAt?: string
   updatedAt?: string
@@ -15,6 +16,7 @@ export type WorkspaceMembership = {
   workspaceName: string
   workspaceSlug: string
   role: string
+  logoUrl?: string
 }
 
 export type CreateWorkspaceResponse = {
@@ -317,4 +319,30 @@ export const workspaceApi = {
     }
     return apiClient.post<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems`, body)
   },
+  getWorkspace: (workspaceId: string) => apiClient.get<Workspace>(`${API_PATHS.WORKSPACES}/${workspaceId}`),
+  getWorkspaceLogoUrl: async (workspaceId: string) => {
+    const url = await apiClient.get<string>(`${API_PATHS.WORKSPACES}/${workspaceId}/logo`)
+    return { url }
+  },
+  updateWorkspace: (workspaceId: string, payload: { name?: string; slug?: string; logoUrl?: string }) =>
+    apiClient.put<Workspace>(`${API_PATHS.WORKSPACES}/${workspaceId}`, payload),
+  uploadWorkspaceLogo: (workspaceId: string, file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiClient.post<{ url: string; key: string }>(`${API_PATHS.WORKSPACES}/${workspaceId}/logo`, formData)
+  },
+  deleteWorkspaceLogo: (workspaceId: string) =>
+    apiClient.delete<{ message: string }>(`${API_PATHS.WORKSPACES}/${workspaceId}/logo`),
+  updateUser: (payload: { name?: string; avatarUrl?: string; password?: string }) =>
+    apiClient.put<any>(`${API_PATHS.AUTH}/me`, payload),
+  getUserAvatarUrl: async () => {
+    const url = await apiClient.get<string>(`${API_PATHS.AUTH}/me/avatar`)
+    return { url }
+  },
+  uploadUserAvatar: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiClient.post<{ url: string; key: string }>(`${API_PATHS.AUTH}/me/avatar`, formData)
+  },
+  deleteUserAvatar: () => apiClient.delete<{ message: string }>(`${API_PATHS.AUTH}/me/avatar`),
 }

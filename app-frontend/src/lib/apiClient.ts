@@ -41,14 +41,32 @@ export const apiClient = {
     })
     return handleResponse<T>(resp)
   },
-  async post<T = unknown>(path: string, payload: Record<string, JSONValue>): Promise<T> {
+  async post<T = unknown>(path: string, payload: Record<string, JSONValue> | FormData, options?: { headers?: Record<string, string> }): Promise<T> {
     if (!API_BASE_URL) {
       throw new Error('Backend URL is not configured (set VITE_PORTAL_BACKEND_URL)')
     }
+    const headers = { ...buildHeaders() }
+    let body: string | FormData
+    const isFormData = payload instanceof FormData
+    if (isFormData) {
+      // For FormData, don't set Content-Type header - browser will set it with boundary
+      delete headers['Content-Type']
+      body = payload
+    } else {
+      body = JSON.stringify(payload)
+    }
+    // Merge any additional headers from options
+    if (options?.headers) {
+      Object.assign(headers, options.headers)
+      // If FormData, ensure Content-Type is not set (browser needs to set it with boundary)
+      if (isFormData) {
+        delete headers['Content-Type']
+      }
+    }
     const resp = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
       method: 'POST',
-      headers: buildHeaders(),
-      body: JSON.stringify(payload),
+      headers,
+      body,
     })
     return handleResponse<T>(resp)
   },

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { WorkspaceMembership } from '@modules/workspaces/api'
+import { useWorkspaceContext } from '@modules/workspaces/context/WorkspaceContext'
 import ThemeToggle from '@ui/components/ThemeToggle'
 import Button from '@ui/components/Button'
 
@@ -15,7 +16,12 @@ type Props = {
 const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorkspace, onSignOut }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
-  const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
+  const { user, refreshUser } = useWorkspaceContext()
+  const initial = user?.name ? user.name.charAt(0).toUpperCase() : 'U'
+
+  useEffect(() => {
+    refreshUser()
+  }, [refreshUser])
 
   const toggleMenu = () => setMenuOpen((open) => !open)
   const closeMenu = () => setMenuOpen(false)
@@ -59,7 +65,37 @@ const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorks
         <ThemeToggle />
         <div className="user-menu" ref={menuRef}>
           <Button variant="ghost" type="button" onClick={toggleMenu} className="user-menu-button">
-            <span className="avatar">{initial}</span>
+            {user?.avatarUrl ? (
+              <div
+                className="avatar"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: 'transparent',
+                }}
+              >
+                <img
+                  src={user.avatarUrl}
+                  alt={user.name || 'User'}
+                  style={{
+                    maxWidth: '100%',
+                    maxHeight: '100%',
+                    width: 'auto',
+                    height: 'auto',
+                    borderRadius: '50%',
+                    objectFit: 'scale-down',
+                    backgroundColor: 'transparent',
+                    display: 'block',
+                  }}
+                />
+              </div>
+            ) : (
+              <span className="avatar">{initial}</span>
+            )}
             <span className="chevron">▾</span>
           </Button>
           {menuOpen ? (

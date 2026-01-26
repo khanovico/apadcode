@@ -3,6 +3,7 @@ export type WorkspaceContext = {
   slug: string
   name: string
   role?: string
+  logoUrl?: string
 }
 
 const WORKSPACE_KEY = 'portal_workspace'

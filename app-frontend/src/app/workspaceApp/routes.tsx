@@ -2,7 +2,7 @@ import { Route } from 'react-router-dom'
 import { APP_ROUTE_PATHS } from '@consts/routePaths'
 import { problemRoutes } from '@modules/workspaces/sections/problems/routes'
 import { userRoutes } from '@modules/workspaces/sections/users/routes'
-import WorkspaceSettingsPage from '@modules/workspaces/sections/settings/WorkspaceSettingsPage'
+import SettingsListPage from '@modules/workspaces/sections/settings/SettingsListPage'
 import WorkspaceDashboardPage from '@modules/workspaces/sections/dashboard/DashboardPage'
 import ResultDetailPage from '@modules/workspaces/sections/results/ResultDetailPage'
 import ResultsListPage from '@modules/workspaces/sections/results/ResultsListPage'
@@ -24,7 +24,7 @@ export const workspaceAppRoutes = (
       <Route path="tests/:testId" element={<TestEditorPage />} />
       <Route path="results" element={<ResultsListPage />} />
       <Route path="results/:resultId" element={<ResultDetailPage />} />
-      <Route path="settings" element={<WorkspaceSettingsPage />} />
+      <Route path="settings" element={<SettingsListPage />} />
     </Route>
   </Route>
 )

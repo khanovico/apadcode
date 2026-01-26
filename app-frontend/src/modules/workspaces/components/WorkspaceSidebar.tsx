@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { WorkspaceMembership } from '@modules/workspaces/api'
+import { useWorkspaceContext } from '@modules/workspaces/context/WorkspaceContext'
 import { WorkspaceNavItem } from '../nav'
 
 type Props = {
@@ -10,8 +11,10 @@ type Props = {
   onNavigate?: () => void
 }
 
-const WorkspaceSidebar = ({ workspace, navItems, isOpen = false, onNavigate }: Props) => {
+const WorkspaceSidebar = ({ workspace: workspaceProp, navItems, isOpen = false, onNavigate }: Props) => {
   const location = useLocation()
+  const { workspace: contextWorkspace } = useWorkspaceContext()
+  const workspace = contextWorkspace || workspaceProp
   const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
   const isActive = (to: string, exact?: boolean) => {
@@ -84,7 +87,40 @@ const WorkspaceSidebar = ({ workspace, navItems, isOpen = false, onNavigate }: P
   return (
     <aside className={`workspace-sidebar ${isOpen ? 'open' : ''}`}>
       <div className="workspace-brand">
-        <div className="workspace-logo">{initial}</div>
+        {workspace?.logoUrl && workspace.logoUrl.trim() !== '' ? (
+          <div
+            className="workspace-logo"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 10,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: 'transparent',
+            }}
+          >
+            <img
+              src={workspace.logoUrl}
+              alt={workspace.workspaceName || 'Workspace'}
+              style={{
+                maxWidth: '100%',
+                maxHeight: '100%',
+                width: 'auto',
+                height: 'auto',
+                borderRadius: 10,
+                objectFit: 'scale-down',
+                backgroundColor: 'transparent',
+                display: 'block',
+              }}
+              onError={() => {
+                // Image failed to load, will fallback to initial via CSS or state
+              }}
+            />
+          </div>
+        ) : (
+          <div className="workspace-logo">{initial}</div>
+        )}
         <div>
           <div className="workspace-name">{workspace?.workspaceName || 'Workspace'}</div>
           <div className="helper">/{workspace?.workspaceSlug || 'loading'}</div>

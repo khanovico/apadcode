@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/mux"
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
 	"github.com/apadlab/portal-backend/middlewares"
@@ -21,7 +22,9 @@ import (
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
 	"github.com/apadlab/portal-backend/pkg/password"
+	"github.com/apadlab/portal-backend/pkg/s3"
 )
 
 const tokenTTL = 24 * time.Hour
@@ -36,6 +39,10 @@ func RegisterRoutes(router *mux.Router) {
 	protected := r.NewRoute().Subrouter()
 	protected.Use(middlewares.Auth)
 	protected.HandleFunc("/me", meHandler).Methods("GET")
+	protected.HandleFunc("/me", updateUserHandler).Methods("PUT")
+	protected.HandleFunc("/me/avatar", getUserAvatarHandler).Methods("GET")
+	protected.HandleFunc("/me/avatar", uploadUserAvatarHandler).Methods("POST")
+	protected.HandleFunc("/me/avatar", deleteUserAvatarHandler).Methods("DELETE")
 }
 
 // Signup godoc
@@ -398,6 +405,17 @@ func meHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Convert avatarUrl (S3 key) to presigned URL if it exists
+	if u.AvatarURL != "" {
+		presignedURL, err := s3.GeneratePresignedURL(r.Context(), u.AvatarURL, 1*time.Hour)
+		if err != nil {
+			log4v.WithError(err).Warn("failed to generate presigned URL for user avatar")
+			// Continue without avatar URL rather than failing the request
+		} else {
+			u.AvatarURL = presignedURL
+		}
+	}
+
 	resp := map[string]interface{}{
 		"user": u,
 	}
@@ -448,6 +466,111 @@ func buildWorkspaceMemberships(ctx context.Context, userID primitive.ObjectID) (
 	}
 
 	return resp, nil
+}
+
+// UpdateUser godoc
+// @Summary Update current user profile
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param payload body updateUserRequest true "Update payload"
+// @Success 200 {object} user.User
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/auth/me [put]
+func updateUserHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.UserID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req updateUserRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	u, err := user.FindByID(r.Context(), authCtx.UserID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch user")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch user")
+		return
+	}
+	if u == nil {
+		httputil.RespondError(w, http.StatusNotFound, "user not found")
+		return
+	}
+
+	update := bson.M{}
+	if req.Name != "" {
+		update["name"] = strings.TrimSpace(req.Name)
+	}
+	if req.AvatarURL != "" {
+		update["avatarUrl"] = strings.TrimSpace(req.AvatarURL)
+	}
+	if req.Password != "" {
+		if len(req.Password) < 8 {
+			httputil.RespondError(w, http.StatusBadRequest, "password must be at least 8 characters")
+			return
+		}
+		hash, err := password.Hash(req.Password)
+		if err != nil {
+			log4v.WithError(err).Error("failed to hash password")
+			httputil.RespondError(w, http.StatusInternalServerError, "could not update password")
+			return
+		}
+		update["passwordHash"] = hash
+	}
+
+	if len(update) == 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "no fields to update")
+		return
+	}
+
+	// Handle password separately using UpdatePasswordAndName
+	name := ""
+	passHash := ""
+	if n, ok := update["name"].(string); ok {
+		name = n
+		delete(update, "name")
+	}
+	if p, ok := update["passwordHash"].(string); ok {
+		passHash = p
+		delete(update, "passwordHash")
+	}
+
+	// Update password and/or name if provided
+	if name != "" || passHash != "" {
+		if err := user.UpdatePasswordAndName(r.Context(), authCtx.UserID, name, passHash); err != nil {
+			log4v.WithError(err).Error("failed to update user password/name")
+			httputil.RespondError(w, http.StatusInternalServerError, "could not update user")
+			return
+		}
+	}
+
+	// Update other fields (avatar) directly
+	if len(update) > 0 {
+		coll := dbmongo.GetDatabase().Collection("users")
+		update["updatedAt"] = time.Now().UTC()
+		_, err := coll.UpdateByID(r.Context(), authCtx.UserID, bson.M{"$set": update})
+		if err != nil {
+			log4v.WithError(err).Error("failed to update user")
+			httputil.RespondError(w, http.StatusInternalServerError, "could not update user")
+			return
+		}
+	}
+
+	updated, err := user.FindByID(r.Context(), authCtx.UserID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch updated user")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch updated user")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, updated)
 }
 
 func issueTokenWithWorkspacePerms(userID string, memberships []workspaceMembershipResponse, ttl time.Duration) (string, error) {

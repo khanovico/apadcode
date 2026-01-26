@@ -29,6 +29,12 @@ type inviteInfoResponse struct {
 	AcceptedAt  *time.Time `json:"acceptedAt,omitempty"`
 }
 
+type updateUserRequest struct {
+	Name     string `json:"name,omitempty"`
+	AvatarURL string `json:"avatarUrl,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
 type workspaceMembershipResponse struct {
 	WorkspaceID   string `json:"workspaceId"`
 	WorkspaceName string `json:"workspaceName"`

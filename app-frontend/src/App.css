@@ -578,6 +578,38 @@ textarea.input:disabled,
   margin-bottom: 12px;
 }
 
+.settings-header {
+  position: relative;
+  padding-bottom: 24px;
+}
+
+.settings-header-content {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  position: relative;
+  width: 100%;
+}
+
+.settings-header-content > div:first-child {
+  flex: 1;
+  padding-right: 180px;
+}
+
+.settings-avatar-desktop {
+  flex-shrink: 0;
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+
+.settings-avatar-mobile {
+  display: none;
+  margin-top: 16px;
+  text-align: center;
+}
+
 .workspace-sidebar {
   border-right: 1px solid var(--border-soft);
   background: var(--card-bg);
@@ -2332,6 +2364,22 @@ textarea.input:disabled,
 
   .results-main {
     width: 100%;
+  }
+
+  .settings-header {
+    padding-bottom: 16px;
+  }
+
+  .settings-header-content {
+    flex-direction: column;
+  }
+
+  .settings-avatar-desktop {
+    display: none;
+  }
+
+  .settings-avatar-mobile {
+    display: block;
   }
 
   .workspace-shell {

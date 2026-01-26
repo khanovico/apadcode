@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
+	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
 	"github.com/apadlab/portal-backend/models/membership"
@@ -14,6 +16,7 @@ import (
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/s3"
 )
 
 // ListWorkspaces godoc
@@ -66,15 +69,72 @@ func listWorkspacesHandler(w http.ResponseWriter, r *http.Request) {
 		if ws == nil {
 			continue
 		}
+		
+		// Convert logoUrl (S3 key) to presigned URL if it exists
+		logoURL := ""
+		if ws.LogoURL != "" {
+			presignedURL, err := s3.GeneratePresignedURL(r.Context(), ws.LogoURL, 1*time.Hour)
+			if err != nil {
+				log4v.WithError(err).Warn("failed to generate presigned URL for workspace logo")
+				// Continue without logo URL rather than failing the request
+			} else {
+				logoURL = presignedURL
+			}
+		}
+		
 		resp = append(resp, workspaceMembershipResponse{
 			WorkspaceID:   ws.ID.Hex(),
 			WorkspaceName: ws.Name,
 			WorkspaceSlug: ws.Slug,
 			Role:          m.Role,
+			LogoURL:       logoURL,
 		})
 	}
 
 	httputil.RespondJSON(w, http.StatusOK, resp)
+}
+
+// GetWorkspace godoc
+// @Summary Get workspace details
+// @Tags Workspaces
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Success 200 {object} workspace.Workspace
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId} [get]
+func getWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	ws, err := workspace.FindByID(r.Context(), authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch workspace")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch workspace")
+		return
+	}
+	if ws == nil {
+		httputil.RespondError(w, http.StatusNotFound, "workspace not found")
+		return
+	}
+
+	// Convert logoUrl (S3 key) to presigned URL if it exists
+	if ws.LogoURL != "" {
+		presignedURL, err := s3.GeneratePresignedURL(r.Context(), ws.LogoURL, 1*time.Hour)
+		if err != nil {
+			log4v.WithError(err).Warn("failed to generate presigned URL for workspace logo")
+			// Continue without logo URL rather than failing the request
+		} else {
+			ws.LogoURL = presignedURL
+		}
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, ws)
 }
 
 // CreateWorkspace godoc
@@ -147,4 +207,89 @@ func createWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
 		"workspace": ws,
 		"role":      m.Role,
 	})
+}
+
+// UpdateWorkspace godoc
+// @Summary Update workspace settings
+// @Tags Workspaces
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param payload body updateWorkspaceRequest true "Update payload"
+// @Success 200 {object} workspace.Workspace
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId} [put]
+func updateWorkspaceHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	var req updateWorkspaceRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	ws, err := workspace.FindByID(r.Context(), authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch workspace")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch workspace")
+		return
+	}
+	if ws == nil {
+		httputil.RespondError(w, http.StatusNotFound, "workspace not found")
+		return
+	}
+
+	update := bson.M{}
+	if req.Name != "" {
+		update["name"] = strings.TrimSpace(req.Name)
+	}
+	if req.Slug != "" {
+		slug := strings.TrimSpace(req.Slug)
+		slug = strings.ToLower(slug)
+		slug = strings.ReplaceAll(slug, " ", "-")
+		update["slug"] = slug
+	}
+	if req.LogoURL != "" {
+		update["logoUrl"] = strings.TrimSpace(req.LogoURL)
+	}
+
+	if len(update) == 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "no fields to update")
+		return
+	}
+
+	if err := workspace.Update(r.Context(), authCtx.WorkspaceID, update); err != nil {
+		log4v.WithError(err).Error("failed to update workspace")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not update workspace")
+		return
+	}
+
+	updated, err := workspace.FindByID(r.Context(), authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to fetch updated workspace")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch updated workspace")
+		return
+	}
+
+	// Convert logoUrl (S3 key) to presigned URL if it exists
+	if updated.LogoURL != "" {
+		presignedURL, err := s3.GeneratePresignedURL(r.Context(), updated.LogoURL, 1*time.Hour)
+		if err != nil {
+			log4v.WithError(err).Warn("failed to generate presigned URL for workspace logo")
+			// Continue without logo URL rather than failing the request
+		} else {
+			updated.LogoURL = presignedURL
+		}
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, updated)
 }

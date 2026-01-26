@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { WORKSPACE_BREADCRUMB_LABELS, WORKSPACE_ROOT_LABEL } from '@consts/routePaths'
 import { BreadcrumbContext, BreadcrumbItem } from '@modules/workspaces/context/BreadcrumbContext'
+import { WorkspaceContextProvider } from '@modules/workspaces/context/WorkspaceContext'
 import WorkspaceSidebar from '@modules/workspaces/components/WorkspaceSidebar'
 import WorkspaceTopbar from '@modules/workspaces/components/WorkspaceTopbar'
 import { useWorkspaceAccess } from '@modules/workspaces/hooks/useWorkspaceAccess'
@@ -82,48 +83,50 @@ const WorkspaceLayout = () => {
   }, [closeSidebar, location.pathname])
 
   return (
-    <div className={`workspace-shell ${sidebarOpen ? 'nav-open' : ''}`}>
-      <WorkspaceSidebar workspace={workspace} navItems={navItems} isOpen={sidebarOpen} onNavigate={closeSidebar} />
+    <WorkspaceContextProvider initialWorkspace={workspace} workspaceSlug={workspace?.workspaceSlug || ''}>
+      <div className={`workspace-shell ${sidebarOpen ? 'nav-open' : ''}`}>
+        <WorkspaceSidebar workspace={workspace} navItems={navItems} isOpen={sidebarOpen} onNavigate={closeSidebar} />
 
-      <div className="workspace-main">
-        <WorkspaceTopbar
-          breadcrumb={breadcrumb}
-          workspace={workspace}
-          onToggleSidebar={toggleSidebar}
-          onSwitchWorkspace={switchWorkspace}
-          onSignOut={signOut}
-        />
+        <div className="workspace-main">
+          <WorkspaceTopbar
+            breadcrumb={breadcrumb}
+            workspace={workspace}
+            onToggleSidebar={toggleSidebar}
+            onSwitchWorkspace={switchWorkspace}
+            onSignOut={signOut}
+          />
 
-        <main className="workspace-content">
-          {!workspace || loading ? (
-            <div className="panel subtle-card">
-              {error ? (
-                <>
-                  <div className="eyebrow">Error</div>
-                  <p className="helper">{error}</p>
-                  <div className="actions" style={{ marginTop: '10px' }}>
-                    <button className="button ghost" type="button" onClick={switchWorkspace}>
-                      Back to workspaces
-                    </button>
-                    <button className="button primary" type="button" onClick={signOut}>
-                      Sign out
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="helper">Loading workspace...</div>
-              )}
-            </div>
-          ) : (
-            <BreadcrumbContext.Provider value={breadcrumbValue}>
-              <Outlet context={{ workspace }} />
-            </BreadcrumbContext.Provider>
-          )}
-        </main>
+          <main className="workspace-content">
+            {!workspace || loading ? (
+              <div className="panel subtle-card">
+                {error ? (
+                  <>
+                    <div className="eyebrow">Error</div>
+                    <p className="helper">{error}</p>
+                    <div className="actions" style={{ marginTop: '10px' }}>
+                      <button className="button ghost" type="button" onClick={switchWorkspace}>
+                        Back to workspaces
+                      </button>
+                      <button className="button primary" type="button" onClick={signOut}>
+                        Sign out
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="helper">Loading workspace...</div>
+                )}
+              </div>
+            ) : (
+              <BreadcrumbContext.Provider value={breadcrumbValue}>
+                <Outlet context={{ workspace }} />
+              </BreadcrumbContext.Provider>
+            )}
+          </main>
+        </div>
+
+        <div className={`workspace-sidebar-backdrop ${sidebarOpen ? 'show' : ''}`} onClick={closeSidebar} />
       </div>
-
-      <div className={`workspace-sidebar-backdrop ${sidebarOpen ? 'show' : ''}`} onClick={closeSidebar} />
-    </div>
+    </WorkspaceContextProvider>
   )
 }
 
