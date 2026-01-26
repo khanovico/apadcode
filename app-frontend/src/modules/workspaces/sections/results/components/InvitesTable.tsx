@@ -192,8 +192,7 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
       <div className="panel-header">
         <div>
           <div className="eyebrow">Results</div>
-          <h2 style={{ margin: '6px 0' }}>Candidate Invites</h2>
-          <p className="helper">View and manage candidate invites for this test.</p>
+          <h2 style={{ margin: '6px 2px' }}>Candidate Invites</h2>
         </div>
       </div>
 

@@ -1,9 +1,11 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useRef, useState } from 'react'
 import { WorkspaceMembership } from '@modules/workspaces/api'
 import { useWorkspaceContext } from '@modules/workspaces/context/WorkspaceContext'
+import { PERMISSIONS } from '@consts/permissions'
+import { hasPermission } from '@modules/workspaces/permissions'
+import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import ThemeToggle from '@ui/components/ThemeToggle'
-import Button from '@ui/components/Button'
 
 type Props = {
   breadcrumb: { label: string; to: string }[]
@@ -16,8 +18,10 @@ type Props = {
 const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorkspace, onSignOut }: Props) => {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const navigate = useNavigate()
   const { user, refreshUser } = useWorkspaceContext()
   const initial = user?.name ? user.name.charAt(0).toUpperCase() : 'U'
+  const canManageWorkspace = workspace ? hasPermission(workspace.role, PERMISSIONS.WORKSPACE_MANAGE) : false
 
   useEffect(() => {
     refreshUser()
@@ -34,6 +38,20 @@ const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorks
   const handleSignOut = () => {
     closeMenu()
     onSignOut()
+  }
+
+  const handleWorkspaceSettings = () => {
+    closeMenu()
+    if (workspace) {
+      navigate(`${WORKSPACE_ROUTES.settings(workspace.workspaceId)}#workspace`)
+    }
+  }
+
+  const handleUserSettings = () => {
+    closeMenu()
+    if (workspace) {
+      navigate(`${WORKSPACE_ROUTES.settings(workspace.workspaceId)}#user`)
+    }
   }
 
   useEffect(() => {
@@ -64,7 +82,7 @@ const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorks
       <div className="workspace-topbar-actions">
         <ThemeToggle />
         <div className="user-menu" ref={menuRef}>
-          <Button variant="ghost" type="button" onClick={toggleMenu} className="user-menu-button">
+          <button type="button" onClick={toggleMenu} className="user-menu-button">
             {user?.avatarUrl ? (
               <div
                 className="avatar"
@@ -96,16 +114,26 @@ const WorkspaceTopbar = ({ breadcrumb, workspace, onToggleSidebar, onSwitchWorks
             ) : (
               <span className="avatar">{initial}</span>
             )}
+            {user?.name && <span className="user-menu-name">{user.name}</span>}
             <span className="chevron">▾</span>
-          </Button>
+          </button>
           {menuOpen ? (
             <div className="user-menu-dropdown">
-              <Button variant="ghost" type="button" onClick={handleSwitch}>
+              {canManageWorkspace ? (
+                <button type="button" className="user-menu-item" onClick={handleWorkspaceSettings}>
+                  Workspace settings
+                </button>
+              ) : null}
+              <button type="button" className="user-menu-item" onClick={handleUserSettings}>
+                User settings
+              </button>
+              <div className="user-menu-divider" />
+              <button type="button" className="user-menu-item" onClick={handleSwitch}>
                 Switch workspace
-              </Button>
-              <Button variant="ghost" type="button" onClick={handleSignOut}>
+              </button>
+              <button type="button" className="user-menu-item" onClick={handleSignOut}>
                 Sign out
-              </Button>
+              </button>
             </div>
           ) : null}
         </div>
