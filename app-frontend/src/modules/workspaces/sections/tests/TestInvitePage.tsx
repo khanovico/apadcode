@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import Button from '@ui/components/Button'
 import { useToast } from '@ui/components/ToastContext'
+import { PERMISSIONS } from '@consts/permissions'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import type { Problem, TestTemplate, WorkspaceMembership } from '@modules/workspaces/api'
 import { workspaceApi } from '@modules/workspaces/api'
+import { hasPermission } from '@modules/workspaces/permissions'
 import { useWorkspaceBreadcrumb } from '@modules/workspaces/context/BreadcrumbContext'
 import EmailTagInput from './components/EmailTagInput'
 
@@ -17,6 +19,7 @@ const TestInvitePage = () => {
   const breadcrumb = useWorkspaceBreadcrumb()
   const { push } = useToast()
   const listPath = WORKSPACE_ROUTES.tests(workspace.workspaceSlug)
+  const canManage = useMemo(() => hasPermission(workspace.role, PERMISSIONS.TEST_MANAGE), [workspace.role])
 
   const [loading, setLoading] = useState(true)
   const [test, setTest] = useState<TestTemplate | null>(null)
@@ -113,6 +116,23 @@ const TestInvitePage = () => {
           <div className="eyebrow">Tests</div>
           <h2 style={{ margin: '6px 0' }}>Invite to test</h2>
           <p className="helper">Loading test information...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!canManage) {
+    return (
+      <div className="panel">
+        <div className="panel-header">
+          <div className="eyebrow">Tests</div>
+          <h2 style={{ margin: '6px 0' }}>Invite to test</h2>
+          <p className="helper">You don't have permission to invite candidates to tests.</p>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <Link className="button ghost small" to={listPath}>
+            Back to list
+          </Link>
         </div>
       </div>
     )

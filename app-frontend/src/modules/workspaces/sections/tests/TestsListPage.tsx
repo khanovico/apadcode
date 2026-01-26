@@ -39,6 +39,7 @@ const TestsListPage = () => {
   const [refreshTick, setRefreshTick] = useState(0)
   const { push } = useToast()
   const canEdit = useMemo(() => hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT), [workspace.role])
+  const canManage = useMemo(() => hasRolePermission(workspace.role, PERMISSIONS.TEST_MANAGE), [workspace.role])
   const toastRef = useRef(push)
 
   useEffect(() => {
@@ -131,13 +132,15 @@ const TestsListPage = () => {
       align: 'right',
       render: (row) => (
         <div className="table-actions" onClick={(event) => event.stopPropagation()}>
-          <IconButton
-            icon={<Icon name="invite" />}
-            label="Invite to test"
-            variant="ghost"
-            className="icon-button-plain"
-            onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceSlug, row.id))}
-          />
+          {canManage ? (
+            <IconButton
+              icon={<Icon name="invite" />}
+              label="Invite to test"
+              variant="ghost"
+              className="icon-button-plain"
+              onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceSlug, row.id))}
+            />
+          ) : null}
           {canEdit ? (
             <IconButton
               icon={<Icon name="trash" />}
