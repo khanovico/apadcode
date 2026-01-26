@@ -1,7 +1,7 @@
-import { InputHTMLAttributes } from 'react'
+import { InputHTMLAttributes, ReactNode } from 'react'
 
 type InputAction = {
-  label: string
+  label: string | ReactNode
   onClick: () => void
   disabled?: boolean
   ariaLabel?: string
@@ -26,7 +26,7 @@ const Input = ({ action, className, ...rest }: Props) => {
         className="input-action"
         onClick={action.onClick}
         disabled={action.disabled}
-        aria-label={action.ariaLabel || action.label}
+        aria-label={action.ariaLabel || (typeof action.label === 'string' ? action.label : 'Action')}
       >
         {action.label}
       </button>

@@ -1,0 +1,268 @@
+package candidateinvite
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/gorilla/mux"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	mongodriver "go.mongodb.org/mongo-driver/mongo"
+
+	"github.com/apadlab/portal-backend/models/candidateinvite"
+	"github.com/apadlab/portal-backend/models/testtemplate"
+	"github.com/apadlab/portal-backend/pkg/contextx"
+	httputil "github.com/apadlab/portal-backend/pkg/http"
+	"github.com/apadlab/portal-backend/pkg/log4v"
+)
+
+// CreateCandidateInvites godoc
+// @Summary Create candidate invites for a test
+// @Tags Candidate Invites
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param testId path string true "Test ID"
+// @Param payload body createCandidateInvitesRequest true "Candidate invites payload"
+// @Success 200 {object} createCandidateInvitesResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/tests/{testId}/invites [post]
+func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	idHex := mux.Vars(r)["testId"]
+	testID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid test id")
+		return
+	}
+
+	// Verify test exists and belongs to workspace
+	test, err := testtemplate.FindByID(r.Context(), testID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to get test")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch test")
+		return
+	}
+	if test == nil {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	var req createCandidateInvitesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	if len(req.Emails) == 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "emails are required")
+		return
+	}
+
+	// Normalize emails and remove duplicates
+	emailSet := make(map[string]bool)
+	normalizedEmails := make([]string, 0, len(req.Emails))
+	for _, email := range req.Emails {
+		email = strings.TrimSpace(strings.ToLower(email))
+		if email == "" {
+			continue
+		}
+		if !emailSet[email] {
+			emailSet[email] = true
+			normalizedEmails = append(normalizedEmails, email)
+		}
+	}
+
+	if len(normalizedEmails) == 0 {
+		httputil.RespondError(w, http.StatusBadRequest, "at least one valid email is required")
+		return
+	}
+
+	// Create invites with unique invite codes
+	invites := make([]*candidateinvite.CandidateInvite, 0, len(normalizedEmails))
+	for _, email := range normalizedEmails {
+		inviteCode := uuid.NewString()
+		invites = append(invites, &candidateinvite.CandidateInvite{
+			WorkspaceID:    authCtx.WorkspaceID,
+			TestID:         testID,
+			CandidateEmail: email,
+			InviteCode:     inviteCode,
+			Status:         candidateinvite.StatusPending,
+			CreatedBy:      authCtx.UserID,
+		})
+	}
+
+	// Try to create all invites
+	// If there are duplicates, we'll handle them gracefully
+	err = candidateinvite.CreateMany(r.Context(), invites)
+	if err != nil && err != candidateinvite.ErrCandidateInviteExists {
+		log4v.WithError(err).Error("failed to create candidate invites")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not create invites")
+		return
+	}
+
+	// If there were duplicates, try creating them one by one to get partial success
+	if err == candidateinvite.ErrCandidateInviteExists {
+		created := 0
+		failed := 0
+		createdInvites := make([]*candidateinvite.CandidateInvite, 0)
+
+		for _, inv := range invites {
+			// Check for active invite and regenerate invite code if needed
+			existing, checkErr := candidateinvite.FindActiveByTestAndEmail(r.Context(), inv.WorkspaceID, inv.TestID, inv.CandidateEmail)
+			if checkErr != nil {
+				log4v.WithError(checkErr).Error("failed to check for existing invite")
+				failed++
+				continue
+			}
+			if existing != nil {
+				failed++
+				continue
+			}
+
+			// Generate new invite code for retry
+			inv.InviteCode = uuid.NewString()
+			err := candidateinvite.Create(r.Context(), inv)
+			if err != nil {
+				if err == candidateinvite.ErrCandidateInviteExists {
+					failed++
+				} else if mongodriver.IsDuplicateKeyError(err) {
+					// Invite code collision, try once more with new code
+					inv.InviteCode = uuid.NewString()
+					err = candidateinvite.Create(r.Context(), inv)
+					if err != nil {
+						log4v.WithError(err).Error("failed to create candidate invite after retry")
+						failed++
+					} else {
+						created++
+						createdInvites = append(createdInvites, inv)
+					}
+				} else {
+					log4v.WithError(err).Error("failed to create candidate invite")
+					failed++
+				}
+			} else {
+				created++
+				createdInvites = append(createdInvites, inv)
+			}
+		}
+
+		response := createCandidateInvitesResponse{
+			Invites: make([]candidateInviteResponse, 0, len(createdInvites)),
+			Created: created,
+			Failed:  failed,
+		}
+
+		for _, inv := range createdInvites {
+			response.Invites = append(response.Invites, candidateInviteResponse{
+				ID:             inv.ID,
+				WorkspaceID:    inv.WorkspaceID,
+				TestID:         inv.TestID,
+				CandidateEmail: inv.CandidateEmail,
+				InviteCode:     inv.InviteCode,
+				Status:         inv.Status,
+				CreatedAtUnix:  inv.CreatedAt.Unix(),
+				UpdatedAtUnix:  inv.UpdatedAt.Unix(),
+			})
+		}
+
+		httputil.RespondJSON(w, http.StatusOK, response)
+		return
+	}
+
+	// All invites created successfully
+	response := createCandidateInvitesResponse{
+		Invites: make([]candidateInviteResponse, 0, len(invites)),
+		Created: len(invites),
+		Failed:  0,
+	}
+
+	for _, inv := range invites {
+		response.Invites = append(response.Invites, candidateInviteResponse{
+			ID:             inv.ID,
+			WorkspaceID:    inv.WorkspaceID,
+			TestID:         inv.TestID,
+			CandidateEmail: inv.CandidateEmail,
+			InviteCode:     inv.InviteCode,
+			Status:         inv.Status,
+			CreatedAtUnix:  inv.CreatedAt.Unix(),
+			UpdatedAtUnix:  inv.UpdatedAt.Unix(),
+		})
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, response)
+}
+
+// ListCandidateInvites godoc
+// @Summary List candidate invites for a test
+// @Tags Candidate Invites
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param testId path string true "Test ID"
+// @Success 200 {array} candidateInviteResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/tests/{testId}/invites [get]
+func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	idHex := mux.Vars(r)["testId"]
+	testID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid test id")
+		return
+	}
+
+	// Verify test exists and belongs to workspace
+	test, err := testtemplate.FindByID(r.Context(), testID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to get test")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch test")
+		return
+	}
+	if test == nil {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	invites, err := candidateinvite.ListByWorkspace(r.Context(), authCtx.WorkspaceID, &testID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to list candidate invites")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not list invites")
+		return
+	}
+
+	response := make([]candidateInviteResponse, 0, len(invites))
+	for _, inv := range invites {
+		response = append(response, candidateInviteResponse{
+			ID:             inv.ID,
+			WorkspaceID:    inv.WorkspaceID,
+			TestID:         inv.TestID,
+			CandidateEmail: inv.CandidateEmail,
+			InviteCode:     inv.InviteCode,
+			Status:         inv.Status,
+			CreatedAtUnix:  inv.CreatedAt.Unix(),
+			UpdatedAtUnix:  inv.UpdatedAt.Unix(),
+		})
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, response)
+}

@@ -3,6 +3,7 @@ package workspaces
 import (
 	"github.com/gorilla/mux"
 
+	"github.com/apadlab/portal-backend/apis/candidateinvite"
 	"github.com/apadlab/portal-backend/apis/invites"
 	"github.com/apadlab/portal-backend/apis/members"
 	"github.com/apadlab/portal-backend/apis/problems"
@@ -23,4 +24,5 @@ func RegisterRoutes(router *mux.Router) {
 	invites.RegisterRoutes(withWorkspace)
 	problems.RegisterRoutes(withWorkspace)
 	tests.RegisterRoutes(withWorkspace)
+	candidateinvite.RegisterRoutes(withWorkspace)
 }

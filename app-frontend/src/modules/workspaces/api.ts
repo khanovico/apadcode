@@ -97,6 +97,17 @@ export type PaginatedTests = {
 
 export type TestSortKey = 'name' | 'updatedAt'
 
+export type CandidateInvite = {
+  id: string
+  workspaceId: string
+  testId: string
+  candidateEmail: string
+  inviteCode: string
+  status: 'pending' | 'sent' | 'finished' | 'failed'
+  createdAt: number
+  updatedAt: number
+}
+
 export type TestSavePayload = {
   id?: string
   name: string
@@ -218,6 +229,13 @@ export const workspaceApi = {
   },
   deleteTest: (workspaceId: string, id: string) =>
     apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}`),
+  createCandidateInvites: (workspaceId: string, testId: string, emails: string[]) =>
+    apiClient.post<{ invites: CandidateInvite[]; created: number; failed: number }>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`,
+      { emails },
+    ),
+  listCandidateInvites: (workspaceId: string, testId: string) =>
+    apiClient.get<CandidateInvite[]>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`),
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
   publishProblem: (workspaceId: string, id: string) =>

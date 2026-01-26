@@ -42,6 +42,43 @@ definitions:
       password:
         type: string
     type: object
+  candidateinvite.candidateInviteResponse:
+    properties:
+      candidateEmail:
+        type: string
+      createdAt:
+        type: integer
+      id:
+        type: string
+      inviteCode:
+        type: string
+      status:
+        type: string
+      testId:
+        type: string
+      updatedAt:
+        type: integer
+      workspaceId:
+        type: string
+    type: object
+  candidateinvite.createCandidateInvitesRequest:
+    properties:
+      emails:
+        items:
+          type: string
+        type: array
+    type: object
+  candidateinvite.createCandidateInvitesResponse:
+    properties:
+      created:
+        type: integer
+      failed:
+        type: integer
+      invites:
+        items:
+          $ref: '#/definitions/candidateinvite.candidateInviteResponse'
+        type: array
+    type: object
   http.ErrorResponse:
     properties:
       error:
@@ -1348,6 +1385,101 @@ paths:
       summary: Update a test template in a workspace
       tags:
       - Tests
+  /api/v1/workspaces/{workspaceId}/tests/{testId}/invites:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/candidateinvite.candidateInviteResponse'
+            type: array
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List candidate invites for a test
+      tags:
+      - Candidate Invites
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      - description: Candidate invites payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/candidateinvite.createCandidateInvitesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.createCandidateInvitesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create candidate invites for a test
+      tags:
+      - Candidate Invites
   /health:
     get:
       produces:

@@ -80,8 +80,28 @@ const TestInvitePage = () => {
       push('Please add at least one email address', 'error')
       return
     }
-    // TODO: Implement API call to send invites
-    push('Invite functionality will be implemented soon', 'info')
+    if (!testId) {
+      push('Test ID is missing', 'error')
+      return
+    }
+
+    try {
+      const response = await workspaceApi.createCandidateInvites(workspace.workspaceId, testId, emails)
+      if (response.failed > 0) {
+        push(
+          `Created ${response.created} invite(s), ${response.failed} failed (may already exist)`,
+          response.created > 0 ? 'success' : 'error',
+        )
+      } else {
+        push(`Successfully created ${response.created} invite(s)`, 'success')
+      }
+      if (response.created > 0) {
+        navigate(listPath)
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to create invites'
+      push(msg, 'error')
+    }
   }
 
   const totalMinutes = problems.reduce((sum, p) => sum + p.timeLimitMinutes, 0)

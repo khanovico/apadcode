@@ -1,0 +1,208 @@
+package candidateinvite
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
+	mongodriver "go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+
+	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
+)
+
+const collection = "candidate_invites"
+
+var (
+	ErrCandidateInviteExists = errors.New("candidate invite already exists for this email and test")
+)
+
+func EnsureIndexes(ctx context.Context) error {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	_, err := coll.Indexes().CreateMany(ctx, []mongodriver.IndexModel{
+		{
+			Keys:    bson.D{{Key: "inviteCode", Value: 1}},
+			Options: options.Index().SetUnique(true),
+		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "testId", Value: 1}, {Key: "candidateEmail", Value: 1}},
+		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "status", Value: 1}},
+		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "testId", Value: 1}},
+		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "createdAt", Value: -1}},
+		},
+	})
+	return err
+}
+
+func FindActiveByTestAndEmail(ctx context.Context, workspaceID primitive.ObjectID, testID primitive.ObjectID, candidateEmail string) (*CandidateInvite, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	var inv CandidateInvite
+	err := coll.FindOne(ctx, bson.M{
+		"workspaceId":    workspaceID,
+		"testId":         testID,
+		"candidateEmail": candidateEmail,
+		"status": bson.M{
+			"$nin": []string{StatusFinished, StatusFailed},
+		},
+	}).Decode(&inv)
+	if errors.Is(err, mongodriver.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func Create(ctx context.Context, inv *CandidateInvite) error {
+	// Check if there's an active invite (not finished or failed)
+	existing, err := FindActiveByTestAndEmail(ctx, inv.WorkspaceID, inv.TestID, inv.CandidateEmail)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		return ErrCandidateInviteExists
+	}
+
+	now := time.Now().UTC()
+	if inv.Status == "" {
+		inv.Status = StatusPending
+	}
+	inv.CreatedAt = now
+	inv.UpdatedAt = now
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	res, err := coll.InsertOne(ctx, inv)
+	if mongodriver.IsDuplicateKeyError(err) {
+		// This could be inviteCode duplicate, check again for active invite
+		existing, checkErr := FindActiveByTestAndEmail(ctx, inv.WorkspaceID, inv.TestID, inv.CandidateEmail)
+		if checkErr != nil {
+			return checkErr
+		}
+		if existing != nil {
+			return ErrCandidateInviteExists
+		}
+		// If no active invite found, it's an inviteCode collision, return the error as-is
+		return err
+	}
+	if err == nil {
+		if id, ok := res.InsertedID.(primitive.ObjectID); ok {
+			inv.ID = id
+		}
+	}
+	return err
+}
+
+func CreateMany(ctx context.Context, invites []*CandidateInvite) error {
+	if len(invites) == 0 {
+		return nil
+	}
+
+	// Check for active invites before attempting to create
+	for _, inv := range invites {
+		existing, err := FindActiveByTestAndEmail(ctx, inv.WorkspaceID, inv.TestID, inv.CandidateEmail)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			return ErrCandidateInviteExists
+		}
+	}
+
+	now := time.Now().UTC()
+	docs := make([]interface{}, 0, len(invites))
+	for _, inv := range invites {
+		if inv.Status == "" {
+			inv.Status = StatusPending
+		}
+		inv.CreatedAt = now
+		inv.UpdatedAt = now
+		docs = append(docs, inv)
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	res, err := coll.InsertMany(ctx, docs)
+	if mongodriver.IsDuplicateKeyError(err) {
+		// Could be inviteCode collision, return error to handle individually
+		return ErrCandidateInviteExists
+	}
+	if err == nil && res != nil {
+		for i, insertedID := range res.InsertedIDs {
+			if id, ok := insertedID.(primitive.ObjectID); ok && i < len(invites) {
+				invites[i].ID = id
+			}
+		}
+	}
+	return err
+}
+
+func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (*CandidateInvite, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	var inv CandidateInvite
+	err := coll.FindOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}).Decode(&inv)
+	if errors.Is(err, mongodriver.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func FindByInviteCode(ctx context.Context, inviteCode string) (*CandidateInvite, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	var inv CandidateInvite
+	err := coll.FindOne(ctx, bson.M{"inviteCode": inviteCode}).Decode(&inv)
+	if errors.Is(err, mongodriver.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID, testID *primitive.ObjectID) ([]CandidateInvite, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{"workspaceId": workspaceID}
+	if testID != nil && !testID.IsZero() {
+		filter["testId"] = *testID
+	}
+
+	cur, err := coll.Find(ctx, filter, options.Find().SetSort(bson.D{{Key: "createdAt", Value: -1}}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var invites []CandidateInvite
+	if err := cur.All(ctx, &invites); err != nil {
+		return nil, err
+	}
+	return invites, nil
+}
+
+func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, status string) error {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	_, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}, bson.M{
+		"$set": bson.M{
+			"status":    status,
+			"updatedAt": time.Now().UTC(),
+		},
+	})
+	return err
+}
