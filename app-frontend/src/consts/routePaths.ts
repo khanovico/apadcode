@@ -49,6 +49,7 @@ export const WORKSPACE_ROUTES = {
       ? `${buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.problemsEditor.path)}/${id}`
       : buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.problemsEditor.path),
   tests: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.tests.path),
+  testInvite: (slug: string, testId: string) => `${buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.tests.path)}/${testId}/invite`,
   results: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.results.path),
   settings: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.settings.path),
 } as const

@@ -112,6 +112,12 @@
   max-width: 100%;
 }
 
+.input.small {
+  padding: 10px 12px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
 .input-shell {
   position: relative;
   display: flex;

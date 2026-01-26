@@ -129,9 +129,16 @@ const TestsListPage = () => {
       key: 'actions',
       label: '',
       align: 'right',
-      render: (row) =>
-        canEdit ? (
-          <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+      render: (row) => (
+        <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+          <IconButton
+            icon={<Icon name="invite" />}
+            label="Invite to test"
+            variant="ghost"
+            className="icon-button-plain"
+            onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceSlug, row.id))}
+          />
+          {canEdit ? (
             <IconButton
               icon={<Icon name="trash" />}
               label="Delete test"
@@ -139,8 +146,9 @@ const TestsListPage = () => {
               className="icon-button-plain"
               onClick={() => setPendingDelete(row)}
             />
-          </div>
-        ) : null,
+          ) : null}
+        </div>
+      ),
     },
   ]
 

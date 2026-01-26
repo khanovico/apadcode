@@ -7,6 +7,7 @@ import WorkspaceDashboardPage from '@modules/workspaces/sections/dashboard/Dashb
 import ResultDetailPage from '@modules/workspaces/sections/results/ResultDetailPage'
 import ResultsListPage from '@modules/workspaces/sections/results/ResultsListPage'
 import TestEditorPage from '@modules/workspaces/sections/tests/TestEditorPage'
+import TestInvitePage from '@modules/workspaces/sections/tests/TestInvitePage'
 import TestsListPage from '@modules/workspaces/sections/tests/TestsListPage'
 import WorkspaceLayout from '@modules/workspaces/layouts/WorkspaceLayout'
 import RequireAuth from '../RequireAuth'
@@ -19,6 +20,7 @@ export const workspaceAppRoutes = (
       {problemRoutes}
       <Route path="tests" element={<TestsListPage />} />
       <Route path="tests/new" element={<TestEditorPage />} />
+      <Route path="tests/:testId/invite" element={<TestInvitePage />} />
       <Route path="tests/:testId" element={<TestEditorPage />} />
       <Route path="results" element={<ResultsListPage />} />
       <Route path="results/:resultId" element={<ResultDetailPage />} />
