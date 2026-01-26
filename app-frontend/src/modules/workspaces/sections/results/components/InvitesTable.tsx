@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CandidateInvite, PaginatedCandidateInvites, workspaceApi } from '@modules/workspaces/api'
+import { CandidateInvite, PaginatedCandidateInvites, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import { PERMISSIONS } from '@consts/permissions'
+import { hasPermission } from '@modules/workspaces/permissions'
 import Table, { Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 import Pagination from '@ui/components/Pagination'
@@ -11,6 +13,7 @@ import { useToast } from '@ui/components/ToastContext'
 type Props = {
   workspaceId: string
   testId: string
+  workspace: WorkspaceMembership
 }
 
 const STATUS_OPTIONS = [
@@ -21,7 +24,7 @@ const STATUS_OPTIONS = [
   { label: 'Cancelled', value: 'cancelled' },
 ]
 
-const InvitesTable = ({ workspaceId, testId }: Props) => {
+const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
   const [page, setPage] = useState(1)
   const pageSize = 20
   const [data, setData] = useState<PaginatedCandidateInvites | null>(null)
@@ -32,6 +35,8 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
   const [pendingCancel, setPendingCancel] = useState<CandidateInvite | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const { push } = useToast()
+
+  const canManage = useMemo(() => hasPermission(workspace.role, PERMISSIONS.TEST_MANAGE), [workspace.role])
 
   useEffect(() => {
     if (!workspaceId || !testId) return
@@ -123,7 +128,7 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
   }
 
   const canCancel = (invite: CandidateInvite) => {
-    return invite.status !== 'cancelled' && invite.status !== 'finished'
+    return canManage && invite.status !== 'cancelled' && invite.status !== 'finished'
   }
 
   const columns: Column<CandidateInvite>[] = useMemo(() => [

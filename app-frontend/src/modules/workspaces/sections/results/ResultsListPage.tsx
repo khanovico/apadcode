@@ -52,7 +52,7 @@ const ResultsListPage = () => {
           />
         </div>
         {selectedTestId ? (
-          <InvitesTable workspaceId={workspace.workspaceId} testId={selectedTestId} />
+          <InvitesTable workspaceId={workspace.workspaceId} testId={selectedTestId} workspace={workspace} />
         ) : (
           <div className="panel">
             <div className="panel-header">
