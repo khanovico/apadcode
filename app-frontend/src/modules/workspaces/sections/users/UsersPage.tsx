@@ -139,7 +139,7 @@ const UsersPage = () => {
         </div>
         {canInvite ? (
           <div style={{ marginLeft: 'auto' }}>
-            <Link className="button primary" to={WORKSPACE_ROUTES.inviteMember(workspace.workspaceSlug)}>
+            <Link className="button primary" to={WORKSPACE_ROUTES.inviteMember(workspace.workspaceId)}>
               Invite new member
             </Link>
           </div>

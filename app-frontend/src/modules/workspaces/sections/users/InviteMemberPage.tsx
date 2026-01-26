@@ -30,7 +30,7 @@ const InviteMemberPage = () => {
         role,
         expiresInHours,
       })
-      navigate(WORKSPACE_ROUTES.users(workspace.workspaceSlug))
+      navigate(WORKSPACE_ROUTES.users(workspace.workspaceId))
       push('Invitation sent', 'success')
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to send invite'
@@ -92,7 +92,7 @@ const InviteMemberPage = () => {
           <Button variant="primary" onClick={submit} disabled={loading}>
             {loading ? 'Sending...' : 'Send invite'}
           </Button>
-          <Link to={WORKSPACE_ROUTES.users(workspace.workspaceSlug)} className="button ghost">
+          <Link to={WORKSPACE_ROUTES.users(workspace.workspaceId)} className="button ghost">
             Cancel
           </Link>
         </div>

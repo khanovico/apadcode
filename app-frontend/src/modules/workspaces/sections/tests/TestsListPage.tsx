@@ -138,7 +138,7 @@ const TestsListPage = () => {
               label="Invite to test"
               variant="ghost"
               className="icon-button-plain"
-              onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceSlug, row.id))}
+              onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceId, row.id))}
             />
           ) : null}
           {canEdit ? (
@@ -204,7 +204,7 @@ const TestsListPage = () => {
           </Button>
         </div>
         {canEdit ? (
-          <Link className="button primary small" to={`${WORKSPACE_ROUTES.tests(workspace.workspaceSlug)}/new`}>
+          <Link className="button primary small" to={`${WORKSPACE_ROUTES.tests(workspace.workspaceId)}/new`}>
             New test
           </Link>
         ) : null}
@@ -215,7 +215,7 @@ const TestsListPage = () => {
         rows={data?.items || []}
         loading={loading}
         emptyMessage="No tests yet."
-        onRowClick={(row) => navigate(`${WORKSPACE_ROUTES.tests(workspace.workspaceSlug)}/${row.id}`)}
+        onRowClick={(row) => navigate(`${WORKSPACE_ROUTES.tests(workspace.workspaceId)}/${row.id}`)}
         sortKey={sortKey}
         sortDir={sortDir}
         onSort={handleSort}

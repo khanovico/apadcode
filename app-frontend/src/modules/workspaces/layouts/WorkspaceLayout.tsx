@@ -11,7 +11,7 @@ import { buildWorkspaceNav } from '@modules/workspaces/nav'
 const WorkspaceLayout = () => {
   const location = useLocation()
   const { workspace, loading, error, signOut, switchWorkspace } = useWorkspaceAccess()
-  const navItems = useMemo(() => buildWorkspaceNav(workspace?.workspaceSlug || ''), [workspace?.workspaceSlug])
+  const navItems = useMemo(() => buildWorkspaceNav(workspace?.workspaceId || ''), [workspace?.workspaceId])
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [breadcrumbOverride, setBreadcrumbOverrideState] = useState<{
     path: string
@@ -83,7 +83,7 @@ const WorkspaceLayout = () => {
   }, [closeSidebar, location.pathname])
 
   return (
-    <WorkspaceContextProvider initialWorkspace={workspace} workspaceSlug={workspace?.workspaceSlug || ''}>
+    <WorkspaceContextProvider initialWorkspace={workspace} workspaceId={workspace?.workspaceId || ''}>
       <div className={`workspace-shell ${sidebarOpen ? 'nav-open' : ''}`}>
         <WorkspaceSidebar workspace={workspace} navItems={navItems} isOpen={sidebarOpen} onNavigate={closeSidebar} />
 

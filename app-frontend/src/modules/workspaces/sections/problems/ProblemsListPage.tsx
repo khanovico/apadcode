@@ -141,7 +141,7 @@ const ProblemsListPage = () => {
               Search
             </Button>
           </div>
-          <Link className="button primary small" to={WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug)}>
+          <Link className="button primary small" to={WORKSPACE_ROUTES.problemsEditor(workspace.workspaceId)}>
             New problem
           </Link>
         </div>
@@ -151,7 +151,7 @@ const ProblemsListPage = () => {
         rows={data?.items || []}
         loading={loading}
         emptyMessage="No problems yet."
-        onRowClick={(row) => navigate(WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, row.id))}
+        onRowClick={(row) => navigate(WORKSPACE_ROUTES.problemsEditor(workspace.workspaceId, row.id))}
         sortKey={sortKey}
         sortDir={sortDir}
         onSort={handleSort}

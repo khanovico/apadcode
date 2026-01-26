@@ -23,17 +23,17 @@ export const useWorkspaceContext = () => {
 type Props = {
   children: ReactNode
   initialWorkspace: WorkspaceMembership | null
-  workspaceSlug: string
+  workspaceId: string
 }
 
-export const WorkspaceContextProvider = ({ children, initialWorkspace, workspaceSlug }: Props) => {
+export const WorkspaceContextProvider = ({ children, initialWorkspace, workspaceId }: Props) => {
   const [workspace, setWorkspace] = useState<WorkspaceMembership | null>(initialWorkspace)
   const [user, setUser] = useState<User | null>(null)
 
   const refreshWorkspace = useCallback(async () => {
     try {
       const list = await workspaceApi.list()
-      const match = list.find((item) => item.workspaceSlug === workspaceSlug)
+      const match = list.find((item) => item.workspaceId === workspaceId)
       if (match) {
         workspaceState.set({
           id: match.workspaceId,
@@ -47,7 +47,7 @@ export const WorkspaceContextProvider = ({ children, initialWorkspace, workspace
     } catch {
       // Ignore errors
     }
-  }, [workspaceSlug])
+  }, [workspaceId])
 
   const refreshUser = useCallback(async () => {
     try {
@@ -62,7 +62,11 @@ export const WorkspaceContextProvider = ({ children, initialWorkspace, workspace
 
   useEffect(() => {
     setWorkspace(initialWorkspace)
-  }, [initialWorkspace])
+    // If initialWorkspace doesn't have logoUrl, fetch to get the latest data
+    if (workspaceId && (!initialWorkspace || !initialWorkspace.logoUrl || initialWorkspace.logoUrl.trim() === '')) {
+      refreshWorkspace()
+    }
+  }, [initialWorkspace, workspaceId, refreshWorkspace])
 
   return (
     <WorkspaceContext.Provider value={{ workspace, user, refreshWorkspace, refreshUser }}>

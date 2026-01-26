@@ -18,7 +18,7 @@ const TestInvitePage = () => {
   const navigate = useNavigate()
   const breadcrumb = useWorkspaceBreadcrumb()
   const { push } = useToast()
-  const listPath = WORKSPACE_ROUTES.tests(workspace.workspaceSlug)
+  const listPath = WORKSPACE_ROUTES.tests(workspace.workspaceId)
   const canManage = useMemo(() => hasPermission(workspace.role, PERMISSIONS.TEST_MANAGE), [workspace.role])
 
   const [loading, setLoading] = useState(true)

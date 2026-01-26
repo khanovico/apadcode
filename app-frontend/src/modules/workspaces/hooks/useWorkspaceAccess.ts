@@ -12,13 +12,13 @@ type WorkspaceAccessState = {
 }
 
 export const useWorkspaceAccess = () => {
-  const { workspaceSlug = '' } = useParams()
+  const { workspaceId: workspaceIdParam = '' } = useParams<{ workspaceId: string }>()
   const navigate = useNavigate()
   const cached = workspaceState.get()
-  const loadedSlugRef = useRef<string | null>(null)
+  const loadedIdRef = useRef<string | null>(null)
   const [state, setState] = useState<WorkspaceAccessState>(() => {
-    if (cached && cached.slug === workspaceSlug) {
-      loadedSlugRef.current = workspaceSlug
+    if (cached && cached.id === workspaceIdParam) {
+      loadedIdRef.current = workspaceIdParam
       return {
         workspace: {
           workspaceId: cached.id,
@@ -36,7 +36,7 @@ export const useWorkspaceAccess = () => {
 
   useEffect(() => {
     // Skip if we already loaded this workspace
-    if (loadedSlugRef.current === workspaceSlug) {
+    if (loadedIdRef.current === workspaceIdParam) {
       return
     }
 
@@ -46,7 +46,7 @@ export const useWorkspaceAccess = () => {
       .list()
       .then((list) => {
         if (cancelled) return
-        const match = list.find((item) => item.workspaceSlug === workspaceSlug)
+        const match = list.find((item) => item.workspaceId === workspaceIdParam)
         if (!match) {
           workspaceState.clear()
           navigate(APP_ROUTE_PATHS.workspaces, { replace: true })
@@ -59,7 +59,7 @@ export const useWorkspaceAccess = () => {
           role: match.role,
           logoUrl: match.logoUrl || '',
         })
-        loadedSlugRef.current = workspaceSlug
+        loadedIdRef.current = workspaceIdParam
         setState({ workspace: match, loading: false, error: '' })
       })
       .catch((err: unknown) => {
@@ -78,7 +78,7 @@ export const useWorkspaceAccess = () => {
     return () => {
       cancelled = true
     }
-  }, [workspaceSlug, navigate])
+  }, [workspaceIdParam, navigate])
 
   const signOut = () => {
     authState.clear()

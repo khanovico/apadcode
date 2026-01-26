@@ -8,7 +8,7 @@ export const APP_ROUTE_PATHS = {
   auth: '/auth',
   workspaces: '/workspaces',
   workspacesNew: '/workspaces/new',
-  workspaceApp: '/:workspaceSlug/*',
+  workspaceApp: '/:workspaceId/*',
 } as const
 
 export const AUTH_ROUTES = {
@@ -30,7 +30,7 @@ const WORKSPACE_ROUTE_DEFS = {
   settings: { path: '/settings', label: 'Settings' },
 } as const
 
-const buildWorkspacePath = (slug: string, path: string) => `/${slug}${path}`
+const buildWorkspacePath = (workspaceId: string, path: string) => `/${workspaceId}${path}`
 
 export const WORKSPACE_BREADCRUMB_LABELS = Object.fromEntries(
   Object.values(WORKSPACE_ROUTE_DEFS).map((item) => [item.path, item.label]),
@@ -39,19 +39,19 @@ export const WORKSPACE_BREADCRUMB_LABELS = Object.fromEntries(
 export const WORKSPACE_ROOT_LABEL = 'Dashboard'
 
 export const WORKSPACE_ROUTES = {
-  dashboard: (slug: string) => `/${slug}`,
-  users: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.users.path),
-  inviteMember: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.usersInvite.path),
-  problems: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.problems.path),
-  problemsList: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.problemsList.path),
-  problemsEditor: (slug: string, id?: string) =>
+  dashboard: (workspaceId: string) => `/${workspaceId}`,
+  users: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.users.path),
+  inviteMember: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.usersInvite.path),
+  problems: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.problems.path),
+  problemsList: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.problemsList.path),
+  problemsEditor: (workspaceId: string, id?: string) =>
     id
-      ? `${buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.problemsEditor.path)}/${id}`
-      : buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.problemsEditor.path),
-  tests: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.tests.path),
-  testInvite: (slug: string, testId: string) => `${buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.tests.path)}/${testId}/invite`,
-  results: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.results.path),
-  settings: (slug: string) => buildWorkspacePath(slug, WORKSPACE_ROUTE_DEFS.settings.path),
+      ? `${buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.problemsEditor.path)}/${id}`
+      : buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.problemsEditor.path),
+  tests: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.tests.path),
+  testInvite: (workspaceId: string, testId: string) => `${buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.tests.path)}/${testId}/invite`,
+  results: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.results.path),
+  settings: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.settings.path),
 } as const
 
 export type WorkspaceRouteKey = keyof typeof WORKSPACE_ROUTES

@@ -51,8 +51,9 @@ const WorkspaceChooserPage = () => {
       slug: membership.workspaceSlug,
       name: membership.workspaceName,
       role: membership.role,
+      logoUrl: membership.logoUrl || '',
     })
-    navigate(`/${membership.workspaceSlug}`)
+    navigate(`/${membership.workspaceId}`)
   }
 
   const handleCreate = (e: FormEvent<HTMLFormElement>) => {
@@ -72,8 +73,9 @@ const WorkspaceChooserPage = () => {
           slug: res.workspace.slug,
           name: res.workspace.name,
           role: res.role,
+          logoUrl: res.workspace.logoUrl || '',
         })
-        navigate(`/${res.workspace.slug}`)
+        navigate(`/${res.workspace.id}`)
       })
       .catch((err: unknown) => {
         const message = err instanceof Error ? err.message : 'Failed to create workspace'

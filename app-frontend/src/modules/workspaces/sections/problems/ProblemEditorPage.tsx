@@ -26,10 +26,10 @@ const ProblemEditorPage = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const breadcrumb = useWorkspaceBreadcrumb()
   const [confirmAction, setConfirmAction] = useState<'publish' | 'draft' | null>(null)
-  const listPath = WORKSPACE_ROUTES.problemsList(workspace.workspaceSlug)
+  const listPath = WORKSPACE_ROUTES.problemsList(workspace.workspaceId)
   const getEditorPath = useCallback(
-    (id?: string) => WORKSPACE_ROUTES.problemsEditor(workspace.workspaceSlug, id),
-    [workspace.workspaceSlug],
+    (id?: string) => WORKSPACE_ROUTES.problemsEditor(workspace.workspaceId, id),
+    [workspace.workspaceId],
   )
 
   const {

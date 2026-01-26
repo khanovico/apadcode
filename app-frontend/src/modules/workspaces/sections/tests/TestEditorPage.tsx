@@ -21,7 +21,7 @@ const TestEditorPage = () => {
   const navigate = useNavigate()
   const breadcrumb = useWorkspaceBreadcrumb()
   const { push } = useToast()
-  const listPath = WORKSPACE_ROUTES.tests(workspace.workspaceSlug)
+  const listPath = WORKSPACE_ROUTES.tests(workspace.workspaceId)
   const canEdit = hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT)
 
   const {
