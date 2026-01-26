@@ -266,3 +266,98 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 
 	httputil.RespondJSON(w, http.StatusOK, response)
 }
+
+// CancelCandidateInvite godoc
+// @Summary Cancel a candidate invite
+// @Tags Candidate Invites
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param testId path string true "Test ID"
+// @Param inviteId path string true "Invite ID"
+// @Success 200 {object} candidateInviteResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/tests/{testId}/invites/{inviteId}/cancel [post]
+func CancelCandidateInviteHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	vars := mux.Vars(r)
+	testIDHex := vars["testId"]
+	inviteIDHex := vars["inviteId"]
+
+	testID, err := primitive.ObjectIDFromHex(testIDHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid test id")
+		return
+	}
+
+	inviteID, err := primitive.ObjectIDFromHex(inviteIDHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid invite id")
+		return
+	}
+
+	// Verify test exists and belongs to workspace
+	test, err := testtemplate.FindByID(r.Context(), testID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to get test")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch test")
+		return
+	}
+	if test == nil {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	// Verify invite exists and belongs to workspace and test
+	invite, err := candidateinvite.FindByID(r.Context(), inviteID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to get invite")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch invite")
+		return
+	}
+	if invite == nil {
+		httputil.RespondError(w, http.StatusNotFound, "invite not found")
+		return
+	}
+	if invite.TestID != testID {
+		httputil.RespondError(w, http.StatusBadRequest, "invite does not belong to this test")
+		return
+	}
+
+	// Update status to cancelled
+	err = candidateinvite.UpdateStatus(r.Context(), inviteID, authCtx.WorkspaceID, candidateinvite.StatusCancelled)
+	if err != nil {
+		log4v.WithError(err).Error("failed to cancel invite")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not cancel invite")
+		return
+	}
+
+	// Fetch updated invite
+	updatedInvite, err := candidateinvite.FindByID(r.Context(), inviteID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to get updated invite")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch updated invite")
+		return
+	}
+
+	response := candidateInviteResponse{
+		ID:             updatedInvite.ID,
+		WorkspaceID:    updatedInvite.WorkspaceID,
+		TestID:         updatedInvite.TestID,
+		CandidateEmail: updatedInvite.CandidateEmail,
+		InviteCode:     updatedInvite.InviteCode,
+		Status:         updatedInvite.Status,
+		CreatedAtUnix:  updatedInvite.CreatedAt.Unix(),
+		UpdatedAtUnix:  updatedInvite.UpdatedAt.Unix(),
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, response)
+}

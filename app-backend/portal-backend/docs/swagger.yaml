@@ -1480,6 +1480,52 @@ paths:
       summary: Create candidate invites for a test
       tags:
       - Candidate Invites
+  /api/v1/workspaces/{workspaceId}/tests/{testId}/invites/{inviteId}/cancel:
+    post:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      - description: Invite ID
+        in: path
+        name: inviteId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.candidateInviteResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel a candidate invite
+      tags:
+      - Candidate Invites
   /health:
     get:
       produces:

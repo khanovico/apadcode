@@ -103,7 +103,7 @@ export type CandidateInvite = {
   testId: string
   candidateEmail: string
   inviteCode: string
-  status: 'pending' | 'sent' | 'finished' | 'failed'
+  status: 'pending' | 'sent' | 'finished' | 'failed' | 'cancelled'
   createdAt: number
   updatedAt: number
 }
@@ -236,6 +236,8 @@ export const workspaceApi = {
     ),
   listCandidateInvites: (workspaceId: string, testId: string) =>
     apiClient.get<CandidateInvite[]>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`),
+  cancelCandidateInvite: (workspaceId: string, testId: string, inviteId: string) =>
+    apiClient.post<CandidateInvite>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites/${inviteId}/cancel`, {}),
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
   publishProblem: (workspaceId: string, id: string) =>

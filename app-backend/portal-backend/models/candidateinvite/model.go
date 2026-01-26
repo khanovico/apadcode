@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	StatusPending  = "pending"
-	StatusSent     = "sent"
-	StatusFinished = "finished"
-	StatusFailed   = "failed"
+	StatusPending   = "pending"
+	StatusSent      = "sent"
+	StatusFinished  = "finished"
+	StatusFailed    = "failed"
+	StatusCancelled = "cancelled"
 )
 
 type CandidateInvite struct {

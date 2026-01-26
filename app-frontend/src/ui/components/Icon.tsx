@@ -1,3 +1,4 @@
+import cancelSvg from '@/assets/icons/cancel.svg?raw'
 import chevronDownSvg from '@/assets/icons/chevron-down.svg?raw'
 import chevronUpSvg from '@/assets/icons/chevron-up.svg?raw'
 import editSvg from '@/assets/icons/edit.svg?raw'
@@ -8,7 +9,7 @@ import searchSvg from '@/assets/icons/search.svg?raw'
 import speakerSvg from '@/assets/icons/speaker.svg?raw'
 import trashSvg from '@/assets/icons/trash.svg?raw'
 
-type IconName = 'preview' | 'edit' | 'play' | 'speaker' | 'chevron-up' | 'chevron-down' | 'trash' | 'invite' | 'search'
+type IconName = 'preview' | 'edit' | 'play' | 'speaker' | 'chevron-up' | 'chevron-down' | 'trash' | 'invite' | 'search' | 'cancel'
 
 type Props = {
   name: IconName
@@ -25,6 +26,7 @@ const icons: Record<IconName, string> = {
   trash: trashSvg,
   invite: inviteSvg,
   search: searchSvg,
+  cancel: cancelSvg,
 }
 
 const Icon = ({ name, className }: Props) => {

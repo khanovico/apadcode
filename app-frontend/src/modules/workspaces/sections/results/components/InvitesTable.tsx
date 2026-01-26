@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { CandidateInvite, workspaceApi } from '@modules/workspaces/api'
 import Table, { Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
+import Icon from '@ui/components/Icon'
+import IconButton from '@ui/components/IconButton'
+import ConfirmDialog from '@ui/components/ConfirmDialog'
 import { useToast } from '@ui/components/ToastContext'
 
 type Props = {
@@ -14,6 +17,7 @@ const STATUS_OPTIONS = [
   { label: 'Sent', value: 'sent' },
   { label: 'Finished', value: 'finished' },
   { label: 'Failed', value: 'failed' },
+  { label: 'Cancelled', value: 'cancelled' },
 ]
 
 const InvitesTable = ({ workspaceId, testId }: Props) => {
@@ -22,6 +26,8 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
   const [statusFilters, setStatusFilters] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<'candidateEmail' | 'status' | 'createdAt'>('createdAt')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [pendingCancel, setPendingCancel] = useState<CandidateInvite | null>(null)
+  const [cancelling, setCancelling] = useState(false)
   const { push } = useToast()
 
   useEffect(() => {
@@ -91,6 +97,8 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
         return 'chip'
       case 'failed':
         return 'chip subtle'
+      case 'cancelled':
+        return 'chip subtle'
       case 'sent':
         return 'chip'
       default:
@@ -108,9 +116,31 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
         return 'Finished'
       case 'failed':
         return 'Failed'
+      case 'cancelled':
+        return 'Cancelled'
       default:
         return status
     }
+  }
+
+  const handleCancel = async () => {
+    if (!pendingCancel) return
+    setCancelling(true)
+    try {
+      const updated = await workspaceApi.cancelCandidateInvite(workspaceId, testId, pendingCancel.id)
+      setInvites((prev) => prev.map((inv) => (inv.id === updated.id ? updated : inv)))
+      push('Invite cancelled successfully', 'success')
+      setPendingCancel(null)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to cancel invite'
+      push(msg, 'error')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const canCancel = (invite: CandidateInvite) => {
+    return invite.status !== 'cancelled' && invite.status !== 'finished'
   }
 
   const columns: Column<CandidateInvite>[] = useMemo(() => [
@@ -145,9 +175,28 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
         key: 'createdAt',
         label: 'Created',
         sortable: true,
-      render: (row) => new Date(row.createdAt * 1000).toLocaleDateString(),
-    },
-  ], [filteredAndSortedInvites, statusFilters])
+        render: (row) => new Date(row.createdAt * 1000).toLocaleDateString(),
+      },
+      {
+        key: 'actions',
+        label: '',
+        align: 'right',
+        width: '60px',
+        render: (row) => (
+          <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+            {canCancel(row) ? (
+              <IconButton
+                icon={<Icon name="cancel" />}
+                label="Cancel invite"
+                variant="ghost"
+                className="icon-button-plain"
+                onClick={() => setPendingCancel(row)}
+              />
+            ) : null}
+          </div>
+        ),
+      },
+    ], [filteredAndSortedInvites, statusFilters])
 
   return (
     <div className="panel">
@@ -167,6 +216,21 @@ const InvitesTable = ({ workspaceId, testId }: Props) => {
         sortKey={sortKey}
         sortDir={sortDir}
         onSort={handleSort}
+      />
+
+      <ConfirmDialog
+        open={pendingCancel !== null}
+        title="Cancel invite?"
+        description={`Are you sure you want to cancel the invite for ${pendingCancel?.candidateEmail}? This action cannot be undone.`}
+        primaryLabel="Yes"
+        secondaryLabel="No"
+        cancelLabel=""
+        primaryVariant="danger"
+        onPrimary={handleCancel}
+        onSecondary={() => setPendingCancel(null)}
+        onClose={() => setPendingCancel(null)}
+        primaryDisabled={cancelling}
+        secondaryDisabled={cancelling}
       />
     </div>
   )

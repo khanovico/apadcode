@@ -50,7 +50,7 @@ func FindActiveByTestAndEmail(ctx context.Context, workspaceID primitive.ObjectI
 		"testId":         testID,
 		"candidateEmail": candidateEmail,
 		"status": bson.M{
-			"$nin": []string{StatusFinished, StatusFailed},
+			"$nin": []string{StatusFinished, StatusFailed, StatusCancelled},
 		},
 	}).Decode(&inv)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {

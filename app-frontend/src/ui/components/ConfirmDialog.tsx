@@ -66,9 +66,11 @@ const ConfirmDialog = ({
           <Button variant={primaryVariant} onClick={onPrimary} disabled={primaryDisabled} type="button">
             {primaryLabel}
           </Button>
-          <Button variant="ghost" onClick={onClose} type="button">
-            {cancelLabel}
-          </Button>
+          {cancelLabel ? (
+            <Button variant="ghost" onClick={onClose} type="button">
+              {cancelLabel}
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>,
