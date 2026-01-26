@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,26 +26,53 @@ var (
 
 // Init initializes the S3 client using environment variables.
 // Required environment variables:
-//   - AWS_REGION: AWS region (e.g., "us-east-1")
-//   - AWS_S3_BUCKET: S3 bucket name
+//   - AWS_REGION or AWS_DEFAULT_REGION: AWS region (e.g., "us-east-1")
+//   - AWS_S3_BUCKET or S3_BUCKET: S3 bucket name
 //   - AWS_ACCESS_KEY_ID: AWS access key (optional if using IAM role)
 //   - AWS_SECRET_ACCESS_KEY: AWS secret key (optional if using IAM role)
+//
+// Optional environment variables (for MinIO/local S3):
+//   - AWS_ENDPOINT_URL: Custom endpoint URL (e.g., "http://localhost:9000")
+//   - AWS_S3_FORCE_PATH_STYLE: Enable path-style addressing (set to "true" for MinIO)
 func Init() error {
+	// Support both AWS_REGION and AWS_DEFAULT_REGION
 	region = os.Getenv("AWS_REGION")
+	if region == "" {
+		region = os.Getenv("AWS_DEFAULT_REGION")
+	}
+
+	// Support both AWS_S3_BUCKET and S3_BUCKET
 	bucketName = os.Getenv("AWS_S3_BUCKET")
+	if bucketName == "" {
+		bucketName = os.Getenv("S3_BUCKET")
+	}
 
 	var missing []string
 	if region == "" {
-		missing = append(missing, "AWS_REGION")
+		missing = append(missing, "AWS_REGION or AWS_DEFAULT_REGION")
 	}
 	if bucketName == "" {
-		missing = append(missing, "AWS_S3_BUCKET")
+		missing = append(missing, "AWS_S3_BUCKET or S3_BUCKET")
 	}
 
 	if len(missing) > 0 {
 		log4v.WithField("missing_vars", strings.Join(missing, ", ")).Fatal("S3 initialization failed: missing required environment variables")
 	}
 
+	// Check for custom endpoint (MinIO support)
+	endpointURL := os.Getenv("AWS_ENDPOINT_URL")
+	usePathStyle := false
+	forcePathStyle := os.Getenv("AWS_S3_FORCE_PATH_STYLE")
+	if forcePathStyle != "" {
+		var err error
+		usePathStyle, err = strconv.ParseBool(forcePathStyle)
+		if err != nil {
+			log4v.WithError(err).WithField("value", forcePathStyle).Warn("Invalid AWS_S3_FORCE_PATH_STYLE value, defaulting to false")
+			usePathStyle = false
+		}
+	}
+
+	// Load AWS config
 	cfg, err := config.LoadDefaultConfig(context.Background(),
 		config.WithRegion(region),
 	)
@@ -52,7 +81,32 @@ func Init() error {
 		return err
 	}
 
-	client = s3.NewFromConfig(cfg)
+	// Configure S3 client options
+	s3Options := []func(*s3.Options){}
+
+	// Configure custom endpoint if provided (MinIO support)
+	if endpointURL != "" {
+		_, err := url.Parse(endpointURL)
+		if err != nil {
+			log4v.WithError(err).WithField("endpoint", endpointURL).Error("Failed to parse AWS_ENDPOINT_URL")
+			return err
+		}
+
+		s3Options = append(s3Options, func(o *s3.Options) {
+			o.BaseEndpoint = aws.String(endpointURL)
+			o.UsePathStyle = usePathStyle
+		})
+
+		log4v.WithField("endpoint", endpointURL).WithField("path_style", usePathStyle).Info("Using custom S3 endpoint (MinIO/local S3)")
+	} else if usePathStyle {
+		// Only set path-style if no custom endpoint (for AWS S3 with path-style)
+		s3Options = append(s3Options, func(o *s3.Options) {
+			o.UsePathStyle = true
+		})
+		log4v.Info("Path-style addressing enabled for S3")
+	}
+
+	client = s3.NewFromConfig(cfg, s3Options...)
 
 	// Verify connection by checking if bucket exists
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -283,4 +337,3 @@ func CopyFile(ctx context.Context, sourceKey, destKey string) error {
 	log4v.WithField("source", sourceKey).WithField("dest", destKey).Info("File copied in S3 successfully")
 	return nil
 }
-

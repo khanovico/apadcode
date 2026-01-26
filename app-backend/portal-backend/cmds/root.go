@@ -25,6 +25,7 @@ import (
 	"github.com/apadlab/portal-backend/pkg/mongo"
 	"github.com/apadlab/portal-backend/pkg/openai"
 	"github.com/apadlab/portal-backend/pkg/rmq"
+	"github.com/apadlab/portal-backend/pkg/s3"
 )
 
 var rootCmd = &cobra.Command{
@@ -57,6 +58,10 @@ func runServer(cmd *cobra.Command, args []string) {
 
 	if err := openai.Init(); err != nil {
 		log4v.WithError(err).Warn("Failed to initialize OpenAI (evaluation features will be disabled)")
+	}
+
+	if err := s3.Init(); err != nil {
+		log4v.WithError(err).Warn("Failed to initialize S3 (file storage features will be disabled)")
 	}
 
 	rmq.Init()
