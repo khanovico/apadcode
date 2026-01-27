@@ -51,6 +51,39 @@ definitions:
       password:
         type: string
     type: object
+  candidateinvite.candidateInviteJoinRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  candidateinvite.candidateInviteJoinResponse:
+    properties:
+      candidateEmail:
+        type: string
+      candidateName:
+        type: string
+      inviteId:
+        type: string
+      testId:
+        type: string
+      testName:
+        type: string
+      token:
+        type: string
+    type: object
+  candidateinvite.candidateInviteLookupResponse:
+    properties:
+      candidateEmail:
+        type: string
+      inviteId:
+        type: string
+      status:
+        type: string
+      testId:
+        type: string
+      testName:
+        type: string
+    type: object
   candidateinvite.candidateInviteResponse:
     properties:
       candidateEmail:
@@ -68,6 +101,19 @@ definitions:
       updatedAt:
         type: integer
       workspaceId:
+        type: string
+    type: object
+  candidateinvite.candidateInviteSessionResponse:
+    properties:
+      candidateEmail:
+        type: string
+      candidateName:
+        type: string
+      inviteId:
+        type: string
+      testId:
+        type: string
+      testName:
         type: string
     type: object
   candidateinvite.createCandidateInvitesRequest:
@@ -791,6 +837,102 @@ paths:
       summary: Create a user account
       tags:
       - Auth
+  /api/v1/candidate-invites/{inviteCode}:
+    get:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invite code
+        in: path
+        name: inviteCode
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.candidateInviteLookupResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: Get candidate invite details by invite code
+      tags:
+      - Candidate Invites (Public)
+  /api/v1/candidate-invites/{inviteCode}/join:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invite code
+        in: path
+        name: inviteCode
+        required: true
+        type: string
+      - description: Join request
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/candidateinvite.candidateInviteJoinRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.candidateInviteJoinResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: Join a candidate invite and issue a session token
+      tags:
+      - Candidate Invites (Public)
+  /api/v1/candidate-invites/session:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.candidateInviteSessionResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Validate a candidate invite session token
+      tags:
+      - Candidate Invites (Public)
   /api/v1/status:
     get:
       produces:

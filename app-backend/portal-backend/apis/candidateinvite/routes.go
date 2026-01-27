@@ -14,3 +14,10 @@ func RegisterRoutes(r *mux.Router) {
 	r.Handle("/tests/{testId}/invites", middlewares.RequirePermission(permissions.TestManage)(http.HandlerFunc(CreateCandidateInvitesHandler))).Methods("POST")
 	r.Handle("/tests/{testId}/invites/{inviteId}/cancel", middlewares.RequirePermission(permissions.TestManage)(http.HandlerFunc(CancelCandidateInviteHandler))).Methods("POST")
 }
+
+func RegisterPublicRoutes(r *mux.Router) {
+	sub := r.PathPrefix("/api/v1/candidate-invites").Subrouter()
+	sub.HandleFunc("/{inviteCode}", GetCandidateInviteHandler).Methods("GET")
+	sub.HandleFunc("/{inviteCode}/join", JoinCandidateInviteHandler).Methods("POST")
+	sub.HandleFunc("/session", GetCandidateInviteSessionHandler).Methods("GET")
+}

@@ -32,6 +32,7 @@ export interface JoinResponse {
 }
 
 const API_PREFIX = '/api/v1/panel-test';
+const CANDIDATE_INVITES_PREFIX = '/api/v1/candidate-invites';
 
 export const fetchRandomProblem = async (language?: string): Promise<Problem> => {
   const data = await apiGet<ProblemResponse>(
@@ -56,6 +57,52 @@ export const getCodeByLanguage = (problem: Problem, language: string = 'python')
 
 export const joinSession = async (problemId: string): Promise<JoinResponse> => {
   return apiPost<JoinResponse>(`${API_PREFIX}/join`, { problem_id: problemId });
+};
+
+export interface CandidateInviteDetails {
+  inviteId: string;
+  testId: string;
+  testName: string;
+  candidateEmail: string;
+  status: string;
+}
+
+export interface CandidateInviteJoinResponse {
+  token: string;
+  inviteId: string;
+  testId: string;
+  testName: string;
+  candidateEmail: string;
+  candidateName: string;
+}
+
+export interface CandidateInviteSession {
+  inviteId: string;
+  testId: string;
+  testName: string;
+  candidateEmail: string;
+  candidateName: string;
+}
+
+export const getCandidateInvite = async (inviteCode: string): Promise<CandidateInviteDetails> => {
+  return apiGet<CandidateInviteDetails>(`${CANDIDATE_INVITES_PREFIX}/${inviteCode}`);
+};
+
+export const joinCandidateInvite = async (inviteCode: string, name: string): Promise<CandidateInviteJoinResponse> => {
+  return apiPost<CandidateInviteJoinResponse>(`${CANDIDATE_INVITES_PREFIX}/${inviteCode}/join`, { name });
+};
+
+export const getCandidateInviteSession = async (token: string): Promise<CandidateInviteSession> => {
+  return apiGet<CandidateInviteSession>(
+    `${CANDIDATE_INVITES_PREFIX}/session`,
+    undefined,
+    {
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
 };
 
 export const deleteRoom = async (roomName: string): Promise<void> => {
@@ -101,4 +148,3 @@ export const runCode = async (code: string, language: string): Promise<RunCodeRe
     language,
   });
 };
-

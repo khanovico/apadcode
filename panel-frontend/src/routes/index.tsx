@@ -3,10 +3,6 @@ import { HomePage, PanelPage, TestResultPage } from '../pages';
 
 export const router = createBrowserRouter([
   {
-    path: '/',
-    element: <HomePage />,
-  },
-  {
     path: '/panel',
     element: <PanelPage />,
   },
@@ -14,5 +10,12 @@ export const router = createBrowserRouter([
     path: '/test-result',
     element: <TestResultPage />,
   },
+  {
+    path: '/',
+    element: <HomePage />,
+  },
+  {
+    path: '/:inviteCode',
+    element: <HomePage />,
+  },
 ]);
-

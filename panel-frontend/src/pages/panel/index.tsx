@@ -2,11 +2,12 @@ import { useState, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
-import { MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
+import { InviteError, MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
 import { PanelLayout } from './layout';
-import { fetchRandomProblem, getCodeByLanguage, runCode, type Problem } from '../../apis/panel';
+import { fetchRandomProblem, getCandidateInviteSession, getCodeByLanguage, runCode, type Problem } from '../../apis/panel';
 import { useLiveKitRoom } from '../../hooks';
 import { livekitClient } from '../../utils/livekit';
+import { INVITE_TOKEN_KEY } from '../../constants/storage';
 
 const MONACO_LANGUAGE_MAP: Record<string, string> = {
   python: 'python',
@@ -25,9 +26,12 @@ export const PanelPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const livekitData = location.state?.livekit as { room_name: string; token: string; url: string } | undefined;
+  const inviteToken = (location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '';
   const { status: roomStatus, error: roomError, connect, room } = useLiveKitRoom();
   
   const [problem, setProblem] = useState<Problem | null>(location.state?.problem as Problem | null);
+  const [inviteChecking, setInviteChecking] = useState(true);
+  const [inviteValid, setInviteValid] = useState(true);
   const [code, setCode] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('python');
   const [isLoading, setIsLoading] = useState(false);
@@ -37,6 +41,25 @@ export const PanelPage = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [executionTime, setExecutionTime] = useState<number | null>(null);
   const [executionResult, setExecutionResult] = useState<'success' | 'failed' | null>(null);
+
+  useEffect(() => {
+    if (!inviteToken) {
+      setInviteValid(false);
+      setInviteChecking(false);
+      return;
+    }
+
+    setInviteChecking(true);
+    getCandidateInviteSession(inviteToken)
+      .then(() => {
+        setInviteValid(true);
+      })
+      .catch(() => {
+        sessionStorage.removeItem(INVITE_TOKEN_KEY);
+        setInviteValid(false);
+      })
+      .finally(() => setInviteChecking(false));
+  }, [inviteToken]);
 
   const availableLanguages = useMemo(() => {
     if (problem?.languages) {
@@ -283,6 +306,22 @@ export const PanelPage = () => {
     });
   };
 
+  if (inviteChecking) {
+    return (
+      <div className="h-screen w-screen flex items-center justify-center bg-gray-900">
+        <p className="text-sm text-gray-500">Validating invite...</p>
+      </div>
+    );
+  }
+
+  if (!inviteValid) {
+    return (
+      <InviteError
+        message="Your session token is missing or invalid. Please use the invite link again."
+      />
+    );
+  }
+
   const monacoLanguage = MONACO_LANGUAGE_MAP[selectedLanguage] || selectedLanguage;
 
   return (
@@ -355,4 +394,3 @@ export const PanelPage = () => {
     </PanelLayout>
   );
 };
-

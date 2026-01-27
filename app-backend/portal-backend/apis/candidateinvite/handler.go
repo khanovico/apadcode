@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -94,7 +93,7 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 	// Create invites with unique invite codes
 	invites := make([]*candidateinvite.CandidateInvite, 0, len(normalizedEmails))
 	for _, email := range normalizedEmails {
-		inviteCode := uuid.NewString()
+		inviteCode := candidateinvite.GenerateInviteCode(authCtx.WorkspaceID)
 		invites = append(invites, &candidateinvite.CandidateInvite{
 			WorkspaceID:    authCtx.WorkspaceID,
 			TestID:         testID,
@@ -134,14 +133,14 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 			}
 
 			// Generate new invite code for retry
-			inv.InviteCode = uuid.NewString()
+			inv.InviteCode = candidateinvite.GenerateInviteCode(authCtx.WorkspaceID)
 			err := candidateinvite.Create(r.Context(), inv)
 			if err != nil {
 				if err == candidateinvite.ErrCandidateInviteExists {
 					failed++
 				} else if mongodriver.IsDuplicateKeyError(err) {
 					// Invite code collision, try once more with new code
-					inv.InviteCode = uuid.NewString()
+					inv.InviteCode = candidateinvite.GenerateInviteCode(authCtx.WorkspaceID)
 					err = candidateinvite.Create(r.Context(), inv)
 					if err != nil {
 						log4v.WithError(err).Error("failed to create candidate invite after retry")

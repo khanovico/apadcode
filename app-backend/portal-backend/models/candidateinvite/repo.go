@@ -160,10 +160,13 @@ func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.
 	return &inv, nil
 }
 
-func FindByInviteCode(ctx context.Context, inviteCode string) (*CandidateInvite, error) {
+func FindByInviteCode(ctx context.Context, inviteCode string, workspaceID primitive.ObjectID) (*CandidateInvite, error) {
 	coll := dbmongo.GetDatabase().Collection(collection)
 	var inv CandidateInvite
-	err := coll.FindOne(ctx, bson.M{"inviteCode": inviteCode}).Decode(&inv)
+	err := coll.FindOne(ctx, bson.M{
+		"inviteCode": inviteCode,
+		"workspaceId": workspaceID,
+	}).Decode(&inv)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
 		return nil, nil
 	}

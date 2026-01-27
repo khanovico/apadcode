@@ -30,3 +30,32 @@ type paginatedCandidateInvitesResponse struct {
 	Total      int64                     `json:"total"`
 	TotalPages int64                     `json:"totalPages"`
 }
+
+type candidateInviteLookupResponse struct {
+	InviteID       string `json:"inviteId"`
+	TestID         string `json:"testId"`
+	TestName       string `json:"testName"`
+	CandidateEmail string `json:"candidateEmail"`
+	Status         string `json:"status"`
+}
+
+type candidateInviteJoinRequest struct {
+	Name string `json:"name"`
+}
+
+type candidateInviteJoinResponse struct {
+	Token          string `json:"token"`
+	InviteID       string `json:"inviteId"`
+	TestID         string `json:"testId"`
+	TestName       string `json:"testName"`
+	CandidateEmail string `json:"candidateEmail"`
+	CandidateName  string `json:"candidateName"`
+}
+
+type candidateInviteSessionResponse struct {
+	InviteID       string `json:"inviteId"`
+	TestID         string `json:"testId"`
+	TestName       string `json:"testName"`
+	CandidateEmail string `json:"candidateEmail"`
+	CandidateName  string `json:"candidateName"`
+}

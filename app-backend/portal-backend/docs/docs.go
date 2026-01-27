@@ -466,6 +466,155 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/candidate-invites/session": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Candidate Invites (Public)"
+                ],
+                "summary": "Validate a candidate invite session token",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/candidateinvite.candidateInviteSessionResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/candidate-invites/{inviteCode}": {
+            "get": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Candidate Invites (Public)"
+                ],
+                "summary": "Get candidate invite details by invite code",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invite code",
+                        "name": "inviteCode",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/candidateinvite.candidateInviteLookupResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/candidate-invites/{inviteCode}/join": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Candidate Invites (Public)"
+                ],
+                "summary": "Join a candidate invite and issue a session token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Invite code",
+                        "name": "inviteCode",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Join request",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/candidateinvite.candidateInviteJoinRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/candidateinvite.candidateInviteJoinResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/status": {
             "get": {
                 "produces": [
@@ -2340,6 +2489,57 @@ const docTemplate = `{
                 }
             }
         },
+        "candidateinvite.candidateInviteJoinRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteJoinResponse": {
+            "type": "object",
+            "properties": {
+                "candidateEmail": {
+                    "type": "string"
+                },
+                "candidateName": {
+                    "type": "string"
+                },
+                "inviteId": {
+                    "type": "string"
+                },
+                "testId": {
+                    "type": "string"
+                },
+                "testName": {
+                    "type": "string"
+                },
+                "token": {
+                    "type": "string"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteLookupResponse": {
+            "type": "object",
+            "properties": {
+                "candidateEmail": {
+                    "type": "string"
+                },
+                "inviteId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "testId": {
+                    "type": "string"
+                },
+                "testName": {
+                    "type": "string"
+                }
+            }
+        },
         "candidateinvite.candidateInviteResponse": {
             "type": "object",
             "properties": {
@@ -2365,6 +2565,26 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "workspaceId": {
+                    "type": "string"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteSessionResponse": {
+            "type": "object",
+            "properties": {
+                "candidateEmail": {
+                    "type": "string"
+                },
+                "candidateName": {
+                    "type": "string"
+                },
+                "inviteId": {
+                    "type": "string"
+                },
+                "testId": {
+                    "type": "string"
+                },
+                "testName": {
                     "type": "string"
                 }
             }
