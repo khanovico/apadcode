@@ -37,7 +37,7 @@ export const HomePage = () => {
   return (
     <div className="h-screen w-screen flex items-center justify-center bg-gray-900">
       <div className="text-center space-y-8 max-w-md w-full px-6">
-        <h1 className="text-6xl font-bold text-white mb-4">APAD Code</h1>
+        <h1 className="text-6xl font-bold text-white mb-4">APADCode</h1>
         <p className="text-xl text-gray-400 mb-8">Join the session</p>
         
         <div className="flex items-center gap-3 mb-6 justify-center">

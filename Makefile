@@ -1,7 +1,7 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger
 
-PORTAL_FRONTEND_DIR := app-frontend
+PORTAL_FRONTEND_DIR := portal-frontend
 PANEL_FRONTEND_DIR := panel-frontend
 BACKEND_DIR := app-backend/portal-backend
 

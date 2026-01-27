@@ -23,7 +23,6 @@ func CORS() func(http.Handler) http.Handler {
 
 	if portalFrontendURL := os.Getenv("PORTAL_FRONTEND_URL"); portalFrontendURL != "" {
 		normalizedURL := normalizeOrigin(portalFrontendURL)
-		log4v.Info("PORTAL_FRONTEND_URL environment variable is set to ", portalFrontendURL, " (normalized to ", normalizedURL, ")")
 		origins = append(origins, normalizedURL)
 	} else {
 		log4v.Error("PORTAL_FRONTEND_URL environment variable is not set")
@@ -31,7 +30,6 @@ func CORS() func(http.Handler) http.Handler {
 
 	if panelFrontendURL := os.Getenv("PANEL_FRONTEND_URL"); panelFrontendURL != "" {
 		normalizedURL := normalizeOrigin(panelFrontendURL)
-		log4v.Info("PANEL_FRONTEND_URL environment variable is set to ", panelFrontendURL, " (normalized to ", normalizedURL, ")")
 		origins = append(origins, normalizedURL)
 	} else {
 		log4v.Error("PANEL_FRONTEND_URL environment variable is not set")
