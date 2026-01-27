@@ -15,10 +15,16 @@ func CORS() func(http.Handler) http.Handler {
 		"http://localhost:8550",
 	}
 
-	if frontendURL := os.Getenv("PORTAL_FRONTEND_URL"); frontendURL != "" {
-		origins = append(origins, frontendURL)
+	if portalFrontendURL := os.Getenv("PORTAL_FRONTEND_URL"); portalFrontendURL != "" {
+		origins = append(origins, portalFrontendURL)
 	} else {
 		log4v.Error("PORTAL_FRONTEND_URL environment variable is not set")
+	}
+
+	if panelFrontendURL := os.Getenv("PANEL_FRONTEND_URL"); panelFrontendURL != "" {
+		origins = append(origins, panelFrontendURL)
+	} else {
+		log4v.Error("PANEL_FRONTEND_URL environment variable is not set")
 	}
 
 	allowedOrigins := handlers.AllowedOrigins(origins)
