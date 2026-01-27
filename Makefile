@@ -1,24 +1,37 @@
-.PHONY: frontend-dev frontend-build frontend-install frontend-preview
+.PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger
 
-FRONTEND_DIR := app-frontend
+PORTAL_FRONTEND_DIR := app-frontend
+PANEL_FRONTEND_DIR := panel-frontend
 BACKEND_DIR := app-backend/portal-backend
 
 # Install frontend dependencies
-frontend-install:
-	doppler run -- bash -c "cd $(FRONTEND_DIR) && npm install"
+portal-frontend-install:
+	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm install"
 
 # Run frontend development server
-frontend-dev:
-	doppler run -- bash -c "cd $(FRONTEND_DIR) && npm run dev"
+portal-frontend-dev:
+	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run dev"
 
 # Build frontend for production
-frontend-build:
-	doppler run -- bash -c "cd $(FRONTEND_DIR) && npm run build"
+portal-frontend-build:
+	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run build"
 
 # Preview frontend production build
-frontend-preview:
-	doppler run -- bash -c "cd $(FRONTEND_DIR) && npm run preview"
+portal-frontend-preview:
+	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run preview"
+
+panel-frontend-install:
+	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm install"
+
+panel-frontend-dev:
+	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run dev"
+
+panel-frontend-build:
+	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run build"
+
+panel-frontend-preview:
+	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run preview"
 
 # Install backend dependencies and update go.mod
 portal-backend-install:
