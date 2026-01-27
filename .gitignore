@@ -9,6 +9,17 @@ app-frontend/yarn-debug.log*
 app-frontend/yarn-error.log*
 app-frontend/pnpm-debug.log*
 
+# Panel Frontend (Vite/React)
+panel-frontend/node_modules
+panel-frontend/dist
+panel-frontend/.vite
+panel-frontend/.env
+panel-frontend/.env.*
+panel-frontend/npm-debug.log*
+panel-frontend/yarn-debug.log*
+panel-frontend/yarn-error.log*
+panel-frontend/pnpm-debug.log*
+
 # Backend (Go)
 app-backend/portal-backend/bin
 app-backend/portal-backend/.env

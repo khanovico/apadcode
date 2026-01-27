@@ -1,0 +1,358 @@
+import { useState, useEffect, useMemo } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Allotment } from 'allotment';
+import 'allotment/dist/style.css';
+import { MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
+import { PanelLayout } from './layout';
+import { fetchRandomProblem, getCodeByLanguage, runCode, type Problem } from '../../apis/panel';
+import { useLiveKitRoom } from '../../hooks';
+import { livekitClient } from '../../utils/livekit';
+
+const MONACO_LANGUAGE_MAP: Record<string, string> = {
+  python: 'python',
+  javascript: 'javascript',
+  typescript: 'typescript',
+  java: 'java',
+  cpp: 'cpp',
+  c: 'c',
+  go: 'go',
+  rust: 'rust',
+  ruby: 'ruby',
+  php: 'php',
+};
+
+export const PanelPage = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const livekitData = location.state?.livekit as { room_name: string; token: string; url: string } | undefined;
+  const { status: roomStatus, error: roomError, connect, room } = useLiveKitRoom();
+  
+  const [problem, setProblem] = useState<Problem | null>(location.state?.problem as Problem | null);
+  const [code, setCode] = useState('');
+  const [selectedLanguage, setSelectedLanguage] = useState('python');
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [terminalOutput, setTerminalOutput] = useState('');
+  const [terminalError, setTerminalError] = useState<string | null>(null);
+  const [isRunning, setIsRunning] = useState(false);
+  const [executionTime, setExecutionTime] = useState<number | null>(null);
+  const [executionResult, setExecutionResult] = useState<'success' | 'failed' | null>(null);
+
+  const availableLanguages = useMemo(() => {
+    if (problem?.languages) {
+      return problem.languages.map(lang => lang.language);
+    }
+    return ['python', 'javascript', 'typescript', 'java', 'cpp'];
+  }, [problem]);
+
+  const loadProblem = async (language?: string) => {
+    const lang = language || selectedLanguage;
+    setIsLoading(true);
+    setError(null);
+    try {
+      // Fetch only the selected language data for better performance
+      const randomProblem = await fetchRandomProblem(lang);
+      setProblem(randomProblem);
+
+      // Extract code from the problem data
+      const codeContent = getCodeByLanguage(randomProblem, lang);
+      setCode(codeContent || '# Code not available for this language');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load problem');
+      console.error('Failed to fetch problem:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (problem) {
+      const codeContent = getCodeByLanguage(problem, selectedLanguage);
+      setCode(codeContent || '# Code not available for this language');
+    } else {
+      loadProblem();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!livekitData) {
+      return;
+    }
+
+    let isMounted = true;
+
+    connect(
+      {
+        url: livekitData.url,
+        token: livekitData.token,
+        roomName: livekitData.room_name,
+      },
+      {
+        roomId: livekitData.room_name,
+        problemId: problem?.id,
+        problemTitle: problem?.title,
+        language: selectedLanguage,
+        url: livekitData.url,
+      }
+    ).catch((err) => {
+      if (isMounted) {
+        console.error('Failed to connect to LiveKit room:', err);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [livekitData?.room_name]);
+
+  const handleLanguageChange = async (language: string) => {
+    setSelectedLanguage(language);
+    // Reload problem with new language
+    await loadProblem(language);
+  };
+
+  const handleCodeChange = (value: string | undefined) => {
+    setCode(value ?? '');
+  };
+
+  const handleRunCode = async () => {
+    if (!code || !code.trim()) {
+      setTerminalError('No code to run');
+      setTerminalOutput('');
+      setExecutionResult(null);
+      setExecutionTime(null);
+      return;
+    }
+
+    setIsRunning(true);
+    setTerminalError(null);
+    setTerminalOutput('');
+    setExecutionResult(null);
+    setExecutionTime(null);
+
+    const startTime = performance.now();
+
+    try {
+      const response = await runCode(code, selectedLanguage);
+      const endTime = performance.now();
+      const elapsed = endTime - startTime;
+
+      const runSuccess = response.success;
+      const runOutput = response.output || '';
+      const runError = response.error || null;
+
+      if (runSuccess) {
+        setTerminalOutput(runOutput || 'Code executed successfully (no output)');
+        setTerminalError(null);
+        setExecutionResult('success');
+      } else {
+        setTerminalError(runError || 'Code execution failed');
+        setTerminalOutput('');
+        setExecutionResult('failed');
+      }
+      setExecutionTime(elapsed);
+
+      if (room && roomStatus === 'connected') {
+        try {
+          const remoteParticipants = Array.from(room.remoteParticipants.values());
+          if (remoteParticipants.length > 0) {
+            const agentParticipant = remoteParticipants.find(
+              p => p.identity.startsWith('agent') || p.isAgent
+            ) || remoteParticipants[0];
+
+            const payload = JSON.stringify({
+              code: code,
+              language: selectedLanguage,
+              success: runSuccess,
+              output: runOutput,
+              error: runError,
+            });
+
+            await room.localParticipant.performRpc({
+              destinationIdentity: agentParticipant.identity,
+              method: 'evaluate_code_run',
+              payload: payload,
+            });
+          }
+        } catch (rpcErr) {
+          console.warn('Failed to send code run to evaluator agent:', rpcErr);
+        }
+      }
+    } catch (err) {
+      const endTime = performance.now();
+      const elapsed = endTime - startTime;
+      const errorMessage = err instanceof Error ? err.message : 'Failed to run code';
+      setTerminalError(errorMessage);
+      setTerminalOutput('');
+      setExecutionResult('failed');
+      setExecutionTime(elapsed);
+      console.error('Failed to run code:', err);
+    } finally {
+      setIsRunning(false);
+    }
+  };
+
+  const handleEvaluate = async () => {
+    if (!room || roomStatus !== 'connected') {
+      console.warn('Room not connected, cannot evaluate code');
+      return;
+    }
+
+    if (!code || !code.trim()) {
+      console.warn('No code to evaluate');
+      return;
+    }
+
+    if (!livekitData?.room_name) {
+      console.error('No room name available');
+      return;
+    }
+
+    try {
+      const remoteParticipants = Array.from(room.remoteParticipants.values());
+      if (remoteParticipants.length === 0) {
+        console.warn('No agent participant found');
+        return;
+      }
+
+      const agentParticipant = remoteParticipants.find(
+        p => p.identity.startsWith('agent') || p.isAgent
+      ) || remoteParticipants[0];
+
+      const payload = JSON.stringify({
+        code: code,
+        language: selectedLanguage,
+      });
+
+      const response = await room.localParticipant.performRpc({
+        destinationIdentity: agentParticipant.identity,
+        method: 'evaluate_code',
+        payload: payload,
+      });
+
+      const result = JSON.parse(response);
+      if (result.error) {
+        console.error('Code evaluation error:', result.error);
+        navigate('/test-result', {
+          state: {
+            error: result.error,
+            problem: problem,
+          }
+        });
+      } else {
+        console.log('Code evaluation started:', result);
+        navigate('/test-result', {
+          state: {
+            isLoading: true,
+            roomName: livekitData.room_name,
+            problem: problem,
+          }
+        });
+      }
+    } catch (err) {
+      console.error('Failed to send code for evaluation:', err);
+      navigate('/test-result', {
+        state: {
+          error: err instanceof Error ? err.message : 'Failed to send code for evaluation',
+          problem: problem,
+        }
+      });
+    }
+  };
+
+  const handleFinish = async () => {
+    if (!livekitData?.room_name) {
+      console.error('No room name available');
+      return;
+    }
+
+    try {
+      await livekitClient.disconnect();
+    } catch (err) {
+      console.error('Failed to disconnect from room:', err);
+    }
+
+    navigate('/test-result', {
+      state: {
+        isLoading: true,
+        roomName: livekitData.room_name,
+        problem: problem,
+      }
+    });
+  };
+
+  const monacoLanguage = MONACO_LANGUAGE_MAP[selectedLanguage] || selectedLanguage;
+
+  return (
+    <PanelLayout 
+      isLoading={isLoading}
+      selectedLanguage={selectedLanguage}
+      onLanguageChange={handleLanguageChange}
+      availableLanguages={availableLanguages}
+      roomStatus={roomStatus}
+      roomError={roomError}
+      onEvaluate={handleEvaluate}
+      onFinish={handleFinish}
+    >
+      <Allotment 
+        defaultSizes={[20, 80]} 
+        className="w-full h-full"
+        vertical={false}
+      >
+        <Allotment.Pane minSize={200}>
+          {error ? (
+            <div className="h-full w-full bg-gray-800 text-gray-100 overflow-auto problem-scrollbar">
+              <div className="p-6 flex items-center justify-center h-full">
+                <div className="text-red-400">Error: {error}</div>
+              </div>
+            </div>
+          ) : (
+            <ProblemShow problem={problem} isLoading={isLoading} />
+          )}
+        </Allotment.Pane>
+        <Allotment.Pane minSize={300}>
+          <Allotment
+            defaultSizes={[70, 30]}
+            className="w-full h-full"
+            vertical={true}
+          >
+            <Allotment.Pane minSize={200}>
+              <MonacoEditor
+                value={code}
+                onChange={handleCodeChange}
+                language={monacoLanguage}
+                theme="vs-dark"
+                height="100%"
+              />
+            </Allotment.Pane>
+            <Allotment.Pane minSize={40}>
+              <Allotment
+                defaultSizes={[8, 92]}
+                className="w-full h-full"
+                vertical={true}
+              >
+                <Allotment.Pane minSize={40} maxSize={40}>
+                  <TerminalBar
+                    onRun={handleRunCode}
+                    isRunning={isRunning}
+                    executionTime={executionTime}
+                    result={executionResult}
+                  />
+                </Allotment.Pane>
+                <Allotment.Pane minSize={100}>
+                  <TerminalOutput
+                    output={terminalOutput}
+                    error={terminalError}
+                  />
+                </Allotment.Pane>
+              </Allotment>
+            </Allotment.Pane>
+          </Allotment>
+        </Allotment.Pane>
+      </Allotment>
+    </PanelLayout>
+  );
+};
+
