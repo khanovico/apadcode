@@ -274,6 +274,71 @@ definitions:
       totalPages:
         type: integer
     type: object
+  panel.EvaluationMetrics:
+    properties:
+      code_quality:
+        description: 0-5
+        type: number
+      code_quality_reason:
+        type: string
+      communication:
+        description: 0-5
+        type: number
+      communication_reason:
+        type: string
+      problem_solving:
+        description: 0-5
+        type: number
+      problem_solving_reason:
+        type: string
+      problem_understanding:
+        description: 0-5
+        type: number
+      problem_understanding_reason:
+        type: string
+      technical_knowledge:
+        description: 0-5
+        type: number
+      technical_knowledge_reason:
+        type: string
+    type: object
+  panel.EvaluationResponse:
+    properties:
+      metrics:
+        $ref: '#/definitions/panel.EvaluationMetrics'
+      summary:
+        type: string
+    type: object
+  panel.JoinRequest:
+    properties:
+      problem_id:
+        type: string
+    type: object
+  panel.JoinResponse:
+    properties:
+      room_name:
+        type: string
+      token:
+        type: string
+      url:
+        type: string
+    type: object
+  panel.RunCodeRequest:
+    properties:
+      code:
+        type: string
+      language:
+        type: string
+    type: object
+  panel.RunCodeResponse:
+    properties:
+      error:
+        type: string
+      output:
+        type: string
+      success:
+        type: boolean
+    type: object
   problems.paginatedProblemsResponse:
     properties:
       items:
@@ -1047,6 +1112,187 @@ paths:
       summary: Get test details for a candidate invite session
       tags:
       - Candidate Invites (Public)
+  /api/v1/panel/evaluate/{roomName}:
+    post:
+      parameters:
+      - description: Room name
+        in: path
+        name: roomName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/panel.EvaluationResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Evaluate a transcript for a room
+      tags:
+      - Panel
+  /api/v1/panel/join:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Join request
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/panel.JoinRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/panel.JoinResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Join a LiveKit room for a candidate session
+      tags:
+      - Panel
+  /api/v1/panel/room/{roomName}:
+    delete:
+      parameters:
+      - description: Room name
+        in: path
+        name: roomName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a LiveKit room for a candidate session
+      tags:
+      - Panel
+  /api/v1/panel/run:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Code execution payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/panel.RunCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/panel.RunCodeResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Run code in a sandboxed runtime
+      tags:
+      - Panel
+  /api/v1/panel/transcript/{roomName}:
+    get:
+      parameters:
+      - description: Room name
+        in: path
+        name: roomName
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get the latest transcript for a room
+      tags:
+      - Panel
   /api/v1/status:
     get:
       produces:

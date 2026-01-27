@@ -25,6 +25,34 @@ app-backend/portal-backend/bin
 app-backend/portal-backend/.env
 app-backend/portal-backend/.env.*
 
+# Python
+app-backend/**/__pycache__/
+app-backend/**/*.py[cod]
+app-backend/**/*$py.class
+app-backend/**/*.so
+app-backend/**/.Python
+app-backend/**/build/
+app-backend/**/develop-eggs/
+app-backend/**/dist/
+app-backend/**/downloads/
+app-backend/**/eggs/
+app-backend/**/.eggs/
+app-backend/**/lib/
+app-backend/**/lib64/
+app-backend/**/parts/
+app-backend/**/sdist/
+app-backend/**/var/
+app-backend/**/wheels/
+app-backend/**/*.egg-info/
+app-backend/**/.venv/
+app-backend/**/venv/
+app-backend/**/ENV/
+app-backend/**/env/
+app-backend/**/.pytest_cache/
+app-backend/**/.mypy_cache/
+app-backend/**/.ruff_cache/
+
+
 notes/
 
 # Go build artifacts

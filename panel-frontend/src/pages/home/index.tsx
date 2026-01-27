@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { getCandidateInvite, getCandidateInviteTest, joinCandidateInvite } from '../../apis/panel';
+import { getCandidateInvite, getCandidateInviteTest, joinCandidateInvite, joinSession } from '../../apis/panel';
 import { useMediaPermissions } from '../../hooks';
 import { InviteError, PermissionStatus } from '../../components';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -75,12 +75,14 @@ export const HomePage = () => {
       if (!firstProblemId) {
         throw new Error('No problems available for this test');
       }
+      const livekit = await joinSession(firstProblemId, joinInvite.token);
       navigate('/panel', {
         state: {
           inviteToken: joinInvite.token,
           testName: testInfo.testName,
           problemSummaries: testInfo.problems,
           selectedProblemId: firstProblemId,
+          livekit,
         },
       });
     } catch (err) {

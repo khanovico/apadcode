@@ -1,9 +1,11 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger
+.PHONY: agent-install agent-run agent-run-livekit
 
 PORTAL_FRONTEND_DIR := portal-frontend
 PANEL_FRONTEND_DIR := panel-frontend
 BACKEND_DIR := app-backend/portal-backend
+AGENT_DIR := app-backend/interview-ai
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -60,3 +62,20 @@ portal-backend-run:
 # Generate Swagger docs
 portal-backend-swagger:
 	cd $(BACKEND_DIR) && swag init --parseDependency --parseInternal --generalInfo main.go --output docs
+
+agent-install:
+	cd $(AGENT_DIR) && \
+	find . -type d -name "__pycache__" -exec rm -r {} + 2>/dev/null || true && \
+	find . -type f -name "*.pyc" -delete 2>/dev/null || true && \
+	find . -type f -name "*.pyo" -delete 2>/dev/null || true && \
+	find . -type d -name "*.egg-info" -exec rm -r {} + 2>/dev/null || true && \
+	find . -type d -name ".pytest_cache" -exec rm -r {} + 2>/dev/null || true && \
+	find . -type d -name ".mypy_cache" -exec rm -r {} + 2>/dev/null || true && \
+	find . -type d -name ".ruff_cache" -exec rm -r {} + 2>/dev/null || true && \
+	uv sync
+
+agent-run:
+	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python main.py"
+
+agent-run-livekit:
+	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python -m agent.run start"

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EvaluationMetrics, type Problem, evaluateInterview, deleteRoom } from '../../apis/panel';
+import { INVITE_TOKEN_KEY } from '../../constants/storage';
 
 interface StarRatingProps {
   rating: number;
@@ -65,6 +66,7 @@ export const TestResultPage = () => {
   const [error, setError] = useState<string | undefined>(location.state?.error as string | undefined);
   const problem = location.state?.problem as Problem | undefined;
   const roomName = location.state?.roomName as string | undefined;
+  const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
   const hasLoadedRef = useRef(false);
   const cancelledRef = useRef(false);
 
@@ -82,7 +84,7 @@ export const TestResultPage = () => {
         return;
       }
       try {
-        await deleteRoom(room);
+        await deleteRoom(room, inviteToken);
         roomDeleted = true;
       } catch (deleteErr) {
         console.error('Failed to delete room:', deleteErr);
@@ -93,7 +95,10 @@ export const TestResultPage = () => {
       setError(undefined);
 
       try {
-        const evaluationResult = await evaluateInterview(roomName);
+        if (!inviteToken) {
+          throw new Error('Missing invite token');
+        }
+        const evaluationResult = await evaluateInterview(roomName, inviteToken);
         setEvaluation(evaluationResult);
         setIsLoading(false);
         
@@ -277,4 +282,3 @@ export const TestResultPage = () => {
     </div>
   );
 };
-

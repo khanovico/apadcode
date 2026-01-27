@@ -33,9 +33,6 @@ export const PanelLayout = ({
   onEvaluate,
   onFinish
 }: PanelLayoutProps) => {
-  const location = useLocation();
-  const livekitData = location.state?.livekit as { room_name: string } | undefined;
-
   const handleEvaluate = async () => {
     if (onEvaluate) {
       onEvaluate();
@@ -59,27 +56,25 @@ export const PanelLayout = ({
                 <span className="text-sm text-gray-400">· {testName}</span>
               ) : null}
             </div>
-            {livekitData && (
-              <div className="flex items-center gap-2">
-                <div className={`w-2 h-2 rounded-full ${
-                  roomStatus === 'connected' ? 'bg-green-500' :
-                  roomStatus === 'connecting' ? 'bg-yellow-500' :
-                  roomStatus === 'error' ? 'bg-red-500' :
-                  'bg-gray-500'
-                }`} />
-                <span className="text-sm text-gray-300">
-                  {roomStatus === 'connected' ? 'Connected' :
-                   roomStatus === 'connecting' ? 'Connecting...' :
-                   roomStatus === 'error' ? 'Connection Error' :
-                   'Disconnected'}
+            <div className="flex items-center gap-2">
+              <div className={`w-2 h-2 rounded-full ${
+                roomStatus === 'connected' ? 'bg-green-500' :
+                roomStatus === 'connecting' ? 'bg-yellow-500' :
+                roomStatus === 'error' ? 'bg-red-500' :
+                'bg-gray-500'
+              }`} />
+              <span className="text-sm text-gray-300">
+                {roomStatus === 'connected' ? 'Connected' :
+                 roomStatus === 'connecting' ? 'Connecting...' :
+                 roomStatus === 'error' ? 'Connection Error' :
+                 'Disconnected'}
+              </span>
+              {roomError && (
+                <span className="text-xs text-red-400" title={roomError}>
+                  ⚠️
                 </span>
-                {roomError && (
-                  <span className="text-xs text-red-400" title={roomError}>
-                    ⚠️
-                  </span>
-                )}
-              </div>
-            )}
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-3">
             {onProblemChange && problems.length > 0 ? (

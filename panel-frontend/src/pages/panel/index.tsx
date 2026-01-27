@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { InviteError, MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
 import { PanelLayout } from './layout';
-import { getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, runCode, type Problem } from '../../apis/panel';
+import { getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, type Problem } from '../../apis/panel';
 import { useLiveKitRoom } from '../../hooks';
 import { livekitClient } from '../../utils/livekit';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -25,9 +25,13 @@ const MONACO_LANGUAGE_MAP: Record<string, string> = {
 export const PanelPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const livekitData = location.state?.livekit as { room_name: string; token: string; url: string } | undefined;
+  const [livekitData, setLivekitData] = useState<{ room_name: string; token: string; url: string } | undefined>(
+    location.state?.livekit as { room_name: string; token: string; url: string } | undefined
+  );
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
   const { status: roomStatus, error: roomError, connect, room } = useLiveKitRoom();
+  const [isJoiningRoom, setIsJoiningRoom] = useState(false);
+  const hasJoinedRef = useRef(false);
   
   const [problem, setProblem] = useState<Problem | null>(location.state?.problem as Problem | null);
   const [testName, setTestName] = useState<string | null>(location.state?.testName || null);
@@ -140,6 +144,49 @@ export const PanelPage = () => {
   }, [selectedProblemId]);
 
   useEffect(() => {
+    if (livekitData || !inviteToken || !selectedProblemId || isJoiningRoom || hasJoinedRef.current) {
+      return;
+    }
+
+    let isMounted = true;
+    setIsJoiningRoom(true);
+
+    joinSession(selectedProblemId, inviteToken)
+      .then((data) => {
+        if (!isMounted) return;
+        hasJoinedRef.current = true;
+        setLivekitData(data);
+        return connect(
+          {
+            url: data.url,
+            token: data.token,
+            roomName: data.room_name,
+          },
+          {
+            roomId: data.room_name,
+            problemId: problem?.id,
+            problemTitle: problem?.title,
+            language: selectedLanguage,
+            url: data.url,
+          }
+        );
+      })
+      .catch((err) => {
+        if (!isMounted) return;
+        console.error('Failed to join LiveKit session:', err);
+        setError(err instanceof Error ? err.message : 'Failed to join LiveKit session');
+      })
+      .finally(() => {
+        if (!isMounted) return;
+        setIsJoiningRoom(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [inviteToken, selectedProblemId, isJoiningRoom, livekitData, connect, problem?.id, problem?.title, selectedLanguage]);
+
+  useEffect(() => {
     if (!livekitData) {
       return;
     }
@@ -200,7 +247,7 @@ export const PanelPage = () => {
     const startTime = performance.now();
 
     try {
-      const response = await runCode(code, selectedLanguage);
+      const response = await runCode(code, selectedLanguage, inviteToken);
       const endTime = performance.now();
       const elapsed = endTime - startTime;
 
@@ -304,6 +351,7 @@ export const PanelPage = () => {
           state: {
             error: result.error,
             problem: problem,
+            inviteToken,
           }
         });
       } else {
@@ -313,6 +361,7 @@ export const PanelPage = () => {
             isLoading: true,
             roomName: livekitData.room_name,
             problem: problem,
+            inviteToken,
           }
         });
       }
@@ -322,6 +371,7 @@ export const PanelPage = () => {
         state: {
           error: err instanceof Error ? err.message : 'Failed to send code for evaluation',
           problem: problem,
+          inviteToken,
         }
       });
     }
@@ -344,6 +394,7 @@ export const PanelPage = () => {
         isLoading: true,
         roomName: livekitData.room_name,
         problem: problem,
+        inviteToken,
       }
     });
   };

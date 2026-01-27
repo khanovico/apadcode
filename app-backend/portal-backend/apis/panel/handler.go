@@ -10,11 +10,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/bson/primitive"
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
+	"github.com/livekit/protocol/livekit"
 
+	"github.com/apadlab/portal-backend/models/problem"
+	"github.com/apadlab/portal-backend/models/testtemplate"
+	"github.com/apadlab/portal-backend/pkg/contextx"
 	"github.com/apadlab/portal-backend/pkg/evaluation"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
@@ -22,11 +28,171 @@ import (
 	"github.com/apadlab/portal-backend/pkg/mongo"
 )
 
+// Join godoc
+// @Summary Join a LiveKit room for a candidate session
+// @Tags Panel
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param payload body JoinRequest true "Join request"
+// @Success 200 {object} JoinResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/join [post]
+func Join(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+
+	var joinReq JoinRequest
+	if err := json.NewDecoder(r.Body).Decode(&joinReq); err != nil {
+		log4v.WithError(err).Error("Failed to decode join request")
+		httputil.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+
+	if joinReq.ProblemID == "" {
+		log4v.Error("Missing problem_id in join request")
+		httputil.RespondError(w, http.StatusBadRequest, "Missing problem_id")
+		return
+	}
+
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
+		return
+	}
+
+	testID, err := primitive.ObjectIDFromHex(inviteCtx.TestID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid test id")
+		return
+	}
+
+	problemID, err := primitive.ObjectIDFromHex(joinReq.ProblemID)
+	if err != nil {
+		log4v.WithError(err).WithField("problem_id", joinReq.ProblemID).Error("Invalid problem ID format")
+		httputil.RespondError(w, http.StatusBadRequest, "Invalid problem_id format")
+		return
+	}
+
+	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("test_id", inviteCtx.TestID).Error("Failed to fetch test for invite")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test")
+		return
+	}
+	if test == nil {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	allowed := false
+	for _, id := range test.ProblemIDs {
+		if id == problemID {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+
+	p, err := problem.FindByID(ctx, problemID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("problem_id", joinReq.ProblemID).Error("Problem not found")
+		httputil.RespondError(w, http.StatusNotFound, "Problem not found")
+		return
+	}
+	if p == nil {
+		httputil.RespondError(w, http.StatusNotFound, "Problem not found")
+		return
+	}
+
+	apiProblem := convertToJoinProblem(p)
+	problemJSON, err := json.Marshal(apiProblem)
+	if err != nil {
+		log4v.WithError(err).WithField("problem_id", joinReq.ProblemID).Error("Failed to marshal problem to JSON")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to serialize problem")
+		return
+	}
+
+	roomService := lksdkpkg.GetRoomService()
+	if roomService == nil {
+		log4v.Error("LiveKit room service not initialized")
+		httputil.RespondError(w, http.StatusInternalServerError, "LiveKit service not available")
+		return
+	}
+
+	roomName := "room-" + uuid.New().String()
+	participantIdentity := "participant-" + uuid.New().String()
+
+	log4v.WithField("room", roomName).WithField("problem_id", joinReq.ProblemID).Debug("Creating LiveKit room with problem in metadata")
+
+	_, err = roomService.CreateRoom(ctx, &livekit.CreateRoomRequest{
+		Name:            roomName,
+		EmptyTimeout:    300,
+		MaxParticipants: 10,
+		Metadata:        string(problemJSON),
+	})
+	if err != nil {
+		log4v.WithError(err).WithField("room", roomName).Error("Failed to create LiveKit room")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to create room")
+		return
+	}
+
+	log4v.WithField("room", roomName).WithField("problem_id", joinReq.ProblemID).Info("LiveKit room created successfully")
+
+	at, err := lksdkpkg.CreateAccessToken(participantIdentity, roomName)
+	if err != nil {
+		log4v.WithError(err).WithField("room", roomName).Error("Failed to create access token")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to create access token")
+		return
+	}
+
+	token, err := at.ToJWT()
+	if err != nil {
+		log4v.WithError(err).WithField("room", roomName).Error("Failed to generate JWT token")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to generate token")
+		return
+	}
+
+	log4v.WithField("room", roomName).WithField("participant", participantIdentity).Debug("Access token generated")
+
+	httputil.RespondJSON(w, http.StatusOK, JoinResponse{
+		RoomName: roomName,
+		Token:    token,
+		URL:      lksdkpkg.GetURL(),
+	})
+}
+
+// DeleteRoom godoc
+// @Summary Delete a LiveKit room for a candidate session
+// @Tags Panel
+// @Produce json
+// @Security BearerAuth
+// @Param roomName path string true "Room name"
+// @Success 200 {object} map[string]string
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/room/{roomName} [delete]
 func DeleteRoom(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	_ = context.Background() // ensure context package is recognized as used
 	vars := mux.Vars(r)
 	roomName := vars["roomName"]
+
+	if !isValidRoomName(roomName) {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid room name")
+		return
+	}
 
 	if roomName == "" {
 		log4v.Error("Missing room name in delete request")
@@ -46,10 +212,27 @@ func DeleteRoom(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, map[string]string{"message": "Room deleted successfully"})
 }
 
+// GetTranscript godoc
+// @Summary Get the latest transcript for a room
+// @Tags Panel
+// @Produce json
+// @Security BearerAuth
+// @Param roomName path string true "Room name"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/transcript/{roomName} [get]
 func GetTranscript(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	vars := mux.Vars(r)
 	roomName := vars["roomName"]
+
+	if !isValidRoomName(roomName) {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid room name")
+		return
+	}
 
 	if roomName == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "Missing room name")
@@ -80,12 +263,29 @@ func GetTranscript(w http.ResponseWriter, r *http.Request) {
 	httputil.RespondJSON(w, http.StatusOK, transcript)
 }
 
+// EvaluateTranscript godoc
+// @Summary Evaluate a transcript for a room
+// @Tags Panel
+// @Produce json
+// @Security BearerAuth
+// @Param roomName path string true "Room name"
+// @Success 200 {object} EvaluationResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/evaluate/{roomName} [post]
 func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	vars := mux.Vars(r)
 	roomName := vars["roomName"]
 
 	log4v.WithField("method", r.Method).WithField("path", r.URL.Path).WithField("roomName", roomName).Info("EvaluateTranscript called")
+
+	if !isValidRoomName(roomName) {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid room name")
+		return
+	}
 
 	if roomName == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "Missing room name")
@@ -214,6 +414,18 @@ func containsDangerousKeyword(code string) (bool, string) {
 	return false, ""
 }
 
+// RunCode godoc
+// @Summary Run code in a sandboxed runtime
+// @Tags Panel
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param payload body RunCodeRequest true "Code execution payload"
+// @Success 200 {object} RunCodeResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/run [post]
 func RunCode(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
@@ -227,6 +439,11 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 
 	if req.Code == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "Code is required")
+		return
+	}
+
+	if len(req.Code) > 8000 {
+		httputil.RespondError(w, http.StatusBadRequest, "Code is too long")
 		return
 	}
 
@@ -286,4 +503,36 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		Output:  outputStr,
 		Error:   "",
 	})
+}
+
+func convertToJoinProblem(p *problem.Problem) JoinProblem {
+	samples := make([]JoinProblemSample, 0, len(p.Samples))
+	for _, s := range p.Samples {
+		samples = append(samples, JoinProblemSample{
+			Input:  s.Input,
+			Output: s.Output,
+		})
+	}
+
+	return JoinProblem{
+		ID:               p.ID.Hex(),
+		Title:            p.Title,
+		Difficulty:       p.Difficulty,
+		TimeLimitMinutes: p.TimeLimit,
+		Description:      p.Description,
+		InputSpec:        p.InputSpec,
+		OutputSpec:       p.OutputSpec,
+		Constraints:      p.Constraints,
+		Tags:             p.Tags,
+		Samples:          samples,
+	}
+}
+
+var roomNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,64}$`)
+
+func isValidRoomName(name string) bool {
+	if name == "" {
+		return false
+	}
+	return roomNamePattern.MatchString(name)
 }

@@ -26,7 +26,7 @@ export interface JoinResponse {
   url: string;
 }
 
-const API_PREFIX = '/api/v1';
+const API_PREFIX = '/api/v1/panel';
 const CANDIDATE_INVITES_PREFIX = '/api/v1/candidate-invites';
 const panelBaseUrl = getPanelApiBaseUrl();
 const portalBaseUrl = getPortalApiBaseUrl();
@@ -44,8 +44,17 @@ export const getCodeByLanguage = (_problem: Problem, _language: string = 'python
   return '';
 };
 
-export const joinSession = async (problemId: string): Promise<JoinResponse> => {
-  return apiPost<JoinResponse>(`${API_PREFIX}/join`, { problem_id: problemId }, { baseUrl: panelBaseUrl });
+export const joinSession = async (problemId: string, token: string): Promise<JoinResponse> => {
+  if (!token || !token.trim()) {
+    throw new Error('Missing invite token');
+  }
+  return apiPost<JoinResponse>(`${API_PREFIX}/join`, { problem_id: problemId }, {
+    baseUrl: panelBaseUrl,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
 };
 
 export interface CandidateInviteDetails {
@@ -145,8 +154,17 @@ export const getCandidateInviteProblem = async (token: string, problemId: string
   );
 };
 
-export const deleteRoom = async (roomName: string): Promise<void> => {
-  await apiDelete(`${API_PREFIX}/room/${roomName}`, { baseUrl: panelBaseUrl });
+export const deleteRoom = async (roomName: string, token: string): Promise<void> => {
+  if (!token || !token.trim()) {
+    throw new Error('Missing invite token');
+  }
+  await apiDelete(`${API_PREFIX}/room/${roomName}`, {
+    baseUrl: panelBaseUrl,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
 };
 
 export interface EvaluationMetrics {
@@ -167,8 +185,17 @@ export interface EvaluationResponse {
   summary: string;
 }
 
-export const evaluateInterview = async (roomName: string): Promise<EvaluationResponse> => {
-  return apiPost<EvaluationResponse>(`${API_PREFIX}/evaluate/${roomName}`, {}, { baseUrl: panelBaseUrl });
+export const evaluateInterview = async (roomName: string, token: string): Promise<EvaluationResponse> => {
+  if (!token || !token.trim()) {
+    throw new Error('Missing invite token');
+  }
+  return apiPost<EvaluationResponse>(`${API_PREFIX}/evaluate/${roomName}`, {}, {
+    baseUrl: panelBaseUrl,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
 };
 
 export interface RunCodeRequest {
@@ -182,9 +209,18 @@ export interface RunCodeResponse {
   error?: string;
 }
 
-export const runCode = async (code: string, language: string): Promise<RunCodeResponse> => {
+export const runCode = async (code: string, language: string, token: string): Promise<RunCodeResponse> => {
+  if (!token || !token.trim()) {
+    throw new Error('Missing invite token');
+  }
   return apiPost<RunCodeResponse>(`${API_PREFIX}/run`, {
     code,
     language,
-  }, { baseUrl: panelBaseUrl });
+  }, {
+    baseUrl: panelBaseUrl,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
 };

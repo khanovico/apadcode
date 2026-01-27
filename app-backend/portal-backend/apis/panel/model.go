@@ -28,3 +28,31 @@ type RunCodeResponse struct {
 	Output  string `json:"output"`
 	Error   string `json:"error,omitempty"`
 }
+
+type JoinRequest struct {
+	ProblemID string `json:"problem_id"`
+}
+
+type JoinProblemSample struct {
+	Input  string `json:"input"`
+	Output string `json:"output"`
+}
+
+type JoinProblem struct {
+	ID               string              `json:"id"`
+	Title            string              `json:"title"`
+	Difficulty       string              `json:"difficulty"`
+	TimeLimitMinutes int                 `json:"timeLimitMinutes"`
+	Description      string              `json:"description"`
+	InputSpec        string              `json:"inputSpec"`
+	OutputSpec       string              `json:"outputSpec"`
+	Constraints      string              `json:"constraints"`
+	Tags             []string            `json:"tags,omitempty"`
+	Samples          []JoinProblemSample `json:"samples"`
+}
+
+type JoinResponse struct {
+	RoomName string `json:"room_name"`
+	Token    string `json:"token"`
+	URL      string `json:"url"`
+}
