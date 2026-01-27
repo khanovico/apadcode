@@ -4,7 +4,7 @@ import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { InviteError, MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
 import { PanelLayout } from './layout';
-import { fetchRandomProblem, getCandidateInviteSession, getCodeByLanguage, runCode, type Problem } from '../../apis/panel';
+import { getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, runCode, type Problem } from '../../apis/panel';
 import { useLiveKitRoom } from '../../hooks';
 import { livekitClient } from '../../utils/livekit';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -26,10 +26,17 @@ export const PanelPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const livekitData = location.state?.livekit as { room_name: string; token: string; url: string } | undefined;
-  const inviteToken = (location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '';
+  const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
   const { status: roomStatus, error: roomError, connect, room } = useLiveKitRoom();
   
   const [problem, setProblem] = useState<Problem | null>(location.state?.problem as Problem | null);
+  const [testName, setTestName] = useState<string | null>(location.state?.testName || null);
+  const [problemSummaries, setProblemSummaries] = useState<{ id: string; title: string }[]>(
+    (location.state?.problemSummaries as { id: string; title: string }[]) || []
+  );
+  const [selectedProblemId, setSelectedProblemId] = useState<string | null>(
+    (location.state?.selectedProblemId as string | null) || null
+  );
   const [inviteChecking, setInviteChecking] = useState(true);
   const [inviteValid, setInviteValid] = useState(true);
   const [code, setCode] = useState('');
@@ -62,23 +69,22 @@ export const PanelPage = () => {
   }, [inviteToken]);
 
   const availableLanguages = useMemo(() => {
-    if (problem?.languages) {
-      return problem.languages.map(lang => lang.language);
-    }
     return ['python', 'javascript', 'typescript', 'java', 'cpp'];
   }, [problem]);
 
-  const loadProblem = async (language?: string) => {
+  const loadProblem = async (problemId: string, language?: string) => {
+    if (!inviteToken) {
+      setError('Missing invite token');
+      return;
+    }
     const lang = language || selectedLanguage;
     setIsLoading(true);
     setError(null);
     try {
-      // Fetch only the selected language data for better performance
-      const randomProblem = await fetchRandomProblem(lang);
-      setProblem(randomProblem);
+      const problemData = await getCandidateInviteProblem(inviteToken, problemId);
+      setProblem(problemData);
 
-      // Extract code from the problem data
-      const codeContent = getCodeByLanguage(randomProblem, lang);
+      const codeContent = getCodeByLanguage(problemData, lang);
       setCode(codeContent || '# Code not available for this language');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load problem');
@@ -92,11 +98,46 @@ export const PanelPage = () => {
     if (problem) {
       const codeContent = getCodeByLanguage(problem, selectedLanguage);
       setCode(codeContent || '# Code not available for this language');
-    } else {
-      loadProblem();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [problem, selectedLanguage]);
+
+  useEffect(() => {
+    if (!inviteToken || inviteChecking) {
+      return;
+    }
+
+    if (problemSummaries.length > 0) {
+      if (!selectedProblemId) {
+        setSelectedProblemId(problemSummaries[0]?.id || null);
+      }
+      return;
+    }
+
+    getCandidateInviteTest(inviteToken)
+      .then((data) => {
+        setTestName(data.testName);
+        if (data.problems.length === 0) {
+          setError('No problems available for this test');
+          return;
+        }
+        const summaries = data.problems.map((p) => ({ id: p.id, title: p.title }));
+        setProblemSummaries(summaries);
+        if (!selectedProblemId && data.problems[0]?.id) {
+          setSelectedProblemId(data.problems[0].id);
+        }
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : 'Failed to load test';
+        setError(msg);
+      });
+  }, [inviteToken, inviteChecking, problemSummaries.length, selectedProblemId]);
+
+  useEffect(() => {
+    if (!selectedProblemId) {
+      return;
+    }
+    loadProblem(selectedProblemId, selectedLanguage);
+  }, [selectedProblemId]);
 
   useEffect(() => {
     if (!livekitData) {
@@ -132,8 +173,9 @@ export const PanelPage = () => {
 
   const handleLanguageChange = async (language: string) => {
     setSelectedLanguage(language);
-    // Reload problem with new language
-    await loadProblem(language);
+    if (selectedProblemId) {
+      await loadProblem(selectedProblemId, language);
+    }
   };
 
   const handleCodeChange = (value: string | undefined) => {
@@ -330,10 +372,14 @@ export const PanelPage = () => {
       selectedLanguage={selectedLanguage}
       onLanguageChange={handleLanguageChange}
       availableLanguages={availableLanguages}
+      testName={testName || undefined}
+      problems={problemSummaries}
+      selectedProblemId={selectedProblemId || undefined}
+      onProblemChange={(problemId) => setSelectedProblemId(problemId)}
       roomStatus={roomStatus}
       roomError={roomError}
-      onEvaluate={handleEvaluate}
-      onFinish={handleFinish}
+      onEvaluate={livekitData ? handleEvaluate : undefined}
+      onFinish={livekitData ? handleFinish : undefined}
     >
       <Allotment 
         defaultSizes={[20, 80]} 

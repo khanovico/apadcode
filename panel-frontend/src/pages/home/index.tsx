@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { fetchRandomProblem, getCandidateInvite, joinCandidateInvite, joinSession } from '../../apis/panel';
+import { getCandidateInvite, getCandidateInviteTest, joinCandidateInvite } from '../../apis/panel';
 import { useMediaPermissions } from '../../hooks';
 import { InviteError, PermissionStatus } from '../../components';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -66,10 +66,23 @@ export const HomePage = () => {
     setError(null);
     try {
       const joinInvite = await joinCandidateInvite(inviteCode, candidateName.trim());
+      if (!joinInvite.token) {
+        throw new Error('Invite token missing from server response');
+      }
       sessionStorage.setItem(INVITE_TOKEN_KEY, joinInvite.token);
-      const problem = await fetchRandomProblem();
-      const joinData = await joinSession(problem.id);
-      navigate('/panel', { state: { livekit: joinData, problem, inviteToken: joinInvite.token } });
+      const testInfo = await getCandidateInviteTest(joinInvite.token);
+      const firstProblemId = testInfo.problems[0]?.id;
+      if (!firstProblemId) {
+        throw new Error('No problems available for this test');
+      }
+      navigate('/panel', {
+        state: {
+          inviteToken: joinInvite.token,
+          testName: testInfo.testName,
+          problemSummaries: testInfo.problems,
+          selectedProblemId: firstProblemId,
+        },
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to join session');
       console.error('Failed to join session:', err);

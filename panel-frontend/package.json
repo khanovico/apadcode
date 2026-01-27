@@ -9,6 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@uiw/react-markdown-preview": "latest",
+    "@uiw/react-md-editor": "latest",
     "@monaco-editor/react": "^4.7.0",
     "ably": "^2.15.0",
     "allotment": "^1.20.4",

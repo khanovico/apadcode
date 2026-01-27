@@ -8,6 +8,10 @@ interface PanelLayoutProps {
   selectedLanguage?: string;
   onLanguageChange?: (language: string) => void;
   availableLanguages?: string[];
+  testName?: string;
+  problems?: { id: string; title: string }[];
+  selectedProblemId?: string;
+  onProblemChange?: (problemId: string) => void;
   roomStatus?: RoomConnectionStatus;
   roomError?: string | null;
   onEvaluate?: () => void;
@@ -20,6 +24,10 @@ export const PanelLayout = ({
   selectedLanguage,
   onLanguageChange,
   availableLanguages = [],
+  testName,
+  problems = [],
+  selectedProblemId,
+  onProblemChange,
   roomStatus = 'disconnected',
   roomError = null,
   onEvaluate,
@@ -45,7 +53,12 @@ export const PanelLayout = ({
       <header className="bg-gray-800 border-b border-gray-700 px-6 py-4 flex-shrink-0">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <h1 className="text-xl font-semibold text-white">APAD Code</h1>
+            <div className="flex items-center gap-3">
+              <h1 className="text-xl font-semibold text-white">APAD Code</h1>
+              {testName ? (
+                <span className="text-sm text-gray-400">· {testName}</span>
+              ) : null}
+            </div>
             {livekitData && (
               <div className="flex items-center gap-2">
                 <div className={`w-2 h-2 rounded-full ${
@@ -69,6 +82,20 @@ export const PanelLayout = ({
             )}
           </div>
           <div className="flex items-center gap-3">
+            {onProblemChange && problems.length > 0 ? (
+              <select
+                value={selectedProblemId}
+                onChange={(e) => onProblemChange(e.target.value)}
+                disabled={isLoading}
+                className="px-3 py-2 bg-gray-700 text-white rounded-md text-sm font-medium border border-gray-600 hover:bg-gray-600 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {problems.map((problem) => (
+                  <option key={problem.id} value={problem.id}>
+                    {problem.title}
+                  </option>
+                ))}
+              </select>
+            ) : null}
             {onLanguageChange && (
               <select
                 value={selectedLanguage || 'python'}
@@ -95,14 +122,14 @@ export const PanelLayout = ({
             )}
             <button
               onClick={handleEvaluate}
-              disabled={roomStatus !== 'connected' || isLoading}
+              disabled={!onEvaluate || roomStatus !== 'connected' || isLoading}
               className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium transition-colors"
             >
               Evaluate
             </button>
             <button
               onClick={handleFinish}
-              disabled={isLoading}
+              disabled={!onFinish || isLoading}
               className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium transition-colors"
             >
               Finish
@@ -116,4 +143,3 @@ export const PanelLayout = ({
     </div>
   );
 };
-

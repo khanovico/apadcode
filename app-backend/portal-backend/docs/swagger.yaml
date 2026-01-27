@@ -84,6 +84,40 @@ definitions:
       testName:
         type: string
     type: object
+  candidateinvite.candidateInviteProblemResponse:
+    properties:
+      constraints:
+        type: string
+      description:
+        type: string
+      difficulty:
+        type: string
+      id:
+        type: string
+      inputSpec:
+        type: string
+      outputSpec:
+        type: string
+      samples:
+        items:
+          $ref: '#/definitions/candidateinvite.candidateInviteProblemSample'
+        type: array
+      tags:
+        items:
+          type: string
+        type: array
+      timeLimitMinutes:
+        type: integer
+      title:
+        type: string
+    type: object
+  candidateinvite.candidateInviteProblemSample:
+    properties:
+      input:
+        type: string
+      output:
+        type: string
+    type: object
   candidateinvite.candidateInviteResponse:
     properties:
       candidateEmail:
@@ -111,6 +145,28 @@ definitions:
         type: string
       inviteId:
         type: string
+      testId:
+        type: string
+      testName:
+        type: string
+    type: object
+  candidateinvite.candidateInviteTestProblem:
+    properties:
+      difficulty:
+        type: string
+      id:
+        type: string
+      timeLimitMinutes:
+        type: integer
+      title:
+        type: string
+    type: object
+  candidateinvite.candidateInviteTestResponse:
+    properties:
+      problems:
+        items:
+          $ref: '#/definitions/candidateinvite.candidateInviteTestProblem'
+        type: array
       testId:
         type: string
       testName:
@@ -931,6 +987,64 @@ paths:
       security:
       - BearerAuth: []
       summary: Validate a candidate invite session token
+      tags:
+      - Candidate Invites (Public)
+  /api/v1/candidate-invites/session/problems/{problemId}:
+    get:
+      parameters:
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.candidateInviteProblemResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a problem for a candidate invite session
+      tags:
+      - Candidate Invites (Public)
+  /api/v1/candidate-invites/session/test:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/candidateinvite.candidateInviteTestResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get test details for a candidate invite session
       tags:
       - Candidate Invites (Public)
   /api/v1/status:

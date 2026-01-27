@@ -17,7 +17,9 @@ func RegisterRoutes(r *mux.Router) {
 
 func RegisterPublicRoutes(r *mux.Router) {
 	sub := r.PathPrefix("/api/v1/candidate-invites").Subrouter()
+	sub.HandleFunc("/session", GetCandidateInviteSessionHandler).Methods("GET")
+	sub.HandleFunc("/session/test", GetCandidateInviteTestHandler).Methods("GET")
+	sub.HandleFunc("/session/problems/{problemId}", GetCandidateInviteProblemHandler).Methods("GET")
 	sub.HandleFunc("/{inviteCode}", GetCandidateInviteHandler).Methods("GET")
 	sub.HandleFunc("/{inviteCode}/join", JoinCandidateInviteHandler).Methods("POST")
-	sub.HandleFunc("/session", GetCandidateInviteSessionHandler).Methods("GET")
 }

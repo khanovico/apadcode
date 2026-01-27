@@ -231,3 +231,27 @@ func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.
 	}
 	return &p, nil
 }
+
+func FindByIDs(ctx context.Context, ids []primitive.ObjectID, workspaceID primitive.ObjectID) ([]Problem, error) {
+	if len(ids) == 0 {
+		return []Problem{}, nil
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{
+		"_id": bson.M{"$in": ids},
+		"workspaceId": workspaceID,
+	}
+
+	cur, err := coll.Find(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var problems []Problem
+	if err := cur.All(ctx, &problems); err != nil {
+		return nil, err
+	}
+	return problems, nil
+}

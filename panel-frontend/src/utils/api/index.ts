@@ -23,6 +23,16 @@ export const getApiBaseUrl = (): string => {
   return ensureUrlProtocol(url);
 };
 
+export const getPanelApiBaseUrl = (): string => {
+  const url = import.meta.env.VITE_PANEL_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+  return ensureUrlProtocol(url);
+};
+
+export const getPortalApiBaseUrl = (): string => {
+  const url = import.meta.env.VITE_PORTAL_API_BASE_URL || import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+  return ensureUrlProtocol(url);
+};
+
 /**
  * Builds a full API URL from a path
  */
@@ -76,15 +86,16 @@ const handleResponse = async <T>(response: Response, errorMessage?: string): Pro
 export const apiGet = async <T>(
   path: string,
   params?: Record<string, string | number | boolean | undefined>,
-  options?: RequestInit
+  options?: RequestInit & { baseUrl?: string }
 ): Promise<T> => {
   const queryString = params ? buildQueryString(params) : '';
-  const url = buildApiUrl(path) + queryString;
+  const url = buildApiUrl(path, options?.baseUrl) + queryString;
+  const { baseUrl: _baseUrl, ...fetchOptions } = options || {};
   
   const response = await fetch(url, {
     method: 'GET',
     headers: getDefaultHeaders(),
-    ...options,
+    ...fetchOptions,
   });
   
   return handleResponse<T>(response, `Failed to fetch from ${path}`);
@@ -96,15 +107,16 @@ export const apiGet = async <T>(
 export const apiPost = async <T>(
   path: string,
   body?: unknown,
-  options?: RequestInit
+  options?: RequestInit & { baseUrl?: string }
 ): Promise<T> => {
-  const url = buildApiUrl(path);
+  const url = buildApiUrl(path, options?.baseUrl);
+  const { baseUrl: _baseUrl, ...fetchOptions } = options || {};
   
   const response = await fetch(url, {
     method: 'POST',
     headers: getDefaultHeaders(),
     body: body ? JSON.stringify(body) : undefined,
-    ...options,
+    ...fetchOptions,
   });
   
   return handleResponse<T>(response, `Failed to post to ${path}`);
@@ -116,15 +128,16 @@ export const apiPost = async <T>(
 export const apiPut = async <T>(
   path: string,
   body?: unknown,
-  options?: RequestInit
+  options?: RequestInit & { baseUrl?: string }
 ): Promise<T> => {
-  const url = buildApiUrl(path);
+  const url = buildApiUrl(path, options?.baseUrl);
+  const { baseUrl: _baseUrl, ...fetchOptions } = options || {};
   
   const response = await fetch(url, {
     method: 'PUT',
     headers: getDefaultHeaders(),
     body: body ? JSON.stringify(body) : undefined,
-    ...options,
+    ...fetchOptions,
   });
   
   return handleResponse<T>(response, `Failed to put to ${path}`);
@@ -136,15 +149,16 @@ export const apiPut = async <T>(
 export const apiPatch = async <T>(
   path: string,
   body?: unknown,
-  options?: RequestInit
+  options?: RequestInit & { baseUrl?: string }
 ): Promise<T> => {
-  const url = buildApiUrl(path);
+  const url = buildApiUrl(path, options?.baseUrl);
+  const { baseUrl: _baseUrl, ...fetchOptions } = options || {};
   
   const response = await fetch(url, {
     method: 'PATCH',
     headers: getDefaultHeaders(),
     body: body ? JSON.stringify(body) : undefined,
-    ...options,
+    ...fetchOptions,
   });
   
   return handleResponse<T>(response, `Failed to patch ${path}`);
@@ -155,16 +169,16 @@ export const apiPatch = async <T>(
  */
 export const apiDelete = async <T = void>(
   path: string,
-  options?: RequestInit
+  options?: RequestInit & { baseUrl?: string }
 ): Promise<T> => {
-  const url = buildApiUrl(path);
+  const url = buildApiUrl(path, options?.baseUrl);
+  const { baseUrl: _baseUrl, ...fetchOptions } = options || {};
   
   const response = await fetch(url, {
     method: 'DELETE',
     headers: getDefaultHeaders(),
-    ...options,
+    ...fetchOptions,
   });
   
   return handleResponse<T>(response, `Failed to delete ${path}`);
 };
-

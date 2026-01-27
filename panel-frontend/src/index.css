@@ -50,3 +50,20 @@ html, body {
   background: #4e4e4e;
 }
 
+.markdown-preview.wmde-markdown {
+  background: transparent;
+  color: #e5e7eb;
+  font-size: 13px;
+  line-height: 1.6;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.markdown-preview.wmde-markdown pre,
+.markdown-preview.wmde-markdown code {
+  background: #111827;
+  border-radius: 8px;
+  padding: 2px 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

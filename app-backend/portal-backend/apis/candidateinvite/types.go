@@ -59,3 +59,34 @@ type candidateInviteSessionResponse struct {
 	CandidateEmail string `json:"candidateEmail"`
 	CandidateName  string `json:"candidateName"`
 }
+
+type candidateInviteTestProblem struct {
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	Difficulty       string `json:"difficulty"`
+	TimeLimitMinutes int    `json:"timeLimitMinutes"`
+}
+
+type candidateInviteTestResponse struct {
+	TestID   string                      `json:"testId"`
+	TestName string                      `json:"testName"`
+	Problems []candidateInviteTestProblem `json:"problems"`
+}
+
+type candidateInviteProblemSample struct {
+	Input  string `json:"input"`
+	Output string `json:"output"`
+}
+
+type candidateInviteProblemResponse struct {
+	ID               string                       `json:"id"`
+	Title            string                       `json:"title"`
+	Difficulty       string                       `json:"difficulty"`
+	TimeLimitMinutes int                          `json:"timeLimitMinutes"`
+	Description      string                       `json:"description"`
+	InputSpec        string                       `json:"inputSpec"`
+	OutputSpec       string                       `json:"outputSpec"`
+	Constraints      string                       `json:"constraints"`
+	Tags             []string                     `json:"tags,omitempty"`
+	Samples          []candidateInviteProblemSample `json:"samples"`
+}

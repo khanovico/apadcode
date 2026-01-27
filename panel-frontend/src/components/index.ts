@@ -3,3 +3,4 @@ export { ProblemShow } from './ProblemShow';
 export { PermissionStatus } from './PermissionStatus';
 export { TerminalBar, TerminalOutput } from './Terminal';
 export { InviteError } from './InviteError';
+export { MarkdownBlock } from './MarkdownBlock';
