@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   server: {
-    port: parseInt(process.env.PANEL_FRONTEND_PORT || '5173', 10),
+    port: parseInt(process.env.PORTAL_FRONTEND_PORT || '5173', 10),
   },
   define: {
     'import.meta.env.VITE_API_BASE_URL': JSON.stringify(
