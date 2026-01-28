@@ -12,7 +12,7 @@ Required env:
 Optional env:
     GREETER_VOICE (default: "marin")
     MONGO_CONN_STR (for transcript storage)
-    MONGO_DB_NAME (default: "panel")
+    MONGO_DB_NAME (default: "portal")
 """
 
 import asyncio
@@ -281,4 +281,3 @@ if __name__ == "__main__":
     if len(os.sys.argv) == 1:
         os.sys.argv.append("start")
     main()
-

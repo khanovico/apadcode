@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 class MongoClient:
     def __init__(self, connection_string: Optional[str] = None, database_name: Optional[str] = None):
         self._connection_string = connection_string or os.getenv("MONGO_CONN_STR")
-        self._database_name = database_name or os.getenv("MONGO_DB_NAME", "panel")
+        self._database_name = database_name or os.getenv("MONGO_DB_NAME", "portal")
         self._client: Optional[PyMongoClient] = None
         self._database: Optional[Database] = None
 
@@ -65,4 +65,3 @@ class MongoClient:
         client = cls(connection_string, database_name)
         client.connect()
         return client
-
