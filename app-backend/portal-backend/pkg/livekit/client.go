@@ -76,6 +76,11 @@ func DeleteRoom(ctx context.Context, roomName string) error {
 		Room: roomName,
 	})
 	if err != nil {
+		// LiveKit returns "not_found" if the room is already gone; treat as success to keep logs clean.
+		if strings.Contains(err.Error(), "not_found") || strings.Contains(err.Error(), "requested room does not exist") {
+			log4v.WithField("room", roomName).Debug("LiveKit room already deleted")
+			return nil
+		}
 		log4v.WithError(err).WithField("room", roomName).Error("Failed to delete LiveKit room")
 		return err
 	}
@@ -83,4 +88,3 @@ func DeleteRoom(ctx context.Context, roomName string) error {
 	log4v.WithField("room", roomName).Info("LiveKit room deleted successfully")
 	return nil
 }
-

@@ -29,6 +29,8 @@ func (e *Evaluator) IsAvailable() bool {
 type EvaluationResult struct {
 	Criteria []CriterionScore `json:"criteria"`
 	Summary  string           `json:"summary"`
+	// MissingCriteriaNames contains criteria names that were expected but not present in the model response.
+	MissingCriteriaNames []string `json:"-"`
 }
 
 type Criterion struct {
@@ -124,8 +126,12 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 	log4v.WithField("resultContent", resultContent).Debug("Extracted result content for parsing")
 
 	var result struct {
-		Criteria []CriterionScore `json:"criteria"`
-		Summary  string           `json:"summary"`
+		Criteria []struct {
+			Name   string  `json:"name"`
+			Score  float64 `json:"score"`
+			Reason string  `json:"reason"`
+		} `json:"criteria"`
+		Summary string `json:"summary"`
 	}
 
 	if err := json.Unmarshal([]byte(resultContent), &result); err != nil {
@@ -133,19 +139,23 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		return nil, fmt.Errorf("failed to parse OpenAI response: %w", err)
 	}
 
-	byID := make(map[string]CriterionScore, len(result.Criteria))
+	byName := make(map[string]CriterionScore, len(result.Criteria))
 	for _, item := range result.Criteria {
-		if item.ID == "" {
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
 			continue
 		}
-		item.Score = clamp(item.Score, 0, 5)
-		if item.Reason == "" {
-			item.Reason = "No reason provided."
+		score := clamp(item.Score, 0, 5)
+		reason := strings.TrimSpace(item.Reason)
+		if reason == "" {
+			reason = "No reason provided."
 		}
-		if item.Name == "" {
-			item.Name = "Unnamed criteria"
+		key := normalizeCriterionName(name)
+		byName[key] = CriterionScore{
+			Name:   name,
+			Score:  score,
+			Reason: reason,
 		}
-		byID[item.ID] = item
 	}
 
 	out := make([]CriterionScore, 0, len(criteria))
@@ -154,13 +164,15 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		if c.ID == "" {
 			continue
 		}
-		if item, ok := byID[c.ID]; ok {
-			if item.Name == "" || strings.TrimSpace(item.Name) == "Unnamed criteria" {
-				item.Name = c.Name
-			}
-			out = append(out, item)
+		if item, ok := byName[normalizeCriterionName(c.Name)]; ok {
+			out = append(out, CriterionScore{
+				ID:     c.ID,
+				Name:   c.Name,
+				Score:  item.Score,
+				Reason: item.Reason,
+			})
 		} else {
-			missing = append(missing, c.ID)
+			missing = append(missing, c.Name)
 			out = append(out, CriterionScore{
 				ID:     c.ID,
 				Name:   c.Name,
@@ -174,10 +186,29 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		log4v.WithField("missing_criteria", missing).Warn("Some criteria were missing from LLM response")
 	}
 
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("LLM response missing criteria: %s", strings.Join(missing, ", "))
+	}
+
+	summary := strings.TrimSpace(result.Summary)
+	if summary == "" {
+		summary = "No summary provided."
+	}
+
 	return &EvaluationResult{
-		Criteria: out,
-		Summary:  result.Summary,
+		Criteria:              out,
+		Summary:               summary,
+		MissingCriteriaNames:  missing,
 	}, nil
+}
+
+func normalizeCriterionName(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	fields := strings.Fields(name)
+	return strings.ToLower(strings.Join(fields, " "))
 }
 
 func (e *Evaluator) buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage string, criteria []Criterion) string {
@@ -241,7 +272,6 @@ Then, provide your final evaluation in <result> tags as a JSON object with this 
 {
     "criteria": [
       {
-        "id": "<criteria id from the list above>",
         "name": "<criteria name from the list above>",
         "score": <float 0-5>,
         "reason": "<brief reason for the rating, 1-2 sentences>"

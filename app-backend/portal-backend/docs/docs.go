@@ -2997,6 +2997,9 @@ const docTemplate = `{
                 "testId": {
                     "type": "string"
                 },
+                "transcript": {
+                    "type": "string"
+                },
                 "updatedAt": {
                     "type": "integer"
                 },
