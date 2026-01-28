@@ -4,12 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
-	"strconv"
 	"os/exec"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -32,7 +28,7 @@ import (
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/mongo"
-	"github.com/apadlab/portal-backend/pkg/s3"
+	"github.com/apadlab/portal-backend/utils"
 )
 
 // Join godoc
@@ -370,7 +366,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		stage := ""
 		if rawErr, ok := inv.Result["error"]; ok {
 			if m, ok := rawErr.(map[string]interface{}); ok {
-				stage = toString(m["stage"])
+				stage = utils.ToString(m["stage"])
 			}
 		}
 		// "transcript_not_found" is often a timing race; allow retry on subsequent calls.
@@ -427,7 +423,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 			time.Sleep(delay)
 		} else {
 			if inv.Transcript != "" {
-				if text, err := downloadTranscriptTextFromS3(ctx, inv.Transcript); err == nil && strings.TrimSpace(text) != "" {
+				if text, err := utils.DownloadTranscriptTextFromS3(ctx, inv.Transcript); err == nil && strings.TrimSpace(text) != "" {
 					log4v.WithField("room", roomName).Info("Transcript loaded from S3 pointer")
 					transcriptText = text
 					break
@@ -449,7 +445,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if transcriptText == "" && foundFromMongo {
-		transcriptText = getStringFromMap(transcript, "text_format")
+		transcriptText = utils.GetStringFromMap(transcript, "text_format")
 	}
 	if strings.TrimSpace(transcriptText) == "" {
 		_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
@@ -464,7 +460,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if foundFromMongo && inv.Transcript == "" {
-		transcriptKey, err := persistTranscriptToS3(ctx, workspaceID.Hex(), inviteID.Hex(), roomName, transcriptText)
+		transcriptKey, err := utils.PersistTranscriptToS3(ctx, workspaceID.Hex(), inviteID.Hex(), roomName, transcriptText)
 		if err != nil {
 			_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
 				"error": map[string]interface{}{
@@ -484,9 +480,9 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 
 	transcriptData := &evaluation.TranscriptData{ConversationText: transcriptText}
 	if foundFromMongo {
-		transcriptData.Problem = getMapFromMap(transcript, "problem")
-		transcriptData.FinalCode = getStringFromMap(transcript, "final_code")
-		transcriptData.CodeLanguage = getStringFromMap(transcript, "code_language")
+		transcriptData.Problem = utils.GetMapFromMap(transcript, "problem")
+		transcriptData.FinalCode = utils.GetStringFromMap(transcript, "final_code")
+		transcriptData.CodeLanguage = utils.GetStringFromMap(transcript, "code_language")
 	}
 
 	cfg, err := testconfig.FindByWorkspaceID(ctx, workspaceID)
@@ -496,7 +492,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	criteria := buildEvaluationCriteria(test, cfg)
+	criteria := utils.BuildEvaluationCriteria(test, cfg)
 	if len(criteria) == 0 {
 		log4v.WithField("test_id", inviteCtx.TestID).Error("No scoring criteria configured for test")
 		httputil.RespondError(w, http.StatusBadRequest, "No scoring criteria configured for test")
@@ -532,7 +528,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	overallScore := computeOverallScore(result.Criteria)
+	overallScore := utils.ComputeOverallScore(result.Criteria)
 	responseCriteria := mergeCriteriaWithScores(criteria, result.Criteria)
 	storedResult := map[string]interface{}{
 		"criteria":      responseCriteria,
@@ -558,255 +554,6 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		Summary:      result.Summary,
 		OverallScore: overallScore,
 	})
-}
-
-func persistTranscriptToS3(ctx context.Context, workspaceID string, inviteID string, roomName string, transcriptText string) (string, error) {
-	ts := time.Now().UTC().Format("20060102T150405Z")
-	key := fmt.Sprintf("workspaces/%s/invites/%s/transcripts/%s-%s.txt", workspaceID, inviteID, roomName, ts)
-
-	dir := filepath.Join(os.TempDir(), "apad-portal", "transcripts", workspaceID, inviteID)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-
-	localPath := filepath.Join(dir, fmt.Sprintf("%s-%s.txt", roomName, ts))
-	if err := os.WriteFile(localPath, []byte(transcriptText), 0o600); err != nil {
-		return "", err
-	}
-
-	f, err := os.Open(localPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	if err := s3.UploadFile(ctx, key, f, "text/plain; charset=utf-8"); err != nil {
-		return "", err
-	}
-
-	_ = os.Remove(localPath)
-	return fmt.Sprintf("s3://%s/%s", s3.GetBucketName(), key), nil
-}
-
-func getStringFromMap(m bson.M, key string) string {
-	if val, ok := m[key]; ok {
-		if str, ok := val.(string); ok {
-			return str
-		}
-	}
-	return ""
-}
-
-func getMapFromMap(m bson.M, key string) map[string]interface{} {
-	if val, ok := m[key]; ok {
-		if mapVal, ok := val.(map[string]interface{}); ok {
-			return mapVal
-		}
-		if doc, ok := val.(bson.M); ok {
-			result := make(map[string]interface{})
-			for k, v := range doc {
-				result[k] = v
-			}
-			return result
-		}
-	}
-	return make(map[string]interface{})
-}
-
-func computeOverallScore(criteria []evaluation.CriterionScore) float64 {
-	if len(criteria) == 0 {
-		return 0
-	}
-	total := 0.0
-	count := 0.0
-	for _, c := range criteria {
-		total += c.Score
-		count++
-	}
-	if count == 0 {
-		return 0
-	}
-	return total / count
-}
-
-func buildEvaluationCriteria(test *testtemplate.TestTemplate, cfg *testconfig.TestConfig) []evaluation.Criterion {
-	if cfg == nil || len(cfg.ScoringCriteria) == 0 {
-		return nil
-	}
-
-	selected := map[primitive.ObjectID]bool{}
-	for _, id := range test.ScoringCriteriaIDs {
-		selected[id] = true
-	}
-
-	criteria := make([]evaluation.Criterion, 0, len(cfg.ScoringCriteria))
-	for _, option := range cfg.ScoringCriteria {
-		if len(selected) == 0 || selected[option.ID] {
-			criteria = append(criteria, evaluation.Criterion{
-				ID:          option.ID.Hex(),
-				Name:        option.Name,
-				Description: option.Description,
-			})
-		}
-	}
-
-	return criteria
-}
-
-func mergeCriteriaWithScores(criteria []evaluation.Criterion, scores []evaluation.CriterionScore) []EvaluationCriterion {
-	byID := make(map[string]evaluation.CriterionScore, len(scores))
-	for _, score := range scores {
-		byID[score.ID] = score
-	}
-
-	out := make([]EvaluationCriterion, 0, len(criteria))
-	for _, c := range criteria {
-		score, ok := byID[c.ID]
-		if !ok {
-			score = evaluation.CriterionScore{
-				ID:     c.ID,
-				Name:   c.Name,
-				Score:  0,
-				Reason: "No evaluation provided.",
-			}
-		}
-		name := score.Name
-		if strings.TrimSpace(name) == "" {
-			name = c.Name
-		}
-		reason := score.Reason
-		if strings.TrimSpace(reason) == "" {
-			reason = "No reason provided."
-		}
-		out = append(out, EvaluationCriterion{
-			ID:          c.ID,
-			Name:        name,
-			Description: c.Description,
-			Score:       score.Score,
-			Reason:      reason,
-		})
-	}
-	return out
-}
-
-func tryBuildEvaluationResponse(result map[string]interface{}) (EvaluationResponse, bool) {
-	var resp EvaluationResponse
-	rawCriteria, ok := result["criteria"]
-	if !ok {
-		return resp, false
-	}
-
-	items, ok := rawCriteria.([]interface{})
-	if !ok {
-		return resp, false
-	}
-	resp.Criteria = make([]EvaluationCriterion, 0, len(items))
-	for _, item := range items {
-		m, ok := item.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		resp.Criteria = append(resp.Criteria, EvaluationCriterion{
-			ID:          toString(m["id"]),
-			Name:        toString(m["name"]),
-			Description: toString(m["description"]),
-			Score:       toFloat64(m["score"]),
-			Reason:      toString(m["reason"]),
-		})
-	}
-
-	resp.Summary = toString(result["summary"])
-	resp.OverallScore = toFloat64(result["overall_score"])
-	return resp, true
-}
-
-func toString(v interface{}) string {
-	switch x := v.(type) {
-	case string:
-		return x
-	case fmt.Stringer:
-		return x.String()
-	default:
-		return ""
-	}
-}
-
-func toFloat64(v interface{}) float64 {
-	switch x := v.(type) {
-	case float64:
-		return x
-	case float32:
-		return float64(x)
-	case int:
-		return float64(x)
-	case int32:
-		return float64(x)
-	case int64:
-		return float64(x)
-	case json.Number:
-		if f, err := x.Float64(); err == nil {
-			return f
-		}
-	case string:
-		if f, err := strconv.ParseFloat(strings.TrimSpace(x), 64); err == nil {
-			return f
-		}
-	}
-	return 0
-}
-
-func downloadTranscriptTextFromS3(ctx context.Context, uri string) (string, error) {
-	trimmed := strings.TrimSpace(uri)
-	if !strings.HasPrefix(trimmed, "s3://") {
-		return "", fmt.Errorf("unsupported transcript uri: %s", uri)
-	}
-	rest := strings.TrimPrefix(trimmed, "s3://")
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 {
-		return "", fmt.Errorf("invalid transcript s3 uri: %s", uri)
-	}
-	key := parts[1]
-
-	rc, err := s3.DownloadFile(ctx, key)
-	if err != nil {
-		return "", err
-	}
-	defer rc.Close()
-
-	const maxBytes = 5 << 20 // 5MB
-	b, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
-	if err != nil {
-		return "", err
-	}
-	if len(b) > maxBytes {
-		return "", fmt.Errorf("transcript too large")
-	}
-	return string(b), nil
-}
-
-var dangerousKeywords = []string{
-	"eval", "exec", "compile", "__import__",
-	"os", "subprocess", "socket", "shutil",
-	"pathlib", "sys", "ctypes", "pickle",
-	"importlib", "multiprocessing", "threading",
-	"open", "getattr", "setattr", "globals", "locals",
-}
-
-func containsDangerousKeyword(code string) (bool, string) {
-	codeLower := strings.ToLower(code)
-	for _, keyword := range dangerousKeywords {
-		var pattern string
-		if strings.HasPrefix(keyword, "__") && strings.HasSuffix(keyword, "__") {
-			pattern = regexp.QuoteMeta(keyword)
-		} else {
-			pattern = fmt.Sprintf(`\b%s\b`, regexp.QuoteMeta(keyword))
-		}
-		matched, err := regexp.MatchString(pattern, codeLower)
-		if err == nil && matched {
-			return true, keyword
-		}
-	}
-	return false, ""
 }
 
 // RunCode godoc
@@ -846,7 +593,7 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		req.Language = "python"
 	}
 
-	hasDangerous, keyword := containsDangerousKeyword(req.Code)
+	hasDangerous, keyword := utils.ContainsDangerousKeyword(req.Code)
 	if hasDangerous {
 		log4v.WithField("keyword", keyword).WithField("language", req.Language).Warn("Dangerous keyword detected in code")
 		httputil.RespondJSON(w, http.StatusBadRequest, RunCodeResponse{
