@@ -12,13 +12,15 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+	"github.com/livekit/protocol/livekit"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
-	"github.com/livekit/protocol/livekit"
 
+	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/problem"
+	"github.com/apadlab/portal-backend/models/testconfig"
 	"github.com/apadlab/portal-backend/models/testtemplate"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	"github.com/apadlab/portal-backend/pkg/evaluation"
@@ -46,6 +48,12 @@ func Join(w http.ResponseWriter, r *http.Request) {
 	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
 	if !ok {
 		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
 		return
 	}
 
@@ -91,6 +99,8 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusNotFound, "test not found")
 		return
 	}
+
+	_ = candidateinvite.UpdateStatus(ctx, inviteID, workspaceID, candidateinvite.StatusInProgress)
 
 	allowed := false
 	for _, id := range test.ProblemIDs {
@@ -292,6 +302,30 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
+		return
+	}
+
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
+		return
+	}
+
+	testID, err := primitive.ObjectIDFromHex(inviteCtx.TestID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid test id")
+		return
+	}
+
 	db := mongo.GetDatabase()
 	collection := db.Collection("transcripts")
 
@@ -334,33 +368,65 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		CodeLanguage:     getStringFromMap(transcript, "code_language"),
 	}
 
+	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("test_id", inviteCtx.TestID).Error("Failed to fetch test for evaluation")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test")
+		return
+	}
+	if test == nil {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	cfg, err := testconfig.FindByWorkspaceID(ctx, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("workspace_id", inviteCtx.WorkspaceID).Error("Failed to fetch test config")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test config")
+		return
+	}
+
+	criteria := buildEvaluationCriteria(test, cfg)
+	if len(criteria) == 0 {
+		log4v.WithField("test_id", inviteCtx.TestID).Error("No scoring criteria configured for test")
+		httputil.RespondError(w, http.StatusBadRequest, "No scoring criteria configured for test")
+		return
+	}
+
 	evaluator := evaluation.NewEvaluator()
 	if !evaluator.IsAvailable() {
 		httputil.RespondError(w, http.StatusServiceUnavailable, "Evaluation service not available (OpenAI not configured)")
 		return
 	}
 
-	result, err := evaluator.Evaluate(ctx, transcriptData)
+	result, err := evaluator.Evaluate(ctx, transcriptData, criteria)
 	if err != nil {
 		log4v.WithError(err).WithField("room", roomName).Error("Failed to evaluate transcript")
 		httputil.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to evaluate transcript: %v", err))
 		return
 	}
 
+	overallScore := computeOverallScore(result.Criteria)
+	responseCriteria := mergeCriteriaWithScores(criteria, result.Criteria)
+	storedResult := map[string]interface{}{
+		"criteria":      responseCriteria,
+		"summary":       result.Summary,
+		"overall_score": overallScore,
+	}
+
+	if err := candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, storedResult, candidateinvite.StatusFinished); err != nil {
+		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to store evaluation result")
+	}
+
+	if !test.AllowInterviewerResult {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+
 	httputil.RespondJSON(w, http.StatusOK, EvaluationResponse{
-		Metrics: EvaluationMetrics{
-			ProblemUnderstanding:       result.Metrics.ProblemUnderstanding,
-			CodeQuality:                result.Metrics.CodeQuality,
-			Communication:              result.Metrics.Communication,
-			ProblemSolving:             result.Metrics.ProblemSolving,
-			TechnicalKnowledge:         result.Metrics.TechnicalKnowledge,
-			ProblemUnderstandingReason: result.Metrics.ProblemUnderstandingReason,
-			CodeQualityReason:          result.Metrics.CodeQualityReason,
-			CommunicationReason:        result.Metrics.CommunicationReason,
-			ProblemSolvingReason:       result.Metrics.ProblemSolvingReason,
-			TechnicalKnowledgeReason:   result.Metrics.TechnicalKnowledgeReason,
-		},
-		Summary: result.Summary,
+		Criteria:     responseCriteria,
+		Summary:      result.Summary,
+		OverallScore: overallScore,
 	})
 }
 
@@ -387,6 +453,66 @@ func getMapFromMap(m bson.M, key string) map[string]interface{} {
 		}
 	}
 	return make(map[string]interface{})
+}
+
+func computeOverallScore(criteria []evaluation.CriterionScore) float64 {
+	if len(criteria) == 0 {
+		return 0
+	}
+	total := 0.0
+	count := 0.0
+	for _, c := range criteria {
+		total += c.Score
+		count++
+	}
+	if count == 0 {
+		return 0
+	}
+	return total / count
+}
+
+func buildEvaluationCriteria(test *testtemplate.TestTemplate, cfg *testconfig.TestConfig) []evaluation.Criterion {
+	if cfg == nil || len(cfg.ScoringCriteria) == 0 {
+		return nil
+	}
+
+	selected := map[primitive.ObjectID]bool{}
+	for _, id := range test.ScoringCriteriaIDs {
+		selected[id] = true
+	}
+
+	criteria := make([]evaluation.Criterion, 0, len(cfg.ScoringCriteria))
+	for _, option := range cfg.ScoringCriteria {
+		if len(selected) == 0 || selected[option.ID] {
+			criteria = append(criteria, evaluation.Criterion{
+				ID:          option.ID.Hex(),
+				Name:        option.Name,
+				Description: option.Description,
+			})
+		}
+	}
+
+	return criteria
+}
+
+func mergeCriteriaWithScores(criteria []evaluation.Criterion, scores []evaluation.CriterionScore) []EvaluationCriterion {
+	byID := make(map[string]evaluation.CriterionScore, len(scores))
+	for _, score := range scores {
+		byID[score.ID] = score
+	}
+
+	out := make([]EvaluationCriterion, 0, len(criteria))
+	for _, c := range criteria {
+		score := byID[c.ID]
+		out = append(out, EvaluationCriterion{
+			ID:          c.ID,
+			Name:        score.Name,
+			Description: c.Description,
+			Score:       score.Score,
+			Reason:      score.Reason,
+		})
+	}
+	return out
 }
 
 var dangerousKeywords = []string{

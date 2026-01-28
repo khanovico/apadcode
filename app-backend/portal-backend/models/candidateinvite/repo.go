@@ -253,3 +253,23 @@ func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primit
 	})
 	return err
 }
+
+func UpdateResultAndStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, result map[string]interface{}, status string) error {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	update := bson.M{
+		"updatedAt": time.Now().UTC(),
+	}
+	if status != "" {
+		update["status"] = status
+	}
+	if result != nil {
+		update["result"] = result
+	}
+	_, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}, bson.M{
+		"$set": update,
+	})
+	return err
+}

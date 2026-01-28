@@ -13,6 +13,7 @@ type candidateInviteResponse struct {
 	CandidateEmail string             `json:"candidateEmail"`
 	InviteCode     string             `json:"inviteCode"`
 	Status         string             `json:"status"`
+	Result         map[string]interface{} `json:"result,omitempty"`
 	CreatedAtUnix  int64              `json:"createdAt"`
 	UpdatedAtUnix  int64              `json:"updatedAt"`
 }
@@ -71,6 +72,7 @@ type candidateInviteTestResponse struct {
 	TestID   string                      `json:"testId"`
 	TestName string                      `json:"testName"`
 	Problems []candidateInviteTestProblem `json:"problems"`
+	AllowInterviewerResults bool         `json:"allowInterviewerResults"`
 }
 
 type candidateInviteProblemSample struct {

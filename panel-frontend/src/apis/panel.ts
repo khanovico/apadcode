@@ -93,6 +93,7 @@ export interface CandidateInviteTestResponse {
   testId: string;
   testName: string;
   problems: CandidateInviteTestProblem[];
+  allowInterviewerResults: boolean;
 }
 
 export const getCandidateInvite = async (inviteCode: string): Promise<CandidateInviteDetails> => {
@@ -167,22 +168,18 @@ export const deleteRoom = async (roomName: string, token: string): Promise<void>
   });
 };
 
-export interface EvaluationMetrics {
-  problem_understanding: number;
-  code_quality: number;
-  communication: number;
-  problem_solving: number;
-  technical_knowledge: number;
-  problem_understanding_reason?: string;
-  code_quality_reason?: string;
-  communication_reason?: string;
-  problem_solving_reason?: string;
-  technical_knowledge_reason?: string;
+export interface EvaluationCriterion {
+  id: string;
+  name: string;
+  description?: string;
+  score: number;
+  reason: string;
 }
 
 export interface EvaluationResponse {
-  metrics: EvaluationMetrics;
+  criteria: EvaluationCriterion[];
   summary: string;
+  overall_score: number;
 }
 
 export const evaluateInterview = async (roomName: string, token: string): Promise<EvaluationResponse> => {

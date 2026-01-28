@@ -269,11 +269,12 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 	if statusParam := r.URL.Query().Get("statuses"); statusParam != "" {
 		statusList := strings.Split(statusParam, ",")
 		validStatuses := map[string]bool{
-			candidateinvite.StatusPending:   true,
-			candidateinvite.StatusSent:      true,
-			candidateinvite.StatusFinished:  true,
-			candidateinvite.StatusFailed:    true,
-			candidateinvite.StatusCancelled: true,
+			candidateinvite.StatusPending:    true,
+			candidateinvite.StatusSent:       true,
+			candidateinvite.StatusInProgress: true,
+			candidateinvite.StatusFinished:   true,
+			candidateinvite.StatusFailed:     true,
+			candidateinvite.StatusCancelled:  true,
 		}
 		for _, s := range statusList {
 			s = strings.TrimSpace(s)
@@ -333,6 +334,7 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 			CandidateEmail: inv.CandidateEmail,
 			InviteCode:     inv.InviteCode,
 			Status:         inv.Status,
+			Result:         inv.Result,
 			CreatedAtUnix:  inv.CreatedAt.Unix(),
 			UpdatedAtUnix:  inv.UpdatedAt.Unix(),
 		})

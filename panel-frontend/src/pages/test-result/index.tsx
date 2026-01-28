@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { EvaluationMetrics, type Problem, evaluateInterview, deleteRoom } from '../../apis/panel';
+import { EvaluationCriterion, type Problem, evaluateInterview, deleteRoom } from '../../apis/panel';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
 
 interface StarRatingProps {
@@ -59,11 +59,12 @@ export const TestResultPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   
-  const [evaluation, setEvaluation] = useState<{ metrics: EvaluationMetrics; summary: string } | undefined>(
-    location.state?.evaluation as { metrics: EvaluationMetrics; summary: string } | undefined
+  const [evaluation, setEvaluation] = useState<{ criteria: EvaluationCriterion[]; summary: string; overall_score: number } | undefined>(
+    location.state?.evaluation as { criteria: EvaluationCriterion[]; summary: string; overall_score: number } | undefined
   );
   const [isLoading, setIsLoading] = useState(location.state?.isLoading === true);
   const [error, setError] = useState<string | undefined>(location.state?.error as string | undefined);
+  const skipEvaluation = location.state?.skipEvaluation === true;
   const problem = location.state?.problem as Problem | undefined;
   const roomName = location.state?.roomName as string | undefined;
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
@@ -71,6 +72,15 @@ export const TestResultPage = () => {
   const cancelledRef = useRef(false);
 
   useEffect(() => {
+    if (skipEvaluation) {
+      if (roomName && inviteToken) {
+        deleteRoom(roomName, inviteToken).catch((deleteErr) => {
+          console.error('Failed to delete room:', deleteErr);
+        });
+      }
+      setIsLoading(false);
+      return;
+    }
     if (hasLoadedRef.current || !isLoading || !roomName) {
       return;
     }
@@ -163,6 +173,23 @@ export const TestResultPage = () => {
     );
   }
 
+  if (skipEvaluation) {
+    return (
+      <div className="h-screen w-full flex items-center justify-center bg-gray-900 overflow-hidden">
+        <div className="text-center space-y-6 max-w-md">
+          <div className="text-white text-2xl font-semibold">Thank you!</div>
+          <div className="text-gray-300">Your interview has been submitted.</div>
+          <button
+            onClick={handleGoHome}
+            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
+          >
+            Go back to home
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!evaluation && !error) {
     return (
       <div className="h-screen w-full flex items-center justify-center bg-gray-900 overflow-hidden">
@@ -183,48 +210,7 @@ export const TestResultPage = () => {
     return null;
   }
 
-  const { metrics, summary } = evaluation;
-
-  const metricDefinitions = [
-    {
-      key: 'problem_understanding' as keyof EvaluationMetrics,
-      reasonKey: 'problem_understanding_reason' as keyof EvaluationMetrics,
-      title: 'Problem Understanding',
-      description: 'How well the candidate understood the problem, asked clarifying questions, and identified key requirements.',
-    },
-    {
-      key: 'code_quality' as keyof EvaluationMetrics,
-      reasonKey: 'code_quality_reason' as keyof EvaluationMetrics,
-      title: 'Code Quality',
-      description: 'Cleanliness, readability, structure, and adherence to best practices in the code.',
-    },
-    {
-      key: 'communication' as keyof EvaluationMetrics,
-      reasonKey: 'communication_reason' as keyof EvaluationMetrics,
-      title: 'Communication',
-      description: 'Clarity of thought expression, approach explanation, and collaborative interaction.',
-    },
-    {
-      key: 'problem_solving' as keyof EvaluationMetrics,
-      reasonKey: 'problem_solving_reason' as keyof EvaluationMetrics,
-      title: 'Problem Solving',
-      description: 'Effectiveness of approach, logical breakdown, and consideration of edge cases.',
-    },
-    {
-      key: 'technical_knowledge' as keyof EvaluationMetrics,
-      reasonKey: 'technical_knowledge_reason' as keyof EvaluationMetrics,
-      title: 'Technical Knowledge',
-      description: 'Understanding of algorithms, data structures, and language-specific features.',
-    },
-  ];
-
-  const averageRating = (
-    metrics.problem_understanding +
-    metrics.code_quality +
-    metrics.communication +
-    metrics.problem_solving +
-    metrics.technical_knowledge
-  ) / 5;
+  const { criteria, summary, overall_score } = evaluation;
 
   return (
     <div className="h-screen w-full overflow-auto bg-gray-900 text-white">
@@ -241,9 +227,9 @@ export const TestResultPage = () => {
         <div className="mb-8 bg-gray-800 rounded-lg p-6 border border-gray-700">
           <h2 className="text-2xl font-semibold mb-4">Overall Performance</h2>
           <div className="flex items-center gap-4">
-            <StarRating rating={averageRating} />
+            <StarRating rating={overall_score} />
             <span className="text-xl text-gray-300">
-              Average: {averageRating.toFixed(1)}/5.0
+              Average: {overall_score.toFixed(1)}/5.0
             </span>
           </div>
         </div>
@@ -258,13 +244,13 @@ export const TestResultPage = () => {
         <div className="mb-8">
           <h2 className="text-2xl font-semibold mb-6">Detailed Metrics</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {metricDefinitions.map((metric) => (
+            {criteria.map((metric) => (
               <MetricCard
-                key={metric.key}
-                title={metric.title}
-                description={metric.description}
-                rating={metrics[metric.key] as number}
-                reason={metrics[metric.reasonKey] as string | undefined}
+                key={metric.id}
+                title={metric.name}
+                description={metric.description || 'No description available.'}
+                rating={metric.score}
+                reason={metric.reason}
               />
             ))}
           </div>

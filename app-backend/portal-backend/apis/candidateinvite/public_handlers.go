@@ -297,9 +297,10 @@ func GetCandidateInviteTestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.RespondJSON(w, http.StatusOK, candidateInviteTestResponse{
-		TestID:   test.ID.Hex(),
-		TestName: test.Name,
-		Problems: respProblems,
+		TestID:                   test.ID.Hex(),
+		TestName:                 test.Name,
+		Problems:                 respProblems,
+		AllowInterviewerResults:  test.AllowInterviewerResult,
 	})
 }
 

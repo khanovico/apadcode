@@ -19,6 +19,7 @@ type Props = {
 const STATUS_OPTIONS = [
   { label: 'Pending', value: 'pending' },
   { label: 'Sent', value: 'sent' },
+  { label: 'In Progress', value: 'in_progress' },
   { label: 'Finished', value: 'finished' },
   { label: 'Failed', value: 'failed' },
   { label: 'Cancelled', value: 'cancelled' },
@@ -78,6 +79,8 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
     switch (status) {
       case 'finished':
         return 'chip'
+      case 'in_progress':
+        return 'chip'
       case 'failed':
         return 'chip subtle'
       case 'cancelled':
@@ -95,6 +98,8 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         return 'Pending'
       case 'sent':
         return 'Sent'
+      case 'in_progress':
+        return 'In Progress'
       case 'finished':
         return 'Finished'
       case 'failed':
@@ -131,6 +136,28 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
     return canManage && invite.status !== 'cancelled' && invite.status !== 'finished'
   }
 
+  const getOverallScore = (invite: CandidateInvite) => {
+    if (!invite.result) return null
+    if (typeof invite.result.overall_score === 'number') return invite.result.overall_score
+    const criteria = invite.result.criteria
+    if (!criteria || criteria.length === 0) return null
+    const values = criteria.map((c) => c.score).filter((val) => typeof val === 'number') as number[]
+    if (values.length === 0) return null
+    const total = values.reduce((sum, val) => sum + val, 0)
+    return total / values.length
+  }
+
+  const renderStars = (score: number) => {
+    const clamped = Math.max(0, Math.min(5, score))
+    const filled = Math.round(clamped)
+    const stars = Array.from({ length: 5 }).map((_, idx) => (idx < filled ? '★' : '☆')).join('')
+    return (
+      <span className="helper" title={`${clamped.toFixed(1)}/5.0`}>
+        {stars}
+      </span>
+    )
+  }
+
   const columns: Column<CandidateInvite>[] = useMemo(() => [
     {
       key: 'no',
@@ -142,11 +169,25 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         const rowNumber = index >= 0 ? (page - 1) * pageSize + index + 1 : 0
         return <span className="helper">{rowNumber}</span>
       },
-    },
+      },
       {
         key: 'candidateEmail',
         label: 'Email',
         sortable: true,
+      },
+      {
+        key: 'result',
+        label: 'Result',
+        render: (row) => {
+          if (row.status !== 'finished') {
+            return <span className="helper">—</span>
+          }
+          const score = getOverallScore(row)
+          if (score === null || Number.isNaN(score)) {
+            return <span className="helper">—</span>
+          }
+          return renderStars(score)
+        },
       },
       {
         key: 'status',
@@ -232,4 +273,3 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
 }
 
 export default InvitesTable
-

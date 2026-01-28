@@ -27,21 +27,21 @@ func (e *Evaluator) IsAvailable() bool {
 }
 
 type EvaluationResult struct {
-	Metrics EvaluationMetrics `json:"metrics"`
-	Summary string            `json:"summary"`
+	Criteria []CriterionScore `json:"criteria"`
+	Summary  string           `json:"summary"`
 }
 
-type EvaluationMetrics struct {
-	ProblemUnderstanding       float64 `json:"problem_understanding"`
-	CodeQuality                float64 `json:"code_quality"`
-	Communication              float64 `json:"communication"`
-	ProblemSolving             float64 `json:"problem_solving"`
-	TechnicalKnowledge         float64 `json:"technical_knowledge"`
-	ProblemUnderstandingReason string  `json:"problem_understanding_reason,omitempty"`
-	CodeQualityReason          string  `json:"code_quality_reason,omitempty"`
-	CommunicationReason        string  `json:"communication_reason,omitempty"`
-	ProblemSolvingReason       string  `json:"problem_solving_reason,omitempty"`
-	TechnicalKnowledgeReason   string  `json:"technical_knowledge_reason,omitempty"`
+type Criterion struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+}
+
+type CriterionScore struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Score  float64 `json:"score"`
+	Reason string  `json:"reason"`
 }
 
 type TranscriptData struct {
@@ -51,7 +51,7 @@ type TranscriptData struct {
 	CodeLanguage     string                 `json:"code_language,omitempty"`
 }
 
-func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData) (*EvaluationResult, error) {
+func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData, criteria []Criterion) (*EvaluationResult, error) {
 	if !e.IsAvailable() {
 		return nil, fmt.Errorf("OpenAI client not available")
 	}
@@ -72,7 +72,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		codeLanguage = "python"
 	}
 
-	prompt := e.buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage)
+	prompt := e.buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage, criteria)
 
 	req := oaiclient.ChatCompletionRequest{
 		Model: "gpt-4o",
@@ -124,17 +124,8 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 	log4v.WithField("resultContent", resultContent).Debug("Extracted result content for parsing")
 
 	var result struct {
-		ProblemUnderstanding       float64 `json:"problem_understanding"`
-		CodeQuality                float64 `json:"code_quality"`
-		Communication              float64 `json:"communication"`
-		ProblemSolving             float64 `json:"problem_solving"`
-		TechnicalKnowledge         float64 `json:"technical_knowledge"`
-		ProblemUnderstandingReason string  `json:"problem_understanding_reason"`
-		CodeQualityReason          string  `json:"code_quality_reason"`
-		CommunicationReason        string  `json:"communication_reason"`
-		ProblemSolvingReason       string  `json:"problem_solving_reason"`
-		TechnicalKnowledgeReason   string  `json:"technical_knowledge_reason"`
-		Summary                    string  `json:"summary"`
+		Criteria []CriterionScore `json:"criteria"`
+		Summary  string           `json:"summary"`
 	}
 
 	if err := json.Unmarshal([]byte(resultContent), &result); err != nil {
@@ -142,54 +133,54 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		return nil, fmt.Errorf("failed to parse OpenAI response: %w", err)
 	}
 
-	// Validate that reason fields are present
-	missingReasons := []string{}
-	if result.ProblemUnderstandingReason == "" {
-		missingReasons = append(missingReasons, "problem_understanding_reason")
-	}
-	if result.CodeQualityReason == "" {
-		missingReasons = append(missingReasons, "code_quality_reason")
-	}
-	if result.CommunicationReason == "" {
-		missingReasons = append(missingReasons, "communication_reason")
-	}
-	if result.ProblemSolvingReason == "" {
-		missingReasons = append(missingReasons, "problem_solving_reason")
-	}
-	if result.TechnicalKnowledgeReason == "" {
-		missingReasons = append(missingReasons, "technical_knowledge_reason")
+	byID := make(map[string]CriterionScore, len(result.Criteria))
+	for _, item := range result.Criteria {
+		if item.ID == "" {
+			continue
+		}
+		item.Score = clamp(item.Score, 0, 5)
+		if item.Reason == "" {
+			item.Reason = "No reason provided."
+		}
+		if item.Name == "" {
+			item.Name = "Unnamed criteria"
+		}
+		byID[item.ID] = item
 	}
 
-	if len(missingReasons) > 0 {
-		log4v.WithField("missing_reasons", missingReasons).Warn("Some reason fields are missing from LLM response")
+	out := make([]CriterionScore, 0, len(criteria))
+	missing := make([]string, 0)
+	for _, c := range criteria {
+		if c.ID == "" {
+			continue
+		}
+		if item, ok := byID[c.ID]; ok {
+			if item.Name == "" || strings.TrimSpace(item.Name) == "Unnamed criteria" {
+				item.Name = c.Name
+			}
+			out = append(out, item)
+		} else {
+			missing = append(missing, c.ID)
+			out = append(out, CriterionScore{
+				ID:     c.ID,
+				Name:   c.Name,
+				Score:  0,
+				Reason: "No evaluation provided.",
+			})
+		}
 	}
 
-	log4v.WithFields(map[string]interface{}{
-		"problem_understanding_reason": result.ProblemUnderstandingReason,
-		"code_quality_reason":          result.CodeQualityReason,
-		"communication_reason":         result.CommunicationReason,
-		"problem_solving_reason":       result.ProblemSolvingReason,
-		"technical_knowledge_reason":   result.TechnicalKnowledgeReason,
-	}).Debug("Parsed evaluation result with reasons")
+	if len(missing) > 0 {
+		log4v.WithField("missing_criteria", missing).Warn("Some criteria were missing from LLM response")
+	}
 
 	return &EvaluationResult{
-		Metrics: EvaluationMetrics{
-			ProblemUnderstanding:       clamp(result.ProblemUnderstanding, 0, 5),
-			CodeQuality:                clamp(result.CodeQuality, 0, 5),
-			Communication:              clamp(result.Communication, 0, 5),
-			ProblemSolving:             clamp(result.ProblemSolving, 0, 5),
-			TechnicalKnowledge:         clamp(result.TechnicalKnowledge, 0, 5),
-			ProblemUnderstandingReason: result.ProblemUnderstandingReason,
-			CodeQualityReason:          result.CodeQualityReason,
-			CommunicationReason:        result.CommunicationReason,
-			ProblemSolvingReason:       result.ProblemSolvingReason,
-			TechnicalKnowledgeReason:   result.TechnicalKnowledgeReason,
-		},
-		Summary: result.Summary,
+		Criteria: out,
+		Summary:  result.Summary,
 	}, nil
 }
 
-func (e *Evaluator) buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage string) string {
+func (e *Evaluator) buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage string, criteria []Criterion) string {
 	descPreview := problemDescription
 	if len(descPreview) > 500 {
 		descPreview = descPreview[:500] + "..."
@@ -213,6 +204,19 @@ func (e *Evaluator) buildEvaluationPrompt(conversationText, problemTitle, proble
 		codeSection = fmt.Sprintf("\nFinal Submitted Code (%s):\n```%s\n%s\n```\n", codeLanguage, codeLanguage, codePreview)
 	}
 
+	criteriaLines := "None"
+	if len(criteria) > 0 {
+		lines := make([]string, 0, len(criteria))
+		for _, c := range criteria {
+			desc := strings.TrimSpace(c.Description)
+			if desc == "" {
+				desc = "No description provided."
+			}
+			lines = append(lines, fmt.Sprintf("- %s: %s", c.Name, desc))
+		}
+		criteriaLines = strings.Join(lines, "\n")
+	}
+
 	return fmt.Sprintf(`Analyze the following coding interview transcript and evaluate the candidate's performance.
 
 Problem Information:
@@ -228,32 +232,25 @@ Use Chain of Thought reasoning to evaluate the candidate step by step.
 First, think through your analysis in <think> tags:
 - Review the entire conversation and identify key moments
 - If final code is provided, analyze it thoroughly for code quality, correctness, and adherence to constraints
-- Analyze each metric systematically:
-  1. **Problem Understanding**: Did they ask clarifying questions? Did they identify key requirements and constraints? Did they understand the problem correctly?
-  2. **Code Quality**: How clean, readable, and well-structured was their code? Did they follow best practices? Is the code maintainable? Analyze the actual submitted code if provided.
-  3. **Communication**: How clearly did they communicate? Did they explain their approach well? Were they collaborative?
-  4. **Problem Solving**: How effective was their approach? Did they break down the problem logically? Did they consider edge cases? Did their solution handle constraints properly?
-  5. **Technical Knowledge**: Did they demonstrate understanding of algorithms, data structures, and language features? Was their code implementation technically sound?
-- For each metric, identify specific evidence from the transcript and code (if provided)
-- Determine appropriate ratings (0.0 to 5.0) based on evidence
-- Formulate brief, to-the-point reasons for each rating
+- Evaluate ONLY the scoring criteria listed below. For each criterion, identify evidence and assign a score from 0.0 to 5.0, then provide a brief reason.
+
+Scoring Criteria (use these exact names):
+%s
 
 Then, provide your final evaluation in <result> tags as a JSON object with this EXACT structure (ALL fields are REQUIRED):
 {
-    "problem_understanding": <float 0-5>,
-    "code_quality": <float 0-5>,
-    "communication": <float 0-5>,
-    "problem_solving": <float 0-5>,
-    "technical_knowledge": <float 0-5>,
-    "problem_understanding_reason": "<brief reason for the rating, 1-2 sentences>",
-    "code_quality_reason": "<brief reason for the rating, 1-2 sentences>",
-    "communication_reason": "<brief reason for the rating, 1-2 sentences>",
-    "problem_solving_reason": "<brief reason for the rating, 1-2 sentences>",
-    "technical_knowledge_reason": "<brief reason for the rating, 1-2 sentences>",
+    "criteria": [
+      {
+        "id": "<criteria id from the list above>",
+        "name": "<criteria name from the list above>",
+        "score": <float 0-5>,
+        "reason": "<brief reason for the rating, 1-2 sentences>"
+      }
+    ],
     "summary": "<brief summary of the evaluation, 2-3 sentences>"
 }
 
-CRITICAL: You MUST include ALL fields including all reason fields. Each reason field must contain a brief explanation (1-2 sentences) for why that specific rating was given. Do not omit any fields.
+CRITICAL: You MUST include an entry in "criteria" for EVERY criteria name listed above. Use the exact names. Each reason field must contain a brief explanation (1-2 sentences) for why that specific rating was given. Do not omit any fields.
 
 Be thorough and fair in your evaluation. Consider the entire conversation, not just isolated moments. When evaluating code quality, analyze the actual submitted code provided above.`,
 		problemTitle,
@@ -262,6 +259,7 @@ Be thorough and fair in your evaluation. Consider the entire conversation, not j
 		constraintsSection,
 		conversationText,
 		codeSection,
+		criteriaLines,
 	)
 }
 

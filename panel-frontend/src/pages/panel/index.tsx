@@ -4,7 +4,7 @@ import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { InviteError, MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
 import { PanelLayout } from './layout';
-import { getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, type Problem } from '../../apis/panel';
+import { evaluateInterview, getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, type Problem } from '../../apis/panel';
 import { useLiveKitRoom } from '../../hooks';
 import { livekitClient } from '../../utils/livekit';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -35,6 +35,9 @@ export const PanelPage = () => {
   
   const [problem, setProblem] = useState<Problem | null>(location.state?.problem as Problem | null);
   const [testName, setTestName] = useState<string | null>(location.state?.testName || null);
+  const [allowInterviewerResults, setAllowInterviewerResults] = useState<boolean>(
+    location.state?.allowInterviewerResults ?? true
+  );
   const [problemSummaries, setProblemSummaries] = useState<{ id: string; title: string }[]>(
     (location.state?.problemSummaries as { id: string; title: string }[]) || []
   );
@@ -120,6 +123,7 @@ export const PanelPage = () => {
     getCandidateInviteTest(inviteToken)
       .then((data) => {
         setTestName(data.testName);
+        setAllowInterviewerResults(data.allowInterviewerResults ?? true);
         if (data.problems.length === 0) {
           setError('No problems available for this test');
           return;
@@ -383,6 +387,28 @@ export const PanelPage = () => {
       return;
     }
 
+    if (!allowInterviewerResults) {
+      try {
+        await livekitClient.disconnect();
+      } catch (err) {
+        console.error('Failed to disconnect from room:', err);
+      }
+      if (inviteToken) {
+        void evaluateInterview(livekitData.room_name, inviteToken).catch((err) => {
+          console.error('Failed to trigger evaluation:', err);
+        });
+      }
+      navigate('/test-result', {
+        state: {
+          skipEvaluation: true,
+          roomName: livekitData.room_name,
+          problem: problem,
+          inviteToken,
+        }
+      });
+      return;
+    }
+
     try {
       await livekitClient.disconnect();
     } catch (err) {
@@ -429,7 +455,7 @@ export const PanelPage = () => {
       onProblemChange={(problemId) => setSelectedProblemId(problemId)}
       roomStatus={roomStatus}
       roomError={roomError}
-      onEvaluate={livekitData ? handleEvaluate : undefined}
+      onEvaluate={livekitData && allowInterviewerResults ? handleEvaluate : undefined}
       onFinish={livekitData ? handleFinish : undefined}
     >
       <Allotment 

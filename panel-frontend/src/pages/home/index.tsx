@@ -80,6 +80,7 @@ export const HomePage = () => {
         state: {
           inviteToken: joinInvite.token,
           testName: testInfo.testName,
+          allowInterviewerResults: testInfo.allowInterviewerResults ?? true,
           problemSummaries: testInfo.problems,
           selectedProblemId: firstProblemId,
           livekit,

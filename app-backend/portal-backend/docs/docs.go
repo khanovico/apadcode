@@ -2987,6 +2987,10 @@ const docTemplate = `{
                 "inviteCode": {
                     "type": "string"
                 },
+                "result": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
                 "status": {
                     "type": "string"
                 },
@@ -3041,6 +3045,9 @@ const docTemplate = `{
         "candidateinvite.candidateInviteTestResponse": {
             "type": "object",
             "properties": {
+                "allowInterviewerResults": {
+                    "type": "boolean"
+                },
                 "problems": {
                     "type": "array",
                     "items": {
@@ -3212,51 +3219,37 @@ const docTemplate = `{
                 }
             }
         },
-        "panel.EvaluationMetrics": {
+        "panel.EvaluationCriterion": {
             "type": "object",
             "properties": {
-                "code_quality": {
-                    "description": "0-5",
-                    "type": "number"
-                },
-                "code_quality_reason": {
+                "description": {
                     "type": "string"
                 },
-                "communication": {
-                    "description": "0-5",
-                    "type": "number"
-                },
-                "communication_reason": {
+                "id": {
                     "type": "string"
                 },
-                "problem_solving": {
-                    "description": "0-5",
-                    "type": "number"
-                },
-                "problem_solving_reason": {
+                "name": {
                     "type": "string"
                 },
-                "problem_understanding": {
-                    "description": "0-5",
-                    "type": "number"
-                },
-                "problem_understanding_reason": {
+                "reason": {
                     "type": "string"
                 },
-                "technical_knowledge": {
-                    "description": "0-5",
+                "score": {
                     "type": "number"
-                },
-                "technical_knowledge_reason": {
-                    "type": "string"
                 }
             }
         },
         "panel.EvaluationResponse": {
             "type": "object",
             "properties": {
-                "metrics": {
-                    "$ref": "#/definitions/panel.EvaluationMetrics"
+                "criteria": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/panel.EvaluationCriterion"
+                    }
+                },
+                "overall_score": {
+                    "type": "number"
                 },
                 "summary": {
                     "type": "string"

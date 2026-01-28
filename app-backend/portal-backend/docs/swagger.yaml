@@ -128,6 +128,9 @@ definitions:
         type: string
       inviteCode:
         type: string
+      result:
+        additionalProperties: true
+        type: object
       status:
         type: string
       testId:
@@ -163,6 +166,8 @@ definitions:
     type: object
   candidateinvite.candidateInviteTestResponse:
     properties:
+      allowInterviewerResults:
+        type: boolean
       problems:
         items:
           $ref: '#/definitions/candidateinvite.candidateInviteTestProblem'
@@ -274,38 +279,27 @@ definitions:
       totalPages:
         type: integer
     type: object
-  panel.EvaluationMetrics:
+  panel.EvaluationCriterion:
     properties:
-      code_quality:
-        description: 0-5
-        type: number
-      code_quality_reason:
+      description:
         type: string
-      communication:
-        description: 0-5
-        type: number
-      communication_reason:
+      id:
         type: string
-      problem_solving:
-        description: 0-5
-        type: number
-      problem_solving_reason:
+      name:
         type: string
-      problem_understanding:
-        description: 0-5
-        type: number
-      problem_understanding_reason:
+      reason:
         type: string
-      technical_knowledge:
-        description: 0-5
+      score:
         type: number
-      technical_knowledge_reason:
-        type: string
     type: object
   panel.EvaluationResponse:
     properties:
-      metrics:
-        $ref: '#/definitions/panel.EvaluationMetrics'
+      criteria:
+        items:
+          $ref: '#/definitions/panel.EvaluationCriterion'
+        type: array
+      overall_score:
+        type: number
       summary:
         type: string
     type: object
