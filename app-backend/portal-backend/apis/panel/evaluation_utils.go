@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/apadlab/portal-backend/pkg/evaluation"
@@ -50,13 +51,15 @@ func tryBuildEvaluationResponse(result map[string]interface{}) (EvaluationRespon
 		return resp, false
 	}
 
-	items, ok := rawCriteria.([]interface{})
-	if !ok {
+	rv := reflect.ValueOf(rawCriteria)
+	if rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
 		return resp, false
 	}
-	resp.Criteria = make([]EvaluationCriterion, 0, len(items))
-	for _, item := range items {
-		m, ok := item.(map[string]interface{})
+
+	resp.Criteria = make([]EvaluationCriterion, 0, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		item := rv.Index(i).Interface()
+		m, ok := asStringInterfaceMap(item)
 		if !ok {
 			continue
 		}
@@ -72,4 +75,25 @@ func tryBuildEvaluationResponse(result map[string]interface{}) (EvaluationRespon
 	resp.Summary = utils.ToString(result["summary"])
 	resp.OverallScore = utils.ToFloat64(result["overall_score"])
 	return resp, true
+}
+
+func asStringInterfaceMap(v interface{}) (map[string]interface{}, bool) {
+	if m, ok := v.(map[string]interface{}); ok {
+		return m, true
+	}
+
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Map {
+		return nil, false
+	}
+	if rv.Type().Key().Kind() != reflect.String {
+		return nil, false
+	}
+
+	out := make(map[string]interface{}, rv.Len())
+	iter := rv.MapRange()
+	for iter.Next() {
+		out[iter.Key().String()] = iter.Value().Interface()
+	}
+	return out, true
 }

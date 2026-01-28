@@ -11,14 +11,16 @@ Required env:
 
 Optional env:
     GREETER_VOICE (default: "marin")
-    MONGO_CONN_STR (for transcript storage)
-    MONGO_DB_NAME (default: "portal")
+    MONGO_CONN_STR (for updating candidate_invites)
+    AWS_REGION / AWS_DEFAULT_REGION, AWS_S3_BUCKET / S3_BUCKET (for transcript upload)
+    AWS_ENDPOINT_URL, AWS_S3_FORCE_PATH_STYLE (optional; for MinIO/local S3)
 """
 
 import asyncio
 import json
 import logging
 import os
+import sys
 from datetime import datetime
 
 from livekit import agents
@@ -26,16 +28,20 @@ from livekit.agents import JobContext, WorkerOptions, cli
 from livekit.agents.voice import AgentSession
 from livekit.plugins import openai, silero
 
+from bson import ObjectId
+
 from core.mongo.client import MongoClient
 from core.transcript.formatter import TranscriptFormatter
-from core.transcript.storage import TranscriptStorage
+from core.s3.client import create_s3_client, load_s3_config, upload_json_file
 from agent.greeter.agent import GreeterAgent
 from agent.evaluator.agent import EvaluatorAgent
 
 logger = logging.getLogger(__name__)
 DEFAULT_VOICE = os.getenv("GREETER_VOICE", "marin")
 
-_transcript_storage: TranscriptStorage | None = None
+_mongo_client: MongoClient | None = None
+_s3_client = None
+_s3_bucket: str | None = None
 
 
 async def accept_all_jobs(job_request):
@@ -45,14 +51,79 @@ async def accept_all_jobs(job_request):
     await job_request.accept()
 
 
+def _ensure_mongo_initialized() -> None:
+    global _mongo_client
+    if _mongo_client and _mongo_client.is_connected():
+        return
+    _mongo_client = MongoClient.create()
+
+
+def _ensure_s3_initialized() -> None:
+    global _s3_client, _s3_bucket
+    if _s3_client and _s3_bucket:
+        return
+    cfg = load_s3_config()
+    _s3_client = create_s3_client(cfg)
+    _s3_bucket = cfg.bucket
+
+
+def _update_invite_after_transcript_upload(
+    *,
+    workspace_id: str,
+    invite_id: str,
+    room_name: str,
+    transcript_uri: str,
+) -> None:
+    _ensure_mongo_initialized()
+
+    coll = _mongo_client.database["candidate_invites"]
+    now = datetime.utcnow()
+    res = coll.update_one(
+        {"_id": ObjectId(invite_id), "workspaceId": ObjectId(workspace_id)},
+        {
+            "$set": {
+                "status": "evaluating",
+                "transcript": transcript_uri,
+                "roomName": room_name,
+                "updatedAt": now,
+            }
+        },
+    )
+    if res.matched_count == 0:
+        raise RuntimeError("candidate_invites doc not found for transcript update")
+
+
+def _mark_invite_failed(*, workspace_id: str, invite_id: str, stage: str, message: str) -> None:
+    try:
+        _ensure_mongo_initialized()
+    except Exception:
+        return
+
+    coll = _mongo_client.database["candidate_invites"]
+    now = datetime.utcnow()
+    coll.update_one(
+        {"_id": ObjectId(invite_id), "workspaceId": ObjectId(workspace_id)},
+        {
+            "$set": {
+                "status": "failed",
+                "result": {
+                    "error": {
+                        "stage": stage,
+                        "message": message,
+                        "occurred_at": now.isoformat() + "Z",
+                    }
+                },
+                "updatedAt": now,
+            }
+        },
+    )
+
+
 async def save_transcript(ctx: JobContext, session: AgentSession, problem_data: dict | None, final_code: str | None = None, code_language: str | None = None) -> None:
-    """Save transcript when room closes."""
+    """On session close: upload transcript to S3 and mark invite as evaluating."""
     try:
         room_name = ctx.room.name if ctx.room else "unknown"
-        
-        if not _transcript_storage:
-            logger.warning("Transcript storage not initialized, skipping transcript save")
-            return
+        _ensure_s3_initialized()
 
         formatted_transcript = TranscriptFormatter.format_transcript(
             session.history,
@@ -66,32 +137,82 @@ async def save_transcript(ctx: JobContext, session: AgentSession, problem_data: 
         if code_language:
             formatted_transcript["code_language"] = code_language
 
-        success = _transcript_storage.save_transcript(formatted_transcript, room_name)
-        if success:
-            logger.info(f"Transcript saved successfully for room: {room_name}")
-        else:
-            logger.warning(f"Failed to save transcript for room: {room_name}")
+        # Persist room/session identifiers for reliable retrieval from portal-backend.
+        if problem_data:
+            workspace_id = problem_data.get("workspace_id")
+            invite_id = problem_data.get("invite_id")
+            test_id = problem_data.get("test_id")
+            if workspace_id:
+                formatted_transcript["workspace_id"] = workspace_id
+            if invite_id:
+                formatted_transcript["invite_id"] = invite_id
+            if test_id:
+                formatted_transcript["test_id"] = test_id
+
+        # Mark as final transcript snapshot (portal-backend waits for this).
+        formatted_transcript["final"] = True
+
+        workspace_id = formatted_transcript.get("workspace_id")
+        invite_id = formatted_transcript.get("invite_id")
+        if not workspace_id or not invite_id:
+            logger.error("Missing workspace_id/invite_id in room metadata; cannot upload transcript or update invite")
+            return
+
+        transcript_text = formatted_transcript.get("text_format", "")
+        if not transcript_text:
+            _mark_invite_failed(
+                workspace_id=workspace_id,
+                invite_id=invite_id,
+                stage="transcript",
+                message="Transcript missing text_format",
+            )
+            return
+
+        ts = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+        key = f"workspaces/{workspace_id}/invites/{invite_id}/transcripts/{room_name}-{ts}.json"
+        upload_json_file(_s3_client, _s3_bucket, key, formatted_transcript)
+
+        transcript_uri = f"s3://{_s3_bucket}/{key}"
+        _update_invite_after_transcript_upload(
+            workspace_id=workspace_id,
+            invite_id=invite_id,
+            room_name=room_name,
+            transcript_uri=transcript_uri,
+        )
+        logger.info(f"Transcript uploaded and invite marked evaluating for room: {room_name}")
     except Exception as e:
-        logger.error(f"Error saving transcript: {e}")
+        try:
+            if problem_data:
+                workspace_id = problem_data.get("workspace_id")
+                invite_id = problem_data.get("invite_id")
+                if workspace_id and invite_id:
+                    _mark_invite_failed(
+                        workspace_id=workspace_id,
+                        invite_id=invite_id,
+                        stage="transcript_upload",
+                        message=str(e),
+                    )
+        except Exception:
+            pass
+        logger.error(f"Error uploading transcript: {e}")
 
 
 async def entrypoint(ctx: JobContext):
     """
     Connect to the room and start with the greeter agent.
     """
-    global _transcript_storage
+    global _mongo_client
     
     room_name = ctx.room.name if ctx.room else "unknown"
     logger.info(f"Interview worker accepted job for room: {room_name}")
 
-    if not _transcript_storage:
-        try:
-            mongo_client = MongoClient.create()
-            _transcript_storage = TranscriptStorage(mongo_client)
-            logger.info("MongoDB connected - transcript storage enabled for this worker")
-        except Exception as e:
-            logger.warning(f"MongoDB connection failed, transcript storage disabled: {e}")
-            _transcript_storage = None
+    # Fail fast: this pipeline requires both Mongo (to update invite) and S3 (to upload transcript).
+    try:
+        _ensure_mongo_initialized()
+        _ensure_s3_initialized()
+    except Exception as e:
+        logger.critical(f"Startup requirement missing (Mongo/S3). Refusing to run job: {e}", exc_info=True)
+        raise
 
     await ctx.connect()
     logger.info(f"Connected to room: {room_name}")
@@ -252,7 +373,7 @@ async def entrypoint(ctx: JobContext):
 
 
 def main():
-    global _transcript_storage
+    global _mongo_client, _s3_client, _s3_bucket
 
     print("\n" + "=" * 50)
     print("LIVEKIT INTERVIEW STARTER WORKER")
@@ -261,12 +382,20 @@ def main():
     print(f"Voice: {DEFAULT_VOICE}")
 
     try:
-        mongo_client = MongoClient.create()
-        _transcript_storage = TranscriptStorage(mongo_client)
-        print("MongoDB connected - transcript storage enabled")
+        _ensure_mongo_initialized()
+        print("MongoDB connected - invite updates enabled")
     except Exception as e:
-        logger.warning(f"MongoDB connection failed, transcript storage disabled: {e}")
-        print("MongoDB not connected - transcript storage disabled")
+        logger.critical(f"MongoDB connection failed. Refusing to start: {e}", exc_info=True)
+        print("MongoDB not connected - refusing to start")
+        sys.exit(1)
+
+    try:
+        _ensure_s3_initialized()
+        print(f"S3 configured - bucket: {_s3_bucket}")
+    except Exception as e:
+        logger.critical(f"S3 configuration failed. Refusing to start: {e}", exc_info=True)
+        print("S3 not configured - refusing to start")
+        sys.exit(1)
 
     print("\nWaiting for incoming rooms...\n")
 

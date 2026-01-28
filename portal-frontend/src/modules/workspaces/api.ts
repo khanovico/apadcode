@@ -106,7 +106,7 @@ export type CandidateInvite = {
   testId: string
   candidateEmail: string
   inviteCode: string
-  status: 'pending' | 'sent' | 'in_progress' | 'finished' | 'failed' | 'cancelled'
+  status: 'pending' | 'sent' | 'in_progress' | 'evaluating' | 'finished' | 'failed' | 'cancelled'
   result?: {
     overall_score?: number
     criteria?: { id: string; score: number }[]

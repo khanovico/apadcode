@@ -13,10 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"github.com/livekit/protocol/livekit"
-	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
-	mongodriver "go.mongodb.org/mongo-driver/mongo"
-	"go.mongodb.org/mongo-driver/mongo/options"
 
 	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/problem"
@@ -27,7 +24,6 @@ import (
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
-	"github.com/apadlab/portal-backend/pkg/mongo"
 	"github.com/apadlab/portal-backend/utils"
 )
 
@@ -127,7 +123,18 @@ func Join(w http.ResponseWriter, r *http.Request) {
 	}
 
 	apiProblem := convertToJoinProblem(p)
-	problemJSON, err := json.Marshal(apiProblem)
+	metadata := struct {
+		JoinProblem
+		WorkspaceID string `json:"workspace_id"`
+		InviteID    string `json:"invite_id"`
+		TestID      string `json:"test_id"`
+	}{
+		JoinProblem: apiProblem,
+		WorkspaceID: workspaceID.Hex(),
+		InviteID:    inviteID.Hex(),
+		TestID:      testID.Hex(),
+	}
+	problemJSON, err := json.Marshal(metadata)
 	if err != nil {
 		log4v.WithError(err).WithField("problem_id", joinReq.ProblemID).Error("Failed to marshal problem to JSON")
 		httputil.RespondError(w, http.StatusInternalServerError, "Failed to serialize problem")
@@ -159,6 +166,10 @@ func Join(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log4v.WithField("room", roomName).WithField("problem_id", joinReq.ProblemID).Info("LiveKit room created successfully")
+
+	if err := candidateinvite.UpdateRoomName(ctx, inviteID, workspaceID, roomName); err != nil {
+		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).WithField("room", roomName).Warn("Failed to store invite room name")
+	}
 
 	at, err := lksdkpkg.CreateAccessToken(participantIdentity, roomName)
 	if err != nil {
@@ -250,28 +261,60 @@ func GetTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	db := mongo.GetDatabase()
-	collection := db.Collection("transcripts")
-
-	var transcript bson.M
-	err := collection.FindOne(
-		ctx,
-		bson.M{"room_name": roomName},
-		options.FindOne().SetSort(bson.M{"saved_at": -1}),
-	).Decode(&transcript)
-
-	if err == mongodriver.ErrNoDocuments {
-		httputil.RespondError(w, http.StatusNotFound, "Transcript not found")
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
 		return
 	}
+
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
 	if err != nil {
-		log4v.WithError(err).WithField("room", roomName).Error("Failed to retrieve transcript")
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to retrieve transcript")
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
+		return
+	}
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
 		return
 	}
 
-	delete(transcript, "_id")
-	httputil.RespondJSON(w, http.StatusOK, transcript)
+	inv, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch invite")
+		return
+	}
+	if inv == nil {
+		httputil.RespondError(w, http.StatusNotFound, "invite not found")
+		return
+	}
+	if inv.RoomName != "" && inv.RoomName != roomName {
+		httputil.RespondError(w, http.StatusBadRequest, "room name mismatch")
+		return
+	}
+	if inv.Transcript == "" {
+		httputil.RespondError(w, http.StatusNotFound, "Transcript not available")
+		return
+	}
+
+	bucket, key, err := utils.ParseS3URI(inv.Transcript)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "Invalid transcript pointer")
+		return
+	}
+	_ = bucket
+	raw, err := utils.DownloadS3Object(ctx, key, 10<<20)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to download transcript")
+		return
+	}
+
+	var payload map[string]interface{}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to parse transcript")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, payload)
 }
 
 // EvaluateTranscript godoc
@@ -338,6 +381,14 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	effectiveRoomName := roomName
+	if inv.RoomName != "" && inv.RoomName != roomName {
+		log4v.WithField("invite", inviteCtx.InviteID).WithField("requested_room", roomName).WithField("stored_room", inv.RoomName).Warn("Room name mismatch for evaluation; using stored room name")
+		effectiveRoomName = inv.RoomName
+	}
+
+	log4v.WithField("invite", inviteCtx.InviteID).WithField("workspace", inviteCtx.WorkspaceID).WithField("test", inviteCtx.TestID).WithField("room", effectiveRoomName).Debug("Evaluation context resolved")
+
 	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
 	if err != nil {
 		log4v.WithError(err).WithField("test_id", inviteCtx.TestID).Error("Failed to fetch test for evaluation")
@@ -361,128 +412,154 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// If we already failed, avoid re-running evaluation by default.
-	if inv.Status == candidateinvite.StatusFailed && inv.Result != nil {
-		stage := ""
-		if rawErr, ok := inv.Result["error"]; ok {
-			if m, ok := rawErr.(map[string]interface{}); ok {
-				stage = utils.ToString(m["stage"])
-			}
+	_ = lksdkpkg.DeleteRoom(ctx, effectiveRoomName)
+
+	waitMax := 240
+	waitDelay := 500 * time.Millisecond
+	for attempt := 0; attempt < waitMax; attempt++ {
+		latest, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
+		if err == nil && latest != nil {
+			inv = latest
 		}
-		// "transcript_not_found" is often a timing race; allow retry on subsequent calls.
-		if stage != "transcript_not_found" {
+
+		if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
 			if !test.AllowInterviewerResult {
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-			msg := "Evaluation previously failed"
-			if stage != "" {
-				msg = fmt.Sprintf("Evaluation previously failed (%s)", stage)
+			if resp, ok := tryBuildEvaluationResponse(inv.Result); ok {
+				httputil.RespondJSON(w, http.StatusOK, resp)
+				return
 			}
-			httputil.RespondError(w, http.StatusInternalServerError, msg)
+			httputil.RespondError(w, http.StatusInternalServerError, "Evaluation finished but result is unreadable")
 			return
 		}
-		if !test.AllowInterviewerResult {
-			w.WriteHeader(http.StatusNoContent)
+		if inv.Status == candidateinvite.StatusFailed {
+			httputil.RespondError(w, http.StatusInternalServerError, "Evaluation failed")
 			return
 		}
-	}
-
-	_ = lksdkpkg.DeleteRoom(ctx, roomName)
-
-	db := mongo.GetDatabase()
-	collection := db.Collection("transcripts")
-
-	var transcript bson.M
-	maxAttempts := 120
-	delay := 500 * time.Millisecond
-	foundFromMongo := false
-	transcriptText := ""
-
-	for attempt := 0; attempt < maxAttempts; attempt++ {
-		err := collection.FindOne(
-			ctx,
-			bson.M{"room_name": roomName},
-			options.FindOne().SetSort(bson.M{"saved_at": -1}),
-		).Decode(&transcript)
-
-		if err == nil {
-			log4v.WithField("room", roomName).WithField("attempt", attempt+1).Info("Transcript found")
-			foundFromMongo = true
+		if inv.Status == candidateinvite.StatusEvaluating && inv.Transcript != "" {
 			break
 		}
+		time.Sleep(waitDelay)
+	}
 
-		if err != mongodriver.ErrNoDocuments {
-			log4v.WithError(err).WithField("room", roomName).Error("Failed to retrieve transcript")
-			httputil.RespondError(w, http.StatusInternalServerError, "Failed to retrieve transcript")
-			return
-		}
+	if inv.Status != candidateinvite.StatusEvaluating || inv.Transcript == "" {
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "wait_evaluating_timeout",
+				"message":     "Timed out waiting for transcript upload",
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed, "failed")
+		httputil.RespondError(w, http.StatusGatewayTimeout, "Timed out waiting for transcript upload")
+		return
+	}
 
-		if attempt < maxAttempts-1 {
-			log4v.WithField("room", roomName).WithField("attempt", attempt+1).Debug("Transcript not found yet, waiting...")
-			time.Sleep(delay)
-		} else {
-			if inv.Transcript != "" {
-				if text, err := utils.DownloadTranscriptTextFromS3(ctx, inv.Transcript); err == nil && strings.TrimSpace(text) != "" {
-					log4v.WithField("room", roomName).Info("Transcript loaded from S3 pointer")
-					transcriptText = text
-					break
-				} else if err != nil {
-					log4v.WithError(err).WithField("room", roomName).Warn("Failed to load transcript from S3 pointer")
-				}
+	acquired, err := candidateinvite.TryStartEvaluation(ctx, inviteID, workspaceID, effectiveRoomName)
+	if err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to start evaluation")
+		return
+	}
+	if !acquired {
+		// Someone else is evaluating; wait for completion and return cached result.
+		for attempt := 0; attempt < waitMax; attempt++ {
+			latest, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
+			if err == nil && latest != nil {
+				inv = latest
 			}
-			log4v.WithField("room", roomName).Error("Transcript not found after all retry attempts")
-			_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
-				"error": map[string]interface{}{
-					"stage":       "transcript_not_found",
-					"message":     "Transcript not found after waiting",
-					"occurred_at": time.Now().UTC().Format(time.RFC3339),
-				},
-			}, candidateinvite.StatusFailed)
-			httputil.RespondError(w, http.StatusNotFound, "Transcript not found - it may not have been saved yet. Please try again in a moment.")
-			return
+			if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
+				if !test.AllowInterviewerResult {
+					w.WriteHeader(http.StatusNoContent)
+					return
+				}
+				if resp, ok := tryBuildEvaluationResponse(inv.Result); ok {
+					httputil.RespondJSON(w, http.StatusOK, resp)
+					return
+				}
+				httputil.RespondError(w, http.StatusInternalServerError, "Evaluation finished but result is unreadable")
+				return
+			}
+			if inv.Status == candidateinvite.StatusFailed {
+				httputil.RespondError(w, http.StatusInternalServerError, "Evaluation failed")
+				return
+			}
+			time.Sleep(waitDelay)
 		}
+		httputil.RespondError(w, http.StatusAccepted, "Evaluation in progress; please retry")
+		return
 	}
 
-	if transcriptText == "" && foundFromMongo {
-		transcriptText = utils.GetStringFromMap(transcript, "text_format")
+	transcriptURI := inv.Transcript
+	defer func() {
+		if transcriptURI == "" {
+			return
+		}
+		_ = utils.DeleteS3ObjectFromURI(ctx, transcriptURI)
+		_ = candidateinvite.UpdateTranscript(ctx, inviteID, workspaceID, "")
+	}()
+
+	_, key, err := utils.ParseS3URI(transcriptURI)
+	if err != nil {
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "transcript_pointer",
+				"message":     err.Error(),
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed, "failed")
+		httputil.RespondError(w, http.StatusInternalServerError, "Invalid transcript pointer")
+		return
 	}
-	if strings.TrimSpace(transcriptText) == "" {
-		_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
+
+	raw, err := utils.DownloadS3Object(ctx, key, 10<<20)
+	if err != nil {
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "transcript_download",
+				"message":     err.Error(),
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed, "failed")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to download transcript")
+		return
+	}
+
+	var transcriptPayload struct {
+		TextFormat    string                 `json:"text_format"`
+		Problem       map[string]interface{} `json:"problem"`
+		FinalCode     string                 `json:"final_code"`
+		CodeLanguage  string                 `json:"code_language"`
+	}
+	if err := json.Unmarshal(raw, &transcriptPayload); err != nil {
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "transcript_parse",
+				"message":     err.Error(),
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed, "failed")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to parse transcript")
+		return
+	}
+
+	if strings.TrimSpace(transcriptPayload.TextFormat) == "" {
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
 			"error": map[string]interface{}{
 				"stage":       "transcript",
 				"message":     "Transcript missing text_format",
 				"occurred_at": time.Now().UTC().Format(time.RFC3339),
 			},
-		}, candidateinvite.StatusFailed)
+		}, candidateinvite.StatusFailed, "failed")
 		httputil.RespondError(w, http.StatusInternalServerError, "Transcript is missing conversation text")
 		return
 	}
 
-	if foundFromMongo && inv.Transcript == "" {
-		transcriptKey, err := utils.PersistTranscriptToS3(ctx, workspaceID.Hex(), inviteID.Hex(), roomName, transcriptText)
-		if err != nil {
-			_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
-				"error": map[string]interface{}{
-					"stage":       "transcript_upload",
-					"message":     err.Error(),
-					"occurred_at": time.Now().UTC().Format(time.RFC3339),
-				},
-			}, candidateinvite.StatusFailed)
-			httputil.RespondError(w, http.StatusInternalServerError, "Failed to persist transcript")
-			return
-		}
-
-		if err := candidateinvite.UpdateTranscript(ctx, inviteID, workspaceID, transcriptKey); err != nil {
-			log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Warn("Failed to update invite transcript key")
-		}
-	}
-
-	transcriptData := &evaluation.TranscriptData{ConversationText: transcriptText}
-	if foundFromMongo {
-		transcriptData.Problem = utils.GetMapFromMap(transcript, "problem")
-		transcriptData.FinalCode = utils.GetStringFromMap(transcript, "final_code")
-		transcriptData.CodeLanguage = utils.GetStringFromMap(transcript, "code_language")
+	transcriptData := &evaluation.TranscriptData{
+		ConversationText: transcriptPayload.TextFormat,
+		Problem:          transcriptPayload.Problem,
+		FinalCode:        transcriptPayload.FinalCode,
+		CodeLanguage:     transcriptPayload.CodeLanguage,
 	}
 
 	cfg, err := testconfig.FindByWorkspaceID(ctx, workspaceID)
@@ -501,6 +578,13 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 
 	evaluator := evaluation.NewEvaluator()
 	if !evaluator.IsAvailable() {
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "evaluation",
+				"message":     "Evaluation service not available (OpenAI not configured)",
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed, "failed")
 		httputil.RespondError(w, http.StatusServiceUnavailable, "Evaluation service not available (OpenAI not configured)")
 		return
 	}
@@ -515,15 +599,15 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		log4v.WithError(evalErr).WithField("room", roomName).WithField("attempt", attempt).Warn("Evaluation attempt failed")
 	}
 	if evalErr != nil {
-		log4v.WithError(evalErr).WithField("room", roomName).Error("Failed to evaluate transcript")
-		_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
+		log4v.WithError(evalErr).WithField("room", effectiveRoomName).Error("Failed to evaluate transcript")
+		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
 			"error": map[string]interface{}{
 				"stage":       "evaluation",
 				"message":     evalErr.Error(),
 				"attempts":    3,
 				"occurred_at": time.Now().UTC().Format(time.RFC3339),
 			},
-		}, candidateinvite.StatusFailed)
+		}, candidateinvite.StatusFailed, "failed")
 		httputil.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to evaluate transcript: %v", evalErr))
 		return
 	}
@@ -536,12 +620,8 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		"overall_score": overallScore,
 	}
 
-	if err := candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, storedResult, candidateinvite.StatusFinished); err != nil {
+	if err := candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, storedResult, candidateinvite.StatusFinished, "succeeded"); err != nil {
 		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to store evaluation result")
-	} else {
-		if _, err := collection.DeleteMany(ctx, bson.M{"room_name": roomName}); err != nil {
-			log4v.WithError(err).WithField("room", roomName).Warn("Failed to delete transcript documents after evaluation")
-		}
 	}
 
 	if !test.AllowInterviewerResult {

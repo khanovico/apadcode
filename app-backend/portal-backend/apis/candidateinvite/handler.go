@@ -214,7 +214,7 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 // @Param testId path string true "Test ID"
 // @Param page query int false "Page number (starting at 1)"
 // @Param pageSize query int false "Page size (max 100)"
-// @Param statuses query string false "Comma separated statuses (pending,sent,finished,failed,cancelled)"
+// @Param statuses query string false "Comma separated statuses (pending,sent,in_progress,evaluating,finished,failed,cancelled)"
 // @Param sort query string false "Sort field: candidateEmail, status, createdAt"
 // @Param dir query string false "Sort direction: asc or desc"
 // @Success 200 {object} paginatedCandidateInvitesResponse
@@ -266,16 +266,17 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Parse status filters
 	statuses := []string{}
-	if statusParam := r.URL.Query().Get("statuses"); statusParam != "" {
-		statusList := strings.Split(statusParam, ",")
-		validStatuses := map[string]bool{
-			candidateinvite.StatusPending:    true,
-			candidateinvite.StatusSent:       true,
-			candidateinvite.StatusInProgress: true,
-			candidateinvite.StatusFinished:   true,
-			candidateinvite.StatusFailed:     true,
-			candidateinvite.StatusCancelled:  true,
-		}
+		if statusParam := r.URL.Query().Get("statuses"); statusParam != "" {
+			statusList := strings.Split(statusParam, ",")
+			validStatuses := map[string]bool{
+				candidateinvite.StatusPending:    true,
+				candidateinvite.StatusSent:       true,
+				candidateinvite.StatusInProgress: true,
+				candidateinvite.StatusEvaluating: true,
+				candidateinvite.StatusFinished:   true,
+				candidateinvite.StatusFailed:     true,
+				candidateinvite.StatusCancelled:  true,
+			}
 		for _, s := range statusList {
 			s = strings.TrimSpace(s)
 			if validStatuses[s] {

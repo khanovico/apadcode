@@ -20,6 +20,7 @@ const STATUS_OPTIONS = [
   { label: 'Pending', value: 'pending' },
   { label: 'Sent', value: 'sent' },
   { label: 'In Progress', value: 'in_progress' },
+  { label: 'Evaluating', value: 'evaluating' },
   { label: 'Finished', value: 'finished' },
   { label: 'Failed', value: 'failed' },
   { label: 'Cancelled', value: 'cancelled' },
@@ -81,6 +82,8 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         return 'chip'
       case 'in_progress':
         return 'chip'
+      case 'evaluating':
+        return 'chip'
       case 'failed':
         return 'chip subtle'
       case 'cancelled':
@@ -100,6 +103,8 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         return 'Sent'
       case 'in_progress':
         return 'In Progress'
+      case 'evaluating':
+        return 'Evaluating'
       case 'finished':
         return 'Finished'
       case 'failed':

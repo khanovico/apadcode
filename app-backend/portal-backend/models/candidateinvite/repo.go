@@ -287,3 +287,62 @@ func UpdateTranscript(ctx context.Context, id primitive.ObjectID, workspaceID pr
 	})
 	return err
 }
+
+func UpdateRoomName(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, roomName string) error {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	_, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}, bson.M{
+		"$set": bson.M{
+			"roomName":   roomName,
+			"updatedAt":  time.Now().UTC(),
+		},
+	})
+	return err
+}
+
+func TryStartEvaluation(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, roomName string) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	now := time.Now().UTC()
+	res, err := coll.UpdateOne(ctx, bson.M{
+		"_id":              id,
+		"workspaceId":      workspaceID,
+		"status":           StatusEvaluating,
+		"evaluationStatus": bson.M{"$ne": "running"},
+	}, bson.M{
+		"$set": bson.M{
+			"evaluationStatus":    "running",
+			"evaluationRoomName":  roomName,
+			"evaluationStartedAt": now,
+			"updatedAt":           now,
+		},
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.ModifiedCount > 0, nil
+}
+
+func UpdateResultStatusAndEvaluation(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, result map[string]interface{}, inviteStatus string, evaluationStatus string) error {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	update := bson.M{
+		"updatedAt": time.Now().UTC(),
+	}
+	if inviteStatus != "" {
+		update["status"] = inviteStatus
+	}
+	if evaluationStatus != "" {
+		update["evaluationStatus"] = evaluationStatus
+	}
+	if result != nil {
+		update["result"] = result
+	}
+	_, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}, bson.M{
+		"$set": update,
+	})
+	return err
+}

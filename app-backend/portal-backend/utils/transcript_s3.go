@@ -41,31 +41,59 @@ func PersistTranscriptToS3(ctx context.Context, workspaceID string, inviteID str
 }
 
 func DownloadTranscriptTextFromS3(ctx context.Context, uri string) (string, error) {
-	trimmed := strings.TrimSpace(uri)
-	if !strings.HasPrefix(trimmed, "s3://") {
-		return "", fmt.Errorf("unsupported transcript uri: %s", uri)
-	}
-	rest := strings.TrimPrefix(trimmed, "s3://")
-	parts := strings.SplitN(rest, "/", 2)
-	if len(parts) != 2 {
-		return "", fmt.Errorf("invalid transcript s3 uri: %s", uri)
-	}
-	key := parts[1]
-
-	rc, err := s3.DownloadFile(ctx, key)
+	_, key, err := ParseS3URI(uri)
 	if err != nil {
 		return "", err
 	}
-	defer rc.Close()
-
-	const maxBytes = 5 << 20 // 5MB
-	b, err := io.ReadAll(io.LimitReader(rc, maxBytes+1))
+	b, err := DownloadS3Object(ctx, key, 5<<20)
 	if err != nil {
 		return "", err
-	}
-	if len(b) > maxBytes {
-		return "", fmt.Errorf("transcript too large")
 	}
 	return string(b), nil
 }
 
+func ParseS3URI(uri string) (bucket string, key string, err error) {
+	trimmed := strings.TrimSpace(uri)
+	if !strings.HasPrefix(trimmed, "s3://") {
+		return "", "", fmt.Errorf("unsupported s3 uri: %s", uri)
+	}
+	rest := strings.TrimPrefix(trimmed, "s3://")
+	parts := strings.SplitN(rest, "/", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return "", "", fmt.Errorf("invalid s3 uri: %s", uri)
+	}
+	return parts[0], parts[1], nil
+}
+
+func DownloadS3Object(ctx context.Context, key string, maxBytes int64) ([]byte, error) {
+	rc, err := s3.DownloadFile(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+
+	limit := maxBytes
+	if limit <= 0 {
+		limit = 5 << 20
+	}
+	b, err := io.ReadAll(io.LimitReader(rc, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("s3 object too large")
+	}
+	return b, nil
+}
+
+func DeleteS3ObjectFromURI(ctx context.Context, uri string) error {
+	bucket, key, err := ParseS3URI(uri)
+	if err != nil {
+		return err
+	}
+	// Prevent accidental deletion in a different bucket than configured.
+	if bucket != "" && s3.GetBucketName() != "" && bucket != s3.GetBucketName() {
+		return fmt.Errorf("bucket mismatch: %s", bucket)
+	}
+	return s3.DeleteFile(ctx, key)
+}
