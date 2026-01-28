@@ -14,6 +14,7 @@ type candidateInviteResponse struct {
 	InviteCode     string             `json:"inviteCode"`
 	Status         string             `json:"status"`
 	Result         map[string]interface{} `json:"result,omitempty"`
+	Transcript     string             `json:"transcript,omitempty"`
 	CreatedAtUnix  int64              `json:"createdAt"`
 	UpdatedAtUnix  int64              `json:"updatedAt"`
 }

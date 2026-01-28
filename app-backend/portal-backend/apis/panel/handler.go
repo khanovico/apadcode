@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"os/exec"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -28,6 +30,7 @@ import (
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/mongo"
+	"github.com/apadlab/portal-backend/pkg/s3"
 )
 
 // Join godoc
@@ -326,6 +329,8 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	_ = lksdkpkg.DeleteRoom(ctx, roomName)
+
 	db := mongo.GetDatabase()
 	collection := db.Collection("transcripts")
 
@@ -361,8 +366,42 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	transcriptText := getStringFromMap(transcript, "text_format")
+	if transcriptText == "" {
+		_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "transcript",
+				"message":     "Transcript missing text_format",
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed)
+		httputil.RespondError(w, http.StatusInternalServerError, "Transcript is missing conversation text")
+		return
+	}
+
+	transcriptKey, err := persistTranscriptToS3(ctx, workspaceID.Hex(), inviteID.Hex(), roomName, transcriptText)
+	if err != nil {
+		_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "transcript_upload",
+				"message":     err.Error(),
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed)
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to persist transcript")
+		return
+	}
+
+	if err := candidateinvite.UpdateTranscript(ctx, inviteID, workspaceID, transcriptKey); err != nil {
+		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Warn("Failed to update invite transcript key")
+	}
+
+	if _, err := collection.DeleteMany(ctx, bson.M{"room_name": roomName}); err != nil {
+		log4v.WithError(err).WithField("room", roomName).Warn("Failed to delete transcript documents after S3 upload")
+	}
+
 	transcriptData := &evaluation.TranscriptData{
-		ConversationText: getStringFromMap(transcript, "text_format"),
+		ConversationText: transcriptText,
 		Problem:          getMapFromMap(transcript, "problem"),
 		FinalCode:        getStringFromMap(transcript, "final_code"),
 		CodeLanguage:     getStringFromMap(transcript, "code_language"),
@@ -402,6 +441,13 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 	result, err := evaluator.Evaluate(ctx, transcriptData, criteria)
 	if err != nil {
 		log4v.WithError(err).WithField("room", roomName).Error("Failed to evaluate transcript")
+		_ = candidateinvite.UpdateResultAndStatus(ctx, inviteID, workspaceID, map[string]interface{}{
+			"error": map[string]interface{}{
+				"stage":       "evaluation",
+				"message":     err.Error(),
+				"occurred_at": time.Now().UTC().Format(time.RFC3339),
+			},
+		}, candidateinvite.StatusFailed)
 		httputil.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to evaluate transcript: %v", err))
 		return
 	}
@@ -428,6 +474,34 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		Summary:      result.Summary,
 		OverallScore: overallScore,
 	})
+}
+
+func persistTranscriptToS3(ctx context.Context, workspaceID string, inviteID string, roomName string, transcriptText string) (string, error) {
+	ts := time.Now().UTC().Format("20060102T150405Z")
+	key := fmt.Sprintf("workspaces/%s/invites/%s/transcripts/%s-%s.txt", workspaceID, inviteID, roomName, ts)
+
+	dir := filepath.Join(os.TempDir(), "apad-portal", "transcripts", workspaceID, inviteID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+
+	localPath := filepath.Join(dir, fmt.Sprintf("%s-%s.txt", roomName, ts))
+	if err := os.WriteFile(localPath, []byte(transcriptText), 0o600); err != nil {
+		return "", err
+	}
+
+	f, err := os.Open(localPath)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+
+	if err := s3.UploadFile(ctx, key, f, "text/plain; charset=utf-8"); err != nil {
+		return "", err
+	}
+
+	_ = os.Remove(localPath)
+	return fmt.Sprintf("s3://%s/%s", s3.GetBucketName(), key), nil
 }
 
 func getStringFromMap(m bson.M, key string) string {

@@ -273,3 +273,17 @@ func UpdateResultAndStatus(ctx context.Context, id primitive.ObjectID, workspace
 	})
 	return err
 }
+
+func UpdateTranscript(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, transcript string) error {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	_, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}, bson.M{
+		"$set": bson.M{
+			"transcript": transcript,
+			"updatedAt":  time.Now().UTC(),
+		},
+	})
+	return err
+}

@@ -23,6 +23,7 @@ type CandidateInvite struct {
 	InviteCode     string             `bson:"inviteCode" json:"inviteCode"`
 	Status         string             `bson:"status" json:"status"`
 	Result         map[string]interface{} `bson:"result,omitempty" json:"result,omitempty"`
+	Transcript     string             `bson:"transcript,omitempty" json:"transcript,omitempty"`
 	CreatedBy      primitive.ObjectID `bson:"createdBy" json:"createdBy"`
 	CreatedAt      time.Time          `bson:"createdAt" json:"createdAt"`
 	UpdatedAt      time.Time          `bson:"updatedAt" json:"updatedAt"`

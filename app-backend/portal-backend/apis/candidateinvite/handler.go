@@ -335,6 +335,7 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 			InviteCode:     inv.InviteCode,
 			Status:         inv.Status,
 			Result:         inv.Result,
+			Transcript:     inv.Transcript,
 			CreatedAtUnix:  inv.CreatedAt.Unix(),
 			UpdatedAtUnix:  inv.UpdatedAt.Unix(),
 		})
