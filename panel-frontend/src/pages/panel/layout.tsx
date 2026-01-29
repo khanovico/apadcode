@@ -45,6 +45,18 @@ export const PanelLayout = ({
     }
   };
 
+  const hasProblems = problems.length > 0;
+  const selectedIndex = hasProblems
+    ? problems.findIndex((problem) => problem.id === selectedProblemId)
+    : -1;
+  const safeIndex = selectedIndex >= 0 ? selectedIndex : 0;
+  const currentProblem = hasProblems ? problems[safeIndex] : null;
+  const currentPosition = hasProblems ? safeIndex + 1 : 0;
+  const totalProblems = problems.length;
+  const isFirstProblem = !hasProblems || safeIndex === 0;
+  const isLastProblem = !hasProblems || safeIndex === totalProblems - 1;
+  const canNavigateProblems = Boolean(onProblemChange) && hasProblems;
+
   return (
     <div className="h-screen w-screen flex flex-col bg-gray-900 overflow-hidden">
       <header className="bg-gray-800 border-b border-gray-700 px-6 py-4 flex-shrink-0">
@@ -77,19 +89,36 @@ export const PanelLayout = ({
             </div>
           </div>
           <div className="flex items-center gap-3">
-            {onProblemChange && problems.length > 0 ? (
-              <select
-                value={selectedProblemId}
-                onChange={(e) => onProblemChange(e.target.value)}
-                disabled={isLoading}
-                className="px-3 py-2 bg-gray-700 text-white rounded-md text-sm font-medium border border-gray-600 hover:bg-gray-600 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {problems.map((problem) => (
-                  <option key={problem.id} value={problem.id}>
-                    {problem.title}
-                  </option>
-                ))}
-              </select>
+            {canNavigateProblems ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!onProblemChange || isFirstProblem) return;
+                    onProblemChange(problems[safeIndex - 1].id);
+                  }}
+                  disabled={isLoading || isFirstProblem}
+                  aria-label="Previous problem"
+                  className="px-2 py-1 bg-gray-700 text-white rounded-md text-sm font-medium border border-gray-600 hover:bg-gray-600 disabled:bg-gray-600 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {'<'}
+                </button>
+                <span className="text-sm font-medium text-gray-100 whitespace-nowrap">
+                  {currentProblem ? currentProblem.title : 'Problem'} ({currentPosition}/{totalProblems})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!onProblemChange || isLastProblem) return;
+                    onProblemChange(problems[safeIndex + 1].id);
+                  }}
+                  disabled={isLoading || isLastProblem}
+                  aria-label="Next problem"
+                  className="px-2 py-1 bg-gray-700 text-white rounded-md text-sm font-medium border border-gray-600 hover:bg-gray-600 disabled:bg-gray-600 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  {'>'}
+                </button>
+              </div>
             ) : null}
             {onLanguageChange && (
               <select
