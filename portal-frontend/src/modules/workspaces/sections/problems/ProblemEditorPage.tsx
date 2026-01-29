@@ -11,6 +11,7 @@ import Dropdown from '@ui/components/Dropdown'
 import Icon from '@ui/components/Icon'
 import IconButton from '@ui/components/IconButton'
 import { useToast } from '@ui/components/ToastContext'
+import ProblemLanguagesSection from './components/ProblemLanguagesSection'
 import ProblemPreview from './components/ProblemPreview'
 import SamplesEditor from './components/SamplesEditor'
 import TagInput from './components/TagInput'
@@ -46,11 +47,16 @@ const ProblemEditorPage = () => {
     outputSpec,
     constraints,
     samples,
+    languageCodes,
+    activeLanguage,
+    filledLanguages,
+    hasValidSample,
     saving,
     publishing,
     loading,
     preview,
     hasChanges,
+    languageOptions,
     setTitle,
     setDifficulty,
     setTagInput,
@@ -59,6 +65,8 @@ const ProblemEditorPage = () => {
     setInputSpec,
     setOutputSpec,
     setConstraints,
+    setActiveLanguage,
+    setLanguageCode,
     addTag,
     removeTag,
     addSample,
@@ -116,8 +124,10 @@ const ProblemEditorPage = () => {
   const showSave = hasChanges
 
   const actionsDisabled = saving || publishing
+  const publishDisabled = actionsDisabled || !hasValidSample
   const publishLabel = publishing ? 'Publishing…' : 'Publish'
   const saveLabel = saving ? 'Saving…' : 'Save draft'
+  const publishTooltip = !hasValidSample ? 'Add at least one input/output sample before publishing.' : ''
 
   return (
     <div className="panel">
@@ -157,20 +167,22 @@ const ProblemEditorPage = () => {
               Back to list
             </Link>
             {showPublish ? (
-              <Button
-                className="small"
-                variant="success"
-                onClick={() => {
-                  if (isNew) {
-                    handlePublish(false)
-                  } else {
-                    setConfirmAction('publish')
-                  }
-                }}
-                disabled={actionsDisabled}
-              >
-                {publishLabel}
-              </Button>
+              <span title={publishTooltip}>
+                <Button
+                  className="small"
+                  variant="success"
+                  onClick={() => {
+                    if (isNew) {
+                      handlePublish(false)
+                    } else {
+                      setConfirmAction('publish')
+                    }
+                  }}
+                  disabled={publishDisabled}
+                >
+                  {publishLabel}
+                </Button>
+              </span>
             ) : null}
             {showSave ? (
               <Button
@@ -295,6 +307,16 @@ const ProblemEditorPage = () => {
             />
           </label>
 
+          <ProblemLanguagesSection
+            isReadOnly={actionsDisabled}
+            languageOptions={languageOptions}
+            activeLanguage={activeLanguage}
+            code={languageCodes[activeLanguage] || ''}
+            filledLanguages={filledLanguages}
+            onLanguageChange={setActiveLanguage}
+            onCodeChange={(value) => setLanguageCode(activeLanguage, value)}
+          />
+
           <SamplesEditor samples={samples} onAdd={addSample} onRemove={removeSample} onChange={updateSample} />
         </div>
 
@@ -326,8 +348,8 @@ const ProblemEditorPage = () => {
           await handlePublish(false)
         }}
         onClose={() => setConfirmAction(null)}
-        primaryDisabled={publishing || saving}
-        secondaryDisabled={publishing || saving}
+        primaryDisabled={publishing || saving || !hasValidSample}
+        secondaryDisabled={publishing || saving || !hasValidSample}
       />
       <ConfirmDialog
         open={confirmAction === 'draft'}

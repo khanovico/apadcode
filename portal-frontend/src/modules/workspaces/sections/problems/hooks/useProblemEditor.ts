@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Problem, workspaceApi } from '@modules/workspaces/api'
+import { PROBLEM_LANGUAGE_OPTIONS } from '../constants'
 
 type Sample = { in: string; out: string }
 
@@ -19,10 +20,20 @@ type Snapshot = {
   outputSpec: string
   constraints: string
   samples: Sample[]
+  languages: Array<{ language: string; code: string }>
 }
+
+const LANGUAGE_VALUE_SET = new Set(PROBLEM_LANGUAGE_OPTIONS.map((option) => option.value))
 
 const buildSnapshotFromProblem = (problem: Problem): Snapshot => {
   const mappedSamples = (problem.samples || []).map((s) => ({ in: s.input, out: s.output }))
+  const mappedLanguages = (problem.languages || [])
+    .map((lang) => ({
+      language: lang.language?.trim().toLowerCase() || '',
+      code: lang.code || '',
+    }))
+    .filter((lang) => lang.language && lang.code && lang.code.trim() && LANGUAGE_VALUE_SET.has(lang.language))
+    .sort((a, b) => a.language.localeCompare(b.language))
   return {
     title: problem.title || '',
     difficulty: problem.difficulty || 'medium',
@@ -33,6 +44,7 @@ const buildSnapshotFromProblem = (problem: Problem): Snapshot => {
     outputSpec: problem.outputSpec || '',
     constraints: problem.constraints || '',
     samples: mappedSamples.length > 0 ? mappedSamples : [{ in: '', out: '' }],
+    languages: mappedLanguages,
   }
 }
 
@@ -51,6 +63,8 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
   const [outputSpec, setOutputSpec] = useState('')
   const [constraints, setConstraints] = useState('')
   const [samples, setSamples] = useState<Sample[]>([{ in: '', out: '' }])
+  const [languageCodes, setLanguageCodes] = useState<Record<string, string>>({})
+  const [activeLanguage, setActiveLanguage] = useState(PROBLEM_LANGUAGE_OPTIONS[0]?.value || '')
   const [saving, setSaving] = useState(false)
   const savingRef = useRef(false)
   const [loading, setLoading] = useState(!isNew)
@@ -73,14 +87,23 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
       outputSpec,
       constraints,
       samples,
+      languages: Object.entries(languageCodes)
+        .map(([language, code]) => ({ language, code }))
+        .filter((lang) => lang.language && lang.code && lang.code.trim())
+        .sort((a, b) => a.language.localeCompare(b.language)),
     }),
-    [title, difficulty, tags, timeLimit, description, inputSpec, outputSpec, constraints, samples],
+    [title, difficulty, tags, timeLimit, description, inputSpec, outputSpec, constraints, samples, languageCodes],
   )
 
   const hasChanges = useMemo(() => {
     if (!baseline) return false
     return JSON.stringify(snapshot) !== JSON.stringify(baseline)
   }, [snapshot, baseline])
+
+  const hasValidSample = useMemo(
+    () => samples.some((sample) => sample.in.trim() !== '' && sample.out.trim() !== ''),
+    [samples],
+  )
 
   useEffect(() => {
     if (isNew && !baseline) {
@@ -103,6 +126,14 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
 
   const addSample = () => setSamples((prev) => [...prev, { in: '', out: '' }])
   const removeSample = (idx: number) => setSamples((prev) => prev.filter((_, i) => i !== idx))
+  const setLanguageCode = (language: string, code: string) => {
+    const normalized = language.trim().toLowerCase()
+    if (!normalized || !LANGUAGE_VALUE_SET.has(normalized)) return
+    setLanguageCodes((prev) => ({
+      ...prev,
+      [normalized]: code,
+    }))
+  }
 
   const preview = useMemo(
     () => ({
@@ -119,6 +150,23 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
     [title, difficulty, description, inputSpec, outputSpec, constraints, samples, tags, timeLimit],
   )
 
+  const languagePayload = useMemo(
+    () =>
+      Object.entries(languageCodes)
+        .map(([language, code]) => {
+          const normalizedLanguage = language.trim().toLowerCase()
+          if (!normalizedLanguage || !LANGUAGE_VALUE_SET.has(normalizedLanguage)) {
+            return null
+          }
+          if (!code || !code.trim()) {
+            return null
+          }
+          return { language: normalizedLanguage, code }
+        })
+        .filter((lang): lang is { language: string; code: string } => Boolean(lang)),
+    [languageCodes],
+  )
+
   const payload = () => ({
     title,
     difficulty,
@@ -129,6 +177,7 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
     outputSpec,
     constraints,
     samples: samples.map((s) => ({ input: s.in, output: s.out })),
+    languages: languagePayload,
   })
 
   const saveDraft = async (asNewVersion: boolean) => {
@@ -160,6 +209,10 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
 
   const publish = async (asNewVersion: boolean) => {
     if (publishingRef.current) return null
+    if (!hasValidSample) {
+      onErrorRef.current?.('Add at least one input/output sample before publishing.')
+      return null
+    }
     publishingRef.current = true
     setPublishing(true)
     try {
@@ -203,6 +256,15 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
         setOutputSpec(loaded.outputSpec || '')
         setConstraints(loaded.constraints || '')
         setSamples(loaded.samples.length > 0 ? loaded.samples : [{ in: '', out: '' }])
+        const codeMap: Record<string, string> = {}
+        loaded.languages.forEach((lang) => {
+          if (!lang.language || !lang.code) return
+          codeMap[lang.language] = lang.code
+        })
+        setLanguageCodes(codeMap)
+        if (loaded.languages.length > 0) {
+          setActiveLanguage(loaded.languages[0].language)
+        }
         setBaseline(loaded)
       })
       .catch((err: unknown) => {
@@ -226,6 +288,10 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
     outputSpec,
     constraints,
     samples,
+    languageCodes,
+    activeLanguage,
+    filledLanguages: languagePayload.map((lang) => lang.language).sort(),
+    hasValidSample,
     saving,
     publishing,
     loading,
@@ -242,6 +308,8 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
     setInputSpec,
     setOutputSpec,
     setConstraints,
+    setActiveLanguage,
+    setLanguageCode,
     addTag,
     removeTag,
     addSample,
@@ -249,6 +317,7 @@ const useProblemEditor = ({ workspaceId, problemId, onError }: Params) => {
     updateSample,
     saveDraft,
     publish,
+    languageOptions: PROBLEM_LANGUAGE_OPTIONS,
   }
 }
 

@@ -70,10 +70,10 @@ type candidateInviteTestProblem struct {
 }
 
 type candidateInviteTestResponse struct {
-	TestID   string                      `json:"testId"`
-	TestName string                      `json:"testName"`
-	Problems []candidateInviteTestProblem `json:"problems"`
-	AllowInterviewerResults bool         `json:"allowInterviewerResults"`
+	TestID                  string                      `json:"testId"`
+	TestName                string                      `json:"testName"`
+	Problems                []candidateInviteTestProblem `json:"problems"`
+	AllowInterviewerResults bool                        `json:"allowInterviewerResults"`
 }
 
 type candidateInviteProblemSample struct {
@@ -91,5 +91,11 @@ type candidateInviteProblemResponse struct {
 	OutputSpec       string                       `json:"outputSpec"`
 	Constraints      string                       `json:"constraints"`
 	Tags             []string                     `json:"tags,omitempty"`
+	Languages        []candidateInviteProblemLanguage `json:"languages,omitempty"`
 	Samples          []candidateInviteProblemSample `json:"samples"`
+}
+
+type candidateInviteProblemLanguage struct {
+	Language string `json:"language"`
+	Code     string `json:"code"`
 }

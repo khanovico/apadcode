@@ -210,7 +210,10 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     const set = new Set<string>()
     selectedProblems.forEach((problem) => {
       const langs = problem.languages || []
-      langs.forEach((lang) => set.add(lang))
+      langs.forEach((lang) => {
+        if (!lang.language || !lang.code) return
+        set.add(lang.language)
+      })
     })
     return Array.from(set)
   }, [selectedProblems])

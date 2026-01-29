@@ -14,6 +14,7 @@ export interface Problem {
     input: string;
     output: string;
   }>;
+  languages?: ProblemLanguage[];
 }
 
 export interface ProblemResponse {
@@ -40,8 +41,17 @@ export const fetchRandomProblem = async (language?: string): Promise<Problem> =>
   return data.problem;
 };
 
-export const getCodeByLanguage = (_problem: Problem, _language: string = 'python'): string | null => {
-  return '';
+export interface ProblemLanguage {
+  language: string;
+  code: string;
+}
+
+export const getCodeByLanguage = (problem: Problem, language: string = 'python'): string | null => {
+  if (!problem.languages || problem.languages.length === 0) {
+    return null;
+  }
+  const match = problem.languages.find((entry) => entry.language === language);
+  return match?.code || null;
 };
 
 export const joinSession = async (problemId: string, token: string): Promise<JoinResponse> => {

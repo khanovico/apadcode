@@ -297,10 +297,10 @@ func GetCandidateInviteTestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.RespondJSON(w, http.StatusOK, candidateInviteTestResponse{
-		TestID:                   test.ID.Hex(),
-		TestName:                 test.Name,
-		Problems:                 respProblems,
-		AllowInterviewerResults:  test.AllowInterviewerResult,
+		TestID:                  test.ID.Hex(),
+		TestName:                test.Name,
+		Problems:                respProblems,
+		AllowInterviewerResults: test.AllowInterviewerResult,
 	})
 }
 
@@ -380,6 +380,16 @@ func GetCandidateInviteProblemHandler(w http.ResponseWriter, r *http.Request) {
 			Output: s.Output,
 		})
 	}
+	respLanguages := make([]candidateInviteProblemLanguage, 0, len(p.Languages))
+	for _, lang := range p.Languages {
+		if strings.TrimSpace(lang.Language) == "" || strings.TrimSpace(lang.Code) == "" {
+			continue
+		}
+		respLanguages = append(respLanguages, candidateInviteProblemLanguage{
+			Language: lang.Language,
+			Code:     lang.Code,
+		})
+	}
 
 	httputil.RespondJSON(w, http.StatusOK, candidateInviteProblemResponse{
 		ID:               p.ID.Hex(),
@@ -391,6 +401,7 @@ func GetCandidateInviteProblemHandler(w http.ResponseWriter, r *http.Request) {
 		OutputSpec:       p.OutputSpec,
 		Constraints:      p.Constraints,
 		Tags:             p.Tags,
+		Languages:        respLanguages,
 		Samples:          respSamples,
 	})
 }

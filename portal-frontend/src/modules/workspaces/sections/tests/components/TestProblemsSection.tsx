@@ -291,11 +291,13 @@ const TestProblemsSection = ({
                 </div>
                 <div className="problem-language-list">
                   {problem.languages && problem.languages.length ? (
-                    problem.languages.map((lang) => (
-                      <span key={lang} className="chip subtle">
-                        {lang}
-                      </span>
-                    ))
+                    problem.languages
+                      .filter((lang) => lang.language && lang.code)
+                      .map((lang) => (
+                        <span key={lang.language} className="chip subtle">
+                          {lang.language}
+                        </span>
+                      ))
                   ) : (
                     <span className="helper">No languages set.</span>
                   )}

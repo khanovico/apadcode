@@ -2926,6 +2926,17 @@ const docTemplate = `{
                 }
             }
         },
+        "candidateinvite.candidateInviteProblemLanguage": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "language": {
+                    "type": "string"
+                }
+            }
+        },
         "candidateinvite.candidateInviteProblemResponse": {
             "type": "object",
             "properties": {
@@ -2943,6 +2954,12 @@ const docTemplate = `{
                 },
                 "inputSpec": {
                     "type": "string"
+                },
+                "languages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/candidateinvite.candidateInviteProblemLanguage"
+                    }
                 },
                 "outputSpec": {
                     "type": "string"
@@ -3306,6 +3323,28 @@ const docTemplate = `{
                 }
             }
         },
+        "problems.problemLanguageRequest": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "language": {
+                    "type": "string"
+                }
+            }
+        },
+        "problems.problemLanguageResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "language": {
+                    "type": "string"
+                }
+            }
+        },
         "problems.problemRequest": {
             "type": "object",
             "properties": {
@@ -3320,6 +3359,12 @@ const docTemplate = `{
                 },
                 "inputSpec": {
                     "type": "string"
+                },
+                "languages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/problems.problemLanguageRequest"
+                    }
                 },
                 "outputSpec": {
                     "type": "string"
@@ -3370,6 +3415,12 @@ const docTemplate = `{
                 },
                 "inputSpec": {
                     "type": "string"
+                },
+                "languages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/problems.problemLanguageResponse"
+                    }
                 },
                 "outputSpec": {
                     "type": "string"

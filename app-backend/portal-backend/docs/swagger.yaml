@@ -84,6 +84,13 @@ definitions:
       testName:
         type: string
     type: object
+  candidateinvite.candidateInviteProblemLanguage:
+    properties:
+      code:
+        type: string
+      language:
+        type: string
+    type: object
   candidateinvite.candidateInviteProblemResponse:
     properties:
       constraints:
@@ -96,6 +103,10 @@ definitions:
         type: string
       inputSpec:
         type: string
+      languages:
+        items:
+          $ref: '#/definitions/candidateinvite.candidateInviteProblemLanguage'
+        type: array
       outputSpec:
         type: string
       samples:
@@ -331,6 +342,20 @@ definitions:
       totalPages:
         type: integer
     type: object
+  problems.problemLanguageRequest:
+    properties:
+      code:
+        type: string
+      language:
+        type: string
+    type: object
+  problems.problemLanguageResponse:
+    properties:
+      code:
+        type: string
+      language:
+        type: string
+    type: object
   problems.problemRequest:
     properties:
       constraints:
@@ -341,6 +366,10 @@ definitions:
         type: string
       inputSpec:
         type: string
+      languages:
+        items:
+          $ref: '#/definitions/problems.problemLanguageRequest'
+        type: array
       outputSpec:
         type: string
       samples:
@@ -374,6 +403,10 @@ definitions:
         type: string
       inputSpec:
         type: string
+      languages:
+        items:
+          $ref: '#/definitions/problems.problemLanguageResponse'
+        type: array
       outputSpec:
         type: string
       parentId:

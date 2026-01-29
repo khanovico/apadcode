@@ -56,6 +56,7 @@ export const PanelLayout = ({
   const isFirstProblem = !hasProblems || safeIndex === 0;
   const isLastProblem = !hasProblems || safeIndex === totalProblems - 1;
   const canNavigateProblems = Boolean(onProblemChange) && hasProblems;
+  const hasLanguages = availableLanguages.length > 0;
 
   return (
     <div className="h-screen w-screen flex flex-col bg-gray-900 overflow-hidden">
@@ -122,25 +123,19 @@ export const PanelLayout = ({
             ) : null}
             {onLanguageChange && (
               <select
-                value={selectedLanguage || 'python'}
+                value={hasLanguages ? (selectedLanguage || availableLanguages[0]) : ''}
                 onChange={(e) => onLanguageChange(e.target.value)}
-                disabled={isLoading}
+                disabled={isLoading || !hasLanguages}
                 className="px-3 py-2 bg-gray-700 text-white rounded-md text-sm font-medium border border-gray-600 hover:bg-gray-600 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                {availableLanguages.length > 0 ? (
+                {hasLanguages ? (
                   availableLanguages.map((lang) => (
                     <option key={lang} value={lang}>
                       {lang.charAt(0).toUpperCase() + lang.slice(1)}
                     </option>
                   ))
                 ) : (
-                  <>
-                    <option value="python">Python</option>
-                    <option value="javascript">JavaScript</option>
-                    <option value="typescript">TypeScript</option>
-                    <option value="java">Java</option>
-                    <option value="cpp">C++</option>
-                  </>
+                  <option value="">No languages configured</option>
                 )}
               </select>
             )}

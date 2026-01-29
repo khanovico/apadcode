@@ -54,7 +54,7 @@ export type Problem = {
   difficulty: string
   tags: string[]
   timeLimitMinutes: number
-  languages?: string[]
+  languages?: ProblemLanguage[]
   description: string
   inputSpec: string
   outputSpec: string
@@ -62,6 +62,11 @@ export type Problem = {
   samples: { input: string; output: string }[]
   updatedAt: number
   createdAt: number
+}
+
+export type ProblemLanguage = {
+  language: string
+  code: string
 }
 
 export type PaginatedProblems = {
@@ -313,6 +318,7 @@ export const workspaceApi = {
       outputSpec: payload.outputSpec || '',
       constraints: payload.constraints || '',
       samples: payload.samples || [],
+      languages: payload.languages || [],
     }
     const params = new URLSearchParams({ status })
     return apiClient.post<Problem>(
@@ -331,6 +337,7 @@ export const workspaceApi = {
       outputSpec: payload.outputSpec || '',
       constraints: payload.constraints || '',
       samples: payload.samples || [],
+      languages: payload.languages || [],
       ...(payload.status ? { status: payload.status } : {}),
     }
     if (payload.id) {

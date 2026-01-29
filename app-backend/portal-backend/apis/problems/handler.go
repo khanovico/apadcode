@@ -56,6 +56,10 @@ func createProblemHandler(w http.ResponseWriter, r *http.Request) {
 	if status != problem.StatusPublished {
 		status = problem.StatusDraft
 	}
+	if status == problem.StatusPublished && !hasValidSamplePair(req.Samples) {
+		httputil.RespondError(w, http.StatusBadRequest, "at least one input/output sample is required to publish")
+		return
+	}
 
 	p := &problem.Problem{
 		WorkspaceID: authCtx.WorkspaceID,
@@ -71,6 +75,7 @@ func createProblemHandler(w http.ResponseWriter, r *http.Request) {
 		Constraints: req.Constraints,
 		CreatedBy:   authCtx.UserID,
 		Samples:     make([]problem.Sample, 0, len(req.Samples)),
+		Languages:   normalizeProblemLanguages(req.Languages),
 	}
 	for _, s := range req.Samples {
 		p.Samples = append(p.Samples, problem.Sample{Input: s["input"], Output: s["output"]})
@@ -321,11 +326,18 @@ func updateProblemHandler(w http.ResponseWriter, r *http.Request) {
 		"constraints":      req.Constraints,
 		"samples":          req.Samples,
 	}
+	if req.Languages != nil {
+		update["languages"] = normalizeProblemLanguages(req.Languages)
+	}
 
 	if req.Status != "" {
 		status := strings.ToLower(req.Status)
 		if status != problem.StatusDraft && status != problem.StatusPublished {
 			httputil.RespondError(w, http.StatusBadRequest, "invalid status")
+			return
+		}
+		if status == problem.StatusPublished && !hasValidSamplePair(req.Samples) {
+			httputil.RespondError(w, http.StatusBadRequest, "at least one input/output sample is required to publish")
 			return
 		}
 		update["status"] = status
@@ -414,6 +426,10 @@ func createProblemVersionHandler(w http.ResponseWriter, r *http.Request) {
 	if status != problem.StatusPublished {
 		status = problem.StatusDraft
 	}
+	if status == problem.StatusPublished && !hasValidSamplePair(req.Samples) {
+		httputil.RespondError(w, http.StatusBadRequest, "at least one input/output sample is required to publish")
+		return
+	}
 
 	rootID := current.ID
 	if current.ParentID != nil {
@@ -442,6 +458,7 @@ func createProblemVersionHandler(w http.ResponseWriter, r *http.Request) {
 		Constraints: req.Constraints,
 		CreatedBy:   authCtx.UserID,
 		Samples:     make([]problem.Sample, 0, len(req.Samples)),
+		Languages:   normalizeProblemLanguages(req.Languages),
 	}
 	for _, s := range req.Samples {
 		newProblem.Samples = append(newProblem.Samples, problem.Sample{Input: s["input"], Output: s["output"]})
@@ -503,6 +520,10 @@ func publishProblemHandler(w http.ResponseWriter, r *http.Request) {
 		respondProblem(w, current)
 		return
 	}
+	if !hasValidSampleModel(current.Samples) {
+		httputil.RespondError(w, http.StatusBadRequest, "at least one input/output sample is required to publish")
+		return
+	}
 
 	update := bson.M{"status": problem.StatusPublished}
 	if current.Version == 0 {
@@ -532,6 +553,16 @@ func toProblemResponse(p *problem.Problem) problemResponse {
 	for _, s := range p.Samples {
 		samples = append(samples, map[string]string{"input": s.Input, "output": s.Output})
 	}
+	languages := make([]problemLanguageResponse, 0, len(p.Languages))
+	for _, lang := range p.Languages {
+		if strings.TrimSpace(lang.Language) == "" || strings.TrimSpace(lang.Code) == "" {
+			continue
+		}
+		languages = append(languages, problemLanguageResponse{
+			Language: lang.Language,
+			Code:     lang.Code,
+		})
+	}
 	parentID := ""
 	if p.ParentID != nil {
 		parentID = p.ParentID.Hex()
@@ -559,7 +590,53 @@ func toProblemResponse(p *problem.Problem) problemResponse {
 		OutputSpec:    p.OutputSpec,
 		Constraints:   p.Constraints,
 		Samples:       samples,
+		Languages:     languages,
 		UpdatedAtUnix: p.UpdatedAt.Unix(),
 		CreatedAtUnix: p.CreatedAt.Unix(),
 	}
+}
+
+func hasValidSamplePair(samples []map[string]string) bool {
+	for _, sample := range samples {
+		if strings.TrimSpace(sample["input"]) != "" && strings.TrimSpace(sample["output"]) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func hasValidSampleModel(samples []problem.Sample) bool {
+	for _, sample := range samples {
+		if strings.TrimSpace(sample.Input) != "" && strings.TrimSpace(sample.Output) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func normalizeProblemLanguages(items []problemLanguageRequest) []problem.ProblemLanguage {
+	if len(items) == 0 {
+		return []problem.ProblemLanguage{}
+	}
+
+	out := make([]problem.ProblemLanguage, 0, len(items))
+	seen := make(map[string]int, len(items))
+	for _, item := range items {
+		lang := strings.ToLower(strings.TrimSpace(item.Language))
+		if lang == "" || strings.TrimSpace(item.Code) == "" {
+			continue
+		}
+		if idx, ok := seen[lang]; ok {
+			out[idx].Language = lang
+			out[idx].Code = item.Code
+			continue
+		}
+		seen[lang] = len(out)
+		out = append(out, problem.ProblemLanguage{
+			Language: lang,
+			Code:     item.Code,
+		})
+	}
+
+	return out
 }

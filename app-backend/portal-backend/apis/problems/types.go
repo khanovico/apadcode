@@ -11,6 +11,12 @@ type problemRequest struct {
 	OutputSpec  string              `json:"outputSpec"`
 	Constraints string              `json:"constraints"`
 	Samples     []map[string]string `json:"samples"`
+	Languages   []problemLanguageRequest `json:"languages,omitempty"`
+}
+
+type problemLanguageRequest struct {
+	Language string `json:"language"`
+	Code     string `json:"code"`
 }
 
 type problemResponse struct {
@@ -28,8 +34,14 @@ type problemResponse struct {
 	OutputSpec    string              `json:"outputSpec"`
 	Constraints   string              `json:"constraints"`
 	Samples       []map[string]string `json:"samples"`
+	Languages     []problemLanguageResponse `json:"languages,omitempty"`
 	UpdatedAtUnix int64               `json:"updatedAt"`
 	CreatedAtUnix int64               `json:"createdAt"`
+}
+
+type problemLanguageResponse struct {
+	Language string `json:"language"`
+	Code     string `json:"code"`
 }
 
 type paginatedProblemsResponse struct {

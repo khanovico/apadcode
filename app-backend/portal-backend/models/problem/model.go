@@ -16,6 +16,11 @@ type Sample struct {
 	Output string `bson:"output" json:"output"`
 }
 
+type ProblemLanguage struct {
+	Language string `bson:"language" json:"language"`
+	Code     string `bson:"code" json:"code"`
+}
+
 type Problem struct {
 	ID          primitive.ObjectID `bson:"_id,omitempty" json:"id"`
 	WorkspaceID primitive.ObjectID `bson:"workspaceId" json:"workspaceId"`
@@ -28,10 +33,11 @@ type Problem struct {
 	TimeLimit   int                `bson:"timeLimitMinutes" json:"timeLimitMinutes"`
 	Description string             `bson:"description" json:"description"`
 	InputSpec   string             `bson:"inputSpec" json:"inputSpec"`
-    OutputSpec  string             `bson:"outputSpec" json:"outputSpec"`
-    Constraints string             `bson:"constraints" json:"constraints"`
-    Samples     []Sample           `bson:"samples" json:"samples"`
-    CreatedBy   primitive.ObjectID `bson:"createdBy" json:"createdBy"`
-    CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`
-    UpdatedAt   time.Time          `bson:"updatedAt" json:"updatedAt"`
+	OutputSpec  string             `bson:"outputSpec" json:"outputSpec"`
+	Constraints string             `bson:"constraints" json:"constraints"`
+	Samples     []Sample           `bson:"samples" json:"samples"`
+	Languages   []ProblemLanguage  `bson:"languages,omitempty" json:"languages,omitempty"`
+	CreatedBy   primitive.ObjectID `bson:"createdBy" json:"createdBy"`
+	CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`
+	UpdatedAt   time.Time          `bson:"updatedAt" json:"updatedAt"`
 }

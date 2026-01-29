@@ -1294,11 +1294,21 @@ textarea.input:disabled,
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
+  margin-top: 0;
 }
 
 .problem-language-header .helper {
   margin: 0;
+}
+
+.problem-language-controls {
+  display: grid;
+  gap: 8px;
+}
+
+.problem-language-code {
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 }
 
 .problem-language-edit {
@@ -1589,6 +1599,15 @@ textarea.input:disabled,
 }
 
 .problem-form {
+  display: grid;
+  gap: 12px;
+}
+
+.problem-language-section {
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 6px 12px 12px;
+  background: var(--card-bg);
   display: grid;
   gap: 12px;
 }

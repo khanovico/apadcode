@@ -76,8 +76,13 @@ export const PanelPage = () => {
   }, [inviteToken]);
 
   const availableLanguages = useMemo(() => {
-    return ['python', 'javascript', 'typescript', 'java', 'cpp'];
-  }, [problem]);
+    if (!problem?.languages || problem.languages.length === 0) {
+      return [];
+    }
+    return Array.from(
+      new Set(problem.languages.filter((lang) => lang.code && lang.code.trim()).map((lang) => lang.language)),
+    );
+  }, [problem?.languages]);
 
   const loadProblem = async (problemId: string, language?: string) => {
     if (!inviteToken) {
@@ -102,11 +107,22 @@ export const PanelPage = () => {
   };
 
   useEffect(() => {
-    if (problem) {
-      const codeContent = getCodeByLanguage(problem, selectedLanguage);
-      setCode(codeContent || '# Code not available for this language');
-    }
+    if (!problem) return;
+    const codeContent = getCodeByLanguage(problem, selectedLanguage);
+    setCode(codeContent || '# Code not available for this language');
   }, [problem, selectedLanguage]);
+
+  useEffect(() => {
+    if (!problem?.languages || problem.languages.length === 0) {
+      return;
+    }
+    const languages = problem.languages
+      .filter((lang) => lang.code && lang.code.trim())
+      .map((lang) => lang.language);
+    if (!languages.includes(selectedLanguage)) {
+      setSelectedLanguage(languages[0]);
+    }
+  }, [problem?.languages, selectedLanguage]);
 
   useEffect(() => {
     if (!inviteToken || inviteChecking) {
@@ -224,9 +240,9 @@ export const PanelPage = () => {
 
   const handleLanguageChange = async (language: string) => {
     setSelectedLanguage(language);
-    if (selectedProblemId) {
-      await loadProblem(selectedProblemId, language);
-    }
+    if (!problem) return;
+    const codeContent = getCodeByLanguage(problem, language);
+    setCode(codeContent || '# Code not available for this language');
   };
 
   const handleCodeChange = (value: string | undefined) => {

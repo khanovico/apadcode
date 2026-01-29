@@ -25,12 +25,21 @@ const Dropdown = ({
 
   useEffect(() => {
     if (!open) return
-    const onClick = (e: MouseEvent) => {
+    const onClick = (e: MouseEvent | PointerEvent | TouchEvent) => {
       if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return
       setOpen(false)
     }
-    document.addEventListener('mousedown', onClick)
-    return () => document.removeEventListener('mousedown', onClick)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onClick, true)
+    document.addEventListener('touchstart', onClick, true)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onClick, true)
+      document.removeEventListener('touchstart', onClick, true)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [open])
 
   useEffect(() => {
