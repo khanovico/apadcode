@@ -1,17 +1,17 @@
-package emailservice
+package mail
 
 import (
 	"fmt"
 	"os"
 	"strconv"
-
-	"github.com/apadlab/portal-backend/pkg/mail"
 )
 
+// NoReplyMailer wraps the mail client for no-reply sender flows.
 type NoReplyMailer struct {
-	client *mail.Client
+	client *Client
 }
 
+// NewNoReplyMailerFromEnv builds a no-reply mailer using SMTP env vars.
 func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 	host := os.Getenv("SMTP_SERVER")
 	portStr := os.Getenv("SMTP_PORT")
@@ -23,7 +23,7 @@ func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 		return nil, fmt.Errorf("invalid SMTP_PORT: %w", err)
 	}
 
-	client, err := mail.NewClient(mail.Config{
+	client, err := NewClient(Config{
 		Host:     host,
 		Port:     port,
 		Username: username,
@@ -37,6 +37,7 @@ func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 	return &NoReplyMailer{client: client}, nil
 }
 
+// Send delegates to the underlying mail client.
 func (m *NoReplyMailer) Send(to []string, subject, body string) error {
 	return m.client.Send(to, subject, body)
 }

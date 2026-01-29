@@ -13,6 +13,7 @@ import (
 	"github.com/apadlab/portal-backend/email_service/consumers"
 	"github.com/apadlab/portal-backend/models"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/mail"
 	"github.com/apadlab/portal-backend/pkg/mongo"
 	"github.com/apadlab/portal-backend/pkg/rmq"
 )
@@ -44,7 +45,7 @@ var emailServiceCmd = &cobra.Command{
 			}
 		}()
 
-		mailer, err := emailservice.NewNoReplyMailerFromEnv()
+		mailer, err := mail.NewNoReplyMailerFromEnv()
 		if err != nil {
 			return fmt.Errorf("init invite mailer: %w", err)
 		}
