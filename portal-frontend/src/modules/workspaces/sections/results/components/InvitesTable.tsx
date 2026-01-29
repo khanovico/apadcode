@@ -23,6 +23,7 @@ type Props = {
 }
 
 const STATUS_OPTIONS = [
+  { label: 'Queued', value: 'queued' },
   { label: 'Pending', value: 'pending' },
   { label: 'Sent', value: 'sent' },
   { label: 'In Progress', value: 'in_progress' },

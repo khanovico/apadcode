@@ -8,6 +8,7 @@ import (
 
 const (
 	StatusPending    = "pending"
+	StatusQueued     = "queued"
 	StatusSent       = "sent"
 	StatusInProgress = "in_progress"
 	StatusEvaluating = "evaluating"

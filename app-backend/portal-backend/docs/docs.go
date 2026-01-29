@@ -2570,7 +2570,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Comma separated statuses (pending,sent,in_progress,evaluating,finished,failed,cancelled)",
+                        "description": "Comma separated statuses (queued,pending,sent,in_progress,evaluating,finished,failed,cancelled)",
                         "name": "statuses",
                         "in": "query"
                     },

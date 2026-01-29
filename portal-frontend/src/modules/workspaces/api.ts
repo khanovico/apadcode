@@ -122,7 +122,7 @@ export type CandidateInvite = {
   testId: string
   candidateEmail: string
   inviteCode: string
-  status: 'pending' | 'sent' | 'in_progress' | 'evaluating' | 'finished' | 'failed' | 'cancelled'
+  status: 'queued' | 'pending' | 'sent' | 'in_progress' | 'evaluating' | 'finished' | 'failed' | 'cancelled'
   result?: CandidateInviteResult
   transcript?: string
   createdAt: number

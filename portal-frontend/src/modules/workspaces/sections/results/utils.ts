@@ -20,6 +20,7 @@ export const getStatusChipClass = (status: CandidateInvite['status']) => {
     case 'evaluating':
     case 'sent':
       return 'chip'
+    case 'queued':
     case 'failed':
     case 'cancelled':
     case 'pending':
@@ -30,6 +31,8 @@ export const getStatusChipClass = (status: CandidateInvite['status']) => {
 
 export const getStatusLabel = (status: CandidateInvite['status']) => {
   switch (status) {
+    case 'queued':
+      return 'Queued'
     case 'pending':
       return 'Pending'
     case 'sent':

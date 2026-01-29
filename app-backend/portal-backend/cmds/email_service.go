@@ -52,7 +52,8 @@ var emailServiceCmd = &cobra.Command{
 
 		log4v.Info("Email service started")
 		inviteConsumer := consumers.NewInviteEmailConsumer(mailer)
-		if err := emailservice.NewService(inviteConsumer).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		candidateInviteConsumer := consumers.NewCandidateInviteEmailConsumer(mailer)
+		if err := emailservice.NewService(inviteConsumer, candidateInviteConsumer).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			return fmt.Errorf("email service stopped: %w", err)
 		}
 		log4v.Info("Email service stopped")

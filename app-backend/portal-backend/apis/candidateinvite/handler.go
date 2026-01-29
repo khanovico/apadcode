@@ -1,6 +1,7 @@
 package candidateinvite
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -12,10 +13,12 @@ import (
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 
 	"github.com/apadlab/portal-backend/models/candidateinvite"
+	"github.com/apadlab/portal-backend/models/queues"
 	"github.com/apadlab/portal-backend/models/testtemplate"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/rmq"
 )
 
 // CreateCandidateInvites godoc
@@ -90,6 +93,12 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := ensureCandidateInviteEmailQueue(); err != nil {
+		log4v.WithError(err).Error("failed to prepare candidate invite email queue")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not queue candidate invites")
+		return
+	}
+
 	// Create invites with unique invite codes
 	invites := make([]*candidateinvite.CandidateInvite, 0, len(normalizedEmails))
 	for _, email := range normalizedEmails {
@@ -100,7 +109,7 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 			TestID:                 testID,
 			CandidateEmail:         email,
 			InviteCode:             inviteCode,
-			Status:                 candidateinvite.StatusPending,
+			Status:                 candidateinvite.StatusQueued,
 			AllowInterviewerResults: &allowResults,
 			CreatedBy:              authCtx.UserID,
 		})
@@ -168,6 +177,13 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 		}
 
 		for _, inv := range createdInvites {
+			if err := publishCandidateInviteEmail(r.Context(), inv); err != nil {
+				log4v.WithError(err).WithField("inviteId", inv.ID.Hex()).Warn("failed to queue candidate invite email")
+				_ = candidateinvite.UpdateStatus(r.Context(), inv.ID, inv.WorkspaceID, candidateinvite.StatusFailed)
+				response.Failed++
+				response.Created--
+				continue
+			}
 			response.Invites = append(response.Invites, candidateInviteResponse{
 				ID:             inv.ID,
 				WorkspaceID:    inv.WorkspaceID,
@@ -192,6 +208,13 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, inv := range invites {
+		if err := publishCandidateInviteEmail(r.Context(), inv); err != nil {
+			log4v.WithError(err).WithField("inviteId", inv.ID.Hex()).Warn("failed to queue candidate invite email")
+			_ = candidateinvite.UpdateStatus(r.Context(), inv.ID, inv.WorkspaceID, candidateinvite.StatusFailed)
+			response.Failed++
+			response.Created--
+			continue
+		}
 		response.Invites = append(response.Invites, candidateInviteResponse{
 			ID:             inv.ID,
 			WorkspaceID:    inv.WorkspaceID,
@@ -216,7 +239,7 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 // @Param testId path string true "Test ID"
 // @Param page query int false "Page number (starting at 1)"
 // @Param pageSize query int false "Page size (max 100)"
-// @Param statuses query string false "Comma separated statuses (pending,sent,in_progress,evaluating,finished,failed,cancelled)"
+// @Param statuses query string false "Comma separated statuses (queued,pending,sent,in_progress,evaluating,finished,failed,cancelled)"
 // @Param sort query string false "Sort field: candidateEmail, status, createdAt"
 // @Param dir query string false "Sort direction: asc or desc"
 // @Success 200 {object} paginatedCandidateInvitesResponse
@@ -268,17 +291,18 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Parse status filters
 	statuses := []string{}
-		if statusParam := r.URL.Query().Get("statuses"); statusParam != "" {
-			statusList := strings.Split(statusParam, ",")
-			validStatuses := map[string]bool{
-				candidateinvite.StatusPending:    true,
-				candidateinvite.StatusSent:       true,
-				candidateinvite.StatusInProgress: true,
-				candidateinvite.StatusEvaluating: true,
-				candidateinvite.StatusFinished:   true,
-				candidateinvite.StatusFailed:     true,
-				candidateinvite.StatusCancelled:  true,
-			}
+	if statusParam := r.URL.Query().Get("statuses"); statusParam != "" {
+		statusList := strings.Split(statusParam, ",")
+		validStatuses := map[string]bool{
+			candidateinvite.StatusPending:    true,
+			candidateinvite.StatusQueued:     true,
+			candidateinvite.StatusSent:       true,
+			candidateinvite.StatusInProgress: true,
+			candidateinvite.StatusEvaluating: true,
+			candidateinvite.StatusFinished:   true,
+			candidateinvite.StatusFailed:     true,
+			candidateinvite.StatusCancelled:  true,
+		}
 		for _, s := range statusList {
 			s = strings.TrimSpace(s)
 			if validStatuses[s] {
@@ -355,6 +379,31 @@ func ListCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 		PageSize:   pageSize,
 		Total:      total,
 		TotalPages: totalPages,
+	})
+}
+
+func ensureCandidateInviteEmailQueue() error {
+	ch, err := rmq.GetChannel()
+	if err != nil {
+		return err
+	}
+	defer rmq.CloseChannel(ch)
+
+	_, err = rmq.DeclareQueue(ch, queues.CandidateInviteEmailQueue, true, false, false, false, nil)
+	return err
+}
+
+func publishCandidateInviteEmail(ctx context.Context, inv *candidateinvite.CandidateInvite) error {
+	payload, err := json.Marshal(queues.CandidateInviteEmailJob{
+		InviteID:    inv.ID.Hex(),
+		WorkspaceID: inv.WorkspaceID.Hex(),
+	})
+	if err != nil {
+		return err
+	}
+	return rmq.Publish(ctx, payload, rmq.PublishOptions{
+		Exchange:   "",
+		RoutingKey: queues.CandidateInviteEmailQueue,
 	})
 }
 
