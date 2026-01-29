@@ -1,16 +1,17 @@
-import { useNavigate } from 'react-router-dom'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import Icon from '@ui/components/Icon'
+import { useNavigate } from 'react-router-dom'
 import { PERMISSIONS } from '@consts/permissions'
+import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import { workspaceApi, type CandidateInvite, type PaginatedCandidateInvites, type WorkspaceMembership } from '@modules/workspaces/api'
+import { hasPermission } from '@modules/workspaces/permissions'
+import ConfirmDialog from '@ui/components/ConfirmDialog'
+import Icon from '@ui/components/Icon'
 import IconButton from '@ui/components/IconButton'
 import Pagination from '@ui/components/Pagination'
-import Table, { Column } from '@ui/components/table'
-import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import StarRating from '@ui/components/StarRating'
 import { useToast } from '@ui/components/ToastContext'
-import ConfirmDialog from '@ui/components/ConfirmDialog'
-import { hasPermission } from '@modules/workspaces/permissions'
+import Table, { Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
-import { CandidateInvite, PaginatedCandidateInvites, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import { formatInviteDate, getOverallScore, getStatusChipClass, getStatusLabel } from '../utils'
 
 type Props = {
@@ -122,17 +123,6 @@ const InvitesTable = ({ workspaceId, testId, testName, initialState, workspace }
     return canManage && invite.status !== 'cancelled' && invite.status !== 'finished'
   }
 
-  const renderStars = (score: number) => {
-    const clamped = Math.max(0, Math.min(5, score))
-    const filled = Math.round(clamped)
-    const stars = Array.from({ length: 5 }).map((_, idx) => (idx < filled ? '★' : '☆')).join('')
-    return (
-      <span className="helper" title={`${clamped.toFixed(1)}/5.0`}>
-        {stars}
-      </span>
-    )
-  }
-
   const columns: Column<CandidateInvite>[] = useMemo(
     () => [
       {
@@ -162,7 +152,7 @@ const InvitesTable = ({ workspaceId, testId, testName, initialState, workspace }
           if (score === null || Number.isNaN(score)) {
             return <span className="helper">—</span>
           }
-          return renderStars(score)
+          return <StarRating value={score} />
         },
       },
       {

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
-import Table, { Column } from '@ui/components/table'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
+import { workspaceApi, type CandidateInvite, type TestConfig, type TestTemplate, type WorkspaceMembership } from '@modules/workspaces/api'
+import StarRating from '@ui/components/StarRating'
+import Table, { Column } from '@ui/components/table'
 import { useToast } from '@ui/components/ToastContext'
-import { workspaceApi } from '@modules/workspaces/api'
-import type { CandidateInvite, TestConfig, TestTemplate, WorkspaceMembership } from '@modules/workspaces/api'
 import type { InvitesTableState } from './components/InvitesTable'
 import { formatInviteDate, getCriterionExplanation, getOverallScore, getStatusChipClass, getStatusLabel } from './utils'
 
@@ -199,6 +199,13 @@ const ResultDetailPage = () => {
         align: 'right',
         width: '120px',
         render: (row) => <span className="helper">{formatScore(row.score)}</span>,
+      },
+      {
+        key: 'rating',
+        label: 'Rating',
+        align: 'right',
+        width: '120px',
+        render: (row) => <StarRating value={row.score} />,
       },
       {
         key: 'explanation',
