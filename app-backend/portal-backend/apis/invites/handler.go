@@ -3,22 +3,20 @@ package invites
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/apadlab/portal-backend/models/invite"
+	"github.com/apadlab/portal-backend/models/queues"
 	"github.com/apadlab/portal-backend/models/membership"
 	"github.com/apadlab/portal-backend/models/user"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
-	"github.com/apadlab/portal-backend/pkg/mail"
+	"github.com/apadlab/portal-backend/pkg/rmq"
 )
 
 const defaultInviteTTL = 7 * 24 * time.Hour
@@ -109,6 +107,7 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		Email:       req.Email,
 		Role:        role,
 		Token:       uuid.NewString(),
+		Status:      invite.StatusQueued,
 		ExpiresAt:   time.Now().UTC().Add(ttl),
 		CreatedBy:   authCtx.UserID,
 	}
@@ -123,6 +122,40 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := ensureInviteEmailQueue(); err != nil {
+		log4v.WithError(err).Error("failed to prepare invite email queue")
+		if delErr := invite.Delete(r.Context(), inv.ID, authCtx.WorkspaceID); delErr != nil {
+			log4v.WithError(delErr).Warn("failed to rollback invite after queue failure")
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "could not queue invite email")
+		return
+	}
+
+	payload, err := json.Marshal(queues.InviteEmailJob{
+		InviteID:    inv.ID.Hex(),
+		WorkspaceID: authCtx.WorkspaceID.Hex(),
+	})
+	if err != nil {
+		log4v.WithError(err).Error("failed to serialize invite email job")
+		if delErr := invite.Delete(r.Context(), inv.ID, authCtx.WorkspaceID); delErr != nil {
+			log4v.WithError(delErr).Warn("failed to rollback invite after queue failure")
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "could not queue invite email")
+		return
+	}
+
+	if err := rmq.Publish(r.Context(), payload, rmq.PublishOptions{
+		Exchange:   "",
+		RoutingKey: queues.InviteEmailQueue,
+	}); err != nil {
+		log4v.WithError(err).Error("failed to publish invite email job")
+		if delErr := invite.Delete(r.Context(), inv.ID, authCtx.WorkspaceID); delErr != nil {
+			log4v.WithError(delErr).Warn("failed to rollback invite after queue failure")
+		}
+		httputil.RespondError(w, http.StatusInternalServerError, "could not queue invite email")
+		return
+	}
+
 	// create membership placeholder so invited users surface in member list
 	if err := membership.Create(r.Context(), &membership.Membership{
 		WorkspaceID: authCtx.WorkspaceID,
@@ -130,12 +163,6 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 		Role:        role,
 	}); err != nil && !errors.Is(err, membership.ErrMembershipExists) {
 		log4v.WithError(err).Warn("failed to create membership for invitee")
-	}
-
-	if err := sendInviteEmail(inv.Email, inv.Token, req.Role); err != nil {
-		log4v.WithError(err).Error("failed to send invite email")
-		httputil.RespondError(w, http.StatusInternalServerError, "could not send invite email")
-		return
 	}
 
 	httputil.RespondJSON(w, http.StatusCreated, map[string]interface{}{
@@ -149,27 +176,13 @@ func createInviteHandler(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func sendInviteEmail(email, token, role string) error {
-	host := os.Getenv("SMTP_SERVER")
-	portStr := os.Getenv("SMTP_PORT")
-	username := os.Getenv("EMAIL_SENDER")
-	password := os.Getenv("EMAIL_PWD")
-	from := username
-
-	port, _ := strconv.Atoi(portStr)
-
-	client, err := mail.NewClient(mail.Config{
-		Host:     host,
-		Port:     port,
-		Username: username,
-		Password: password,
-		From:     from,
-	})
+func ensureInviteEmailQueue() error {
+	ch, err := rmq.GetChannel()
 	if err != nil {
 		return err
 	}
+	defer rmq.CloseChannel(ch)
 
-	subject := "APADCode portal invite"
-	body := fmt.Sprintf("You have been invited to APADCode portal as %s.\n\nUse this link to accept: %s\n", role, token)
-	return client.Send([]string{email}, subject, body)
+	_, err = rmq.DeclareQueue(ch, queues.InviteEmailQueue, true, false, false, false, nil)
+	return err
 }

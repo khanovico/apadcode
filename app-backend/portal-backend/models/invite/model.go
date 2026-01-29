@@ -12,6 +12,7 @@ type Invite struct {
 	Email       string             `bson:"email" json:"email"`
 	Role        string             `bson:"role" json:"role"`
 	Token       string             `bson:"token" json:"token"`
+	Status      string             `bson:"status,omitempty" json:"status,omitempty"`
 	ExpiresAt   time.Time          `bson:"expiresAt" json:"expiresAt"`
 	CreatedBy   primitive.ObjectID `bson:"createdBy" json:"createdBy"`
 	CreatedAt   time.Time          `bson:"createdAt" json:"createdAt"`

@@ -1,5 +1,5 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
-.PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger
+.PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger portal-backend-email-service
 .PHONY: agent-install agent-run agent-run-livekit
 
 PORTAL_FRONTEND_DIR := portal-frontend
@@ -58,6 +58,12 @@ portal-backend-run:
 	swag init --parseDependency --parseInternal --generalInfo main.go --output docs && \
 	go mod tidy && \
 	go build -o bin/portal-backend . && doppler run -- bash -c "go run ."
+
+# Run email service
+portal-backend-email-service:
+	cd $(BACKEND_DIR) && \
+	go mod tidy && \
+	go build -o bin/portal-backend . && doppler run -- bash -c "go run . email-service"
 
 # Generate Swagger docs
 portal-backend-swagger:

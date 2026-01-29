@@ -67,6 +67,18 @@ func FindByToken(ctx context.Context, token string) (*Invite, error) {
 	return &inv, nil
 }
 
+func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (*Invite, error) {
+	coll := dbmongo.GetDatabase().Collection(invitesCollection)
+	var inv Invite
+	if err := coll.FindOne(ctx, bson.M{"_id": id, "workspaceId": workspaceID}).Decode(&inv); err != nil {
+		if errors.Is(err, mongodriver.ErrNoDocuments) {
+			return nil, ErrInviteNotFound
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
 func MarkAccepted(ctx context.Context, id interface{}) error {
 	coll := dbmongo.GetDatabase().Collection(invitesCollection)
 	now := time.Now().UTC()
@@ -74,6 +86,32 @@ func MarkAccepted(ctx context.Context, id interface{}) error {
 		"$set": bson.M{"acceptedAt": now},
 	})
 	return err
+}
+
+func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, status string) error {
+	coll := dbmongo.GetDatabase().Collection(invitesCollection)
+	res, err := coll.UpdateOne(ctx, bson.M{"_id": id, "workspaceId": workspaceID}, bson.M{
+		"$set": bson.M{"status": status},
+	})
+	if err != nil {
+		return err
+	}
+	if res.MatchedCount == 0 {
+		return ErrInviteNotFound
+	}
+	return nil
+}
+
+func Delete(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) error {
+	coll := dbmongo.GetDatabase().Collection(invitesCollection)
+	res, err := coll.DeleteOne(ctx, bson.M{"_id": id, "workspaceId": workspaceID})
+	if err != nil {
+		return err
+	}
+	if res.DeletedCount == 0 {
+		return ErrInviteNotFound
+	}
+	return nil
 }
 
 func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID) ([]Invite, error) {
