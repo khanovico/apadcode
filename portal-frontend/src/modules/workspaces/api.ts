@@ -100,6 +100,22 @@ export type PaginatedTests = {
 
 export type TestSortKey = 'name' | 'updatedAt'
 
+export type CandidateInviteResultCriterion = {
+  id: string
+  score?: number
+  explanation?: string
+  reason?: string
+  feedback?: string
+  notes?: string
+  summary?: string
+}
+
+export type CandidateInviteResult = {
+  overall_score?: number
+  criteria?: CandidateInviteResultCriterion[]
+  summary?: string
+}
+
 export type CandidateInvite = {
   id: string
   workspaceId: string
@@ -107,11 +123,8 @@ export type CandidateInvite = {
   candidateEmail: string
   inviteCode: string
   status: 'pending' | 'sent' | 'in_progress' | 'evaluating' | 'finished' | 'failed' | 'cancelled'
-  result?: {
-    overall_score?: number
-    criteria?: { id: string; score: number }[]
-    summary?: string
-  }
+  result?: CandidateInviteResult
+  transcript?: string
   createdAt: number
   updatedAt: number
 }

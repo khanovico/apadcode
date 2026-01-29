@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useState } from 'react'
-import { CandidateInvite, PaginatedCandidateInvites, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
-import { PERMISSIONS } from '@consts/permissions'
-import { hasPermission } from '@modules/workspaces/permissions'
-import Table, { Column } from '@ui/components/table'
-import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
-import Pagination from '@ui/components/Pagination'
+import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Icon from '@ui/components/Icon'
+import { PERMISSIONS } from '@consts/permissions'
 import IconButton from '@ui/components/IconButton'
-import ConfirmDialog from '@ui/components/ConfirmDialog'
+import Pagination from '@ui/components/Pagination'
+import Table, { Column } from '@ui/components/table'
+import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import { useToast } from '@ui/components/ToastContext'
+import ConfirmDialog from '@ui/components/ConfirmDialog'
+import { hasPermission } from '@modules/workspaces/permissions'
+import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
+import { CandidateInvite, PaginatedCandidateInvites, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import { formatInviteDate, getOverallScore, getStatusChipClass, getStatusLabel } from '../utils'
 
 type Props = {
   workspaceId: string
   testId: string
+  testName?: string
+  initialState?: InvitesTableState
   workspace: WorkspaceMembership
 }
 
@@ -26,22 +31,38 @@ const STATUS_OPTIONS = [
   { label: 'Cancelled', value: 'cancelled' },
 ]
 
-const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
-  const [page, setPage] = useState(1)
+export type InvitesTableState = {
+  testId: string
+  page: number
+  statusFilters: string[]
+  sortKey: 'candidateEmail' | 'status' | 'createdAt'
+  sortDir: 'asc' | 'desc'
+  data: PaginatedCandidateInvites | null
+}
+
+const InvitesTable = ({ workspaceId, testId, testName, initialState, workspace }: Props) => {
+  const hydratedState = initialState?.testId === testId ? initialState : null
+  const [page, setPage] = useState(hydratedState?.page ?? 1)
   const pageSize = 20
-  const [data, setData] = useState<PaginatedCandidateInvites | null>(null)
+  const [data, setData] = useState<PaginatedCandidateInvites | null>(hydratedState?.data ?? null)
   const [loading, setLoading] = useState(false)
-  const [statusFilters, setStatusFilters] = useState<string[]>([])
-  const [sortKey, setSortKey] = useState<'candidateEmail' | 'status' | 'createdAt'>('createdAt')
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [statusFilters, setStatusFilters] = useState<string[]>(hydratedState?.statusFilters ?? [])
+  const [sortKey, setSortKey] = useState<'candidateEmail' | 'status' | 'createdAt'>(hydratedState?.sortKey ?? 'createdAt')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>(hydratedState?.sortDir ?? 'desc')
   const [pendingCancel, setPendingCancel] = useState<CandidateInvite | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const { push } = useToast()
+  const navigate = useNavigate()
+  const skipInitialFetchRef = useRef(Boolean(hydratedState?.data))
 
   const canManage = useMemo(() => hasPermission(workspace.role, PERMISSIONS.TEST_MANAGE), [workspace.role])
 
   useEffect(() => {
     if (!workspaceId || !testId) return
+    if (skipInitialFetchRef.current) {
+      skipInitialFetchRef.current = false
+      return
+    }
     setLoading(true)
     workspaceApi
       .listCandidateInvites(workspaceId, testId, page, pageSize, {
@@ -76,46 +97,6 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
     setPage(1)
   }
 
-  const getStatusChipClass = (status: string) => {
-    switch (status) {
-      case 'finished':
-        return 'chip'
-      case 'in_progress':
-        return 'chip'
-      case 'evaluating':
-        return 'chip'
-      case 'failed':
-        return 'chip subtle'
-      case 'cancelled':
-        return 'chip subtle'
-      case 'sent':
-        return 'chip'
-      default:
-        return 'chip subtle'
-    }
-  }
-
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case 'pending':
-        return 'Pending'
-      case 'sent':
-        return 'Sent'
-      case 'in_progress':
-        return 'In Progress'
-      case 'evaluating':
-        return 'Evaluating'
-      case 'finished':
-        return 'Finished'
-      case 'failed':
-        return 'Failed'
-      case 'cancelled':
-        return 'Cancelled'
-      default:
-        return status
-    }
-  }
-
   const handleCancel = async () => {
     if (!pendingCancel) return
     setCancelling(true)
@@ -141,17 +122,6 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
     return canManage && invite.status !== 'cancelled' && invite.status !== 'finished'
   }
 
-  const getOverallScore = (invite: CandidateInvite) => {
-    if (!invite.result) return null
-    if (typeof invite.result.overall_score === 'number') return invite.result.overall_score
-    const criteria = invite.result.criteria
-    if (!criteria || criteria.length === 0) return null
-    const values = criteria.map((c) => c.score).filter((val) => typeof val === 'number') as number[]
-    if (values.length === 0) return null
-    const total = values.reduce((sum, val) => sum + val, 0)
-    return total / values.length
-  }
-
   const renderStars = (score: number) => {
     const clamped = Math.max(0, Math.min(5, score))
     const filled = Math.round(clamped)
@@ -163,17 +133,18 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
     )
   }
 
-  const columns: Column<CandidateInvite>[] = useMemo(() => [
-    {
-      key: 'no',
-      label: 'No',
-      align: 'right',
-      width: '60px',
-      render: (row) => {
-        const index = invites.findIndex((inv) => inv.id === row.id)
-        const rowNumber = index >= 0 ? (page - 1) * pageSize + index + 1 : 0
-        return <span className="helper">{rowNumber}</span>
-      },
+  const columns: Column<CandidateInvite>[] = useMemo(
+    () => [
+      {
+        key: 'no',
+        label: 'No',
+        align: 'right',
+        width: '60px',
+        render: (row) => {
+          const index = invites.findIndex((inv) => inv.id === row.id)
+          const rowNumber = index >= 0 ? (page - 1) * pageSize + index + 1 : 0
+          return <span className="helper">{rowNumber}</span>
+        },
       },
       {
         key: 'candidateEmail',
@@ -197,12 +168,12 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
       {
         key: 'status',
         label: (
-        <FilterHeader
-          title="Status"
-          options={STATUS_OPTIONS}
-          selected={statusFilters}
-          onToggle={handleStatusFilterChange}
-        />
+          <FilterHeader
+            title="Status"
+            options={STATUS_OPTIONS}
+            selected={statusFilters}
+            onToggle={handleStatusFilterChange}
+          />
         ),
         render: (row) => <span className={getStatusChipClass(row.status)}>{getStatusLabel(row.status)}</span>,
       },
@@ -210,7 +181,7 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         key: 'createdAt',
         label: 'Created',
         sortable: true,
-        render: (row) => new Date(row.createdAt * 1000).toLocaleDateString(),
+        render: (row) => formatInviteDate(row.createdAt),
       },
       {
         key: 'actions',
@@ -218,7 +189,11 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         align: 'right',
         width: '60px',
         render: (row) => (
-          <div className="table-actions" onClick={(event) => event.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: '32px' }}>
+          <div
+            className="table-actions"
+            onClick={(event) => event.stopPropagation()}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: '32px' }}
+          >
             {canCancel(row) ? (
               <IconButton
                 icon={<Icon name="cancel" />}
@@ -231,7 +206,31 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
           </div>
         ),
       },
-    ], [page, pageSize, invites, statusFilters])
+    ],
+    [page, pageSize, invites, statusFilters, canManage],
+  )
+
+  const handleRowClick = (row: CandidateInvite) => {
+    const resultPath = `${WORKSPACE_ROUTES.results(workspaceId)}/${row.id}?testId=${encodeURIComponent(testId)}`
+    navigate(resultPath, {
+      state: {
+        invite: row,
+        testId,
+        testName,
+        listState: {
+          selectedTestId: testId,
+          invitesState: {
+            testId,
+            page,
+            statusFilters,
+            sortKey,
+            sortDir,
+            data,
+          },
+        },
+      },
+    })
+  }
 
   return (
     <div className="panel">
@@ -247,6 +246,7 @@ const InvitesTable = ({ workspaceId, testId, workspace }: Props) => {
         rows={invites}
         loading={loading}
         emptyMessage="No invites found for this test."
+        onRowClick={handleRowClick}
         sortKey={sortKey}
         sortDir={sortDir}
         onSort={handleSort}

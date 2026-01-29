@@ -1,19 +1,31 @@
-import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
-import { TestTemplate, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
-import { useToast } from '@ui/components/ToastContext'
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useOutletContext } from 'react-router-dom'
 import Dropdown from '@ui/components/Dropdown'
+import { useToast } from '@ui/components/ToastContext'
+import { TestTemplate, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import ResultsSidebar from './components/ResultsSidebar'
-import InvitesTable from './components/InvitesTable'
+import InvitesTable, { InvitesTableState } from './components/InvitesTable'
 
 type OutletCtx = { workspace: WorkspaceMembership }
+type ResultsListLocationState = {
+  selectedTestId?: string
+  invitesState?: InvitesTableState
+}
 
 const ResultsListPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
+  const location = useLocation()
+  const locationState = location.state as ResultsListLocationState | null
   const [selectedTestId, setSelectedTestId] = useState<string | null>(null)
   const [tests, setTests] = useState<TestTemplate[]>([])
   const [testsLoading, setTestsLoading] = useState(false)
   const { push } = useToast()
+
+  useEffect(() => {
+    if (!selectedTestId && locationState?.selectedTestId) {
+      setSelectedTestId(locationState.selectedTestId)
+    }
+  }, [locationState?.selectedTestId, selectedTestId])
 
   useEffect(() => {
     if (!workspace.workspaceId) return
@@ -32,6 +44,10 @@ const ResultsListPage = () => {
     label: test.name,
     value: test.id,
   }))
+  const selectedTestName = useMemo(
+    () => tests.find((test) => test.id === selectedTestId)?.name || '',
+    [tests, selectedTestId],
+  )
 
   return (
     <div className="results-layout">
@@ -52,7 +68,14 @@ const ResultsListPage = () => {
           />
         </div>
         {selectedTestId ? (
-          <InvitesTable workspaceId={workspace.workspaceId} testId={selectedTestId} workspace={workspace} />
+          <InvitesTable
+            key={selectedTestId}
+            workspaceId={workspace.workspaceId}
+            testId={selectedTestId}
+            testName={selectedTestName}
+            initialState={locationState?.invitesState}
+            workspace={workspace}
+          />
         ) : (
           <div className="panel">
             <div className="panel-header">
