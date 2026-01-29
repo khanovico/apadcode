@@ -1,5 +1,7 @@
-import { API_BASE_URL, API_PREFIX } from '../config/api'
-import { authState } from '../state/auth'
+import { authState } from '@state/auth'
+import { workspaceState } from '@state/workspace'
+import { AUTH_ROUTES } from '@consts/routePaths'
+import { API_BASE_URL, API_PREFIX } from '@/config/api'
 
 type JSONValue = string | number | boolean | null | JSONValue[] | { [key: string]: JSONValue }
 
@@ -7,11 +9,23 @@ const defaultHeaders: Record<string, string> = {
   'Content-Type': 'application/json',
 }
 
+const handleUnauthorized = () => {
+  authState.clear()
+  workspaceState.clear()
+  if (typeof window !== 'undefined') {
+    window.location.replace(AUTH_ROUTES.signIn)
+  }
+}
+
 const handleResponse = async <T>(resp: Response): Promise<T> => {
   const contentType = resp.headers.get('Content-Type') || ''
   const isJSON = contentType.includes('application/json')
   const body = isJSON ? await resp.json() : await resp.text()
   if (!resp.ok) {
+    if (resp.status === 401) {
+      handleUnauthorized()
+      return new Promise<T>(() => {})
+    }
     const message = (body && (body as any).message) || resp.statusText || 'Request failed'
     const error = new Error(message) as Error & { status?: number; body?: unknown }
     error.status = resp.status
