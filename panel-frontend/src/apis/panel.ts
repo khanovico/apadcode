@@ -182,11 +182,15 @@ export interface EvaluationResponse {
   overall_score: number;
 }
 
-export const evaluateInterview = async (roomName: string, token: string): Promise<EvaluationResponse> => {
+export interface EvaluationQueuedResponse {
+  status: string;
+}
+
+export const evaluateInterview = async (roomName: string, token: string): Promise<EvaluationQueuedResponse> => {
   if (!token || !token.trim()) {
     throw new Error('Missing invite token');
   }
-  return apiPost<EvaluationResponse>(`${API_PREFIX}/evaluate/${roomName}`, {}, {
+  return apiPost<EvaluationQueuedResponse>(`${API_PREFIX}/evaluate/${roomName}`, {}, {
     baseUrl: panelBaseUrl,
     headers: {
       'Content-Type': 'application/json',

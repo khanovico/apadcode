@@ -721,7 +721,7 @@ const docTemplate = `{
                 "tags": [
                     "Panel"
                 ],
-                "summary": "Evaluate a transcript for a room",
+                "summary": "Request evaluation for a room transcript",
                 "parameters": [
                     {
                         "type": "string",
@@ -735,7 +735,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/panel.EvaluationResponse"
+                            "$ref": "#/definitions/panel.EvaluationQueuedResponse"
+                        }
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/panel.EvaluationQueuedResponse"
                         }
                     },
                     "400": {
@@ -3222,39 +3228,10 @@ const docTemplate = `{
                 }
             }
         },
-        "panel.EvaluationCriterion": {
+        "panel.EvaluationQueuedResponse": {
             "type": "object",
             "properties": {
-                "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "reason": {
-                    "type": "string"
-                },
-                "score": {
-                    "type": "number"
-                }
-            }
-        },
-        "panel.EvaluationResponse": {
-            "type": "object",
-            "properties": {
-                "criteria": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/panel.EvaluationCriterion"
-                    }
-                },
-                "overall_score": {
-                    "type": "number"
-                },
-                "summary": {
+                "status": {
                     "type": "string"
                 }
             }

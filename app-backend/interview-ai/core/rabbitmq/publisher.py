@@ -17,13 +17,11 @@ class PublishOptions:
         exchange: str = "",
         routing_key: str = "",
         mandatory: bool = False,
-        immediate: bool = False,
         headers: Optional[Dict[str, Any]] = None,
     ):
         self.exchange = exchange
         self.routing_key = routing_key
         self.mandatory = mandatory
-        self.immediate = immediate
         self.headers = headers or {}
 
 
@@ -40,7 +38,6 @@ def publish(client: RabbitMQClient, body: bytes, options: PublishOptions) -> Non
                 delivery_mode=2,
             ),
             mandatory=options.mandatory,
-            immediate=options.immediate,
         )
     finally:
         close_channel(channel)

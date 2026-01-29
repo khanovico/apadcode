@@ -14,6 +14,10 @@ type EvaluationResponse struct {
 	OverallScore float64              `json:"overall_score"`
 }
 
+type EvaluationQueuedResponse struct {
+	Status string `json:"status"`
+}
+
 type RunCodeRequest struct {
 	Code     string `json:"code"`
 	Language string `json:"language"`

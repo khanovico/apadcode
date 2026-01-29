@@ -196,9 +196,9 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 	}
 
 	return &EvaluationResult{
-		Criteria:              out,
-		Summary:               summary,
-		MissingCriteriaNames:  missing,
+		Criteria:             out,
+		Summary:              summary,
+		MissingCriteriaNames: missing,
 	}, nil
 }
 

@@ -94,13 +94,15 @@ func CreateCandidateInvitesHandler(w http.ResponseWriter, r *http.Request) {
 	invites := make([]*candidateinvite.CandidateInvite, 0, len(normalizedEmails))
 	for _, email := range normalizedEmails {
 		inviteCode := candidateinvite.GenerateInviteCode(authCtx.WorkspaceID)
+		allowResults := test.AllowInterviewerResult
 		invites = append(invites, &candidateinvite.CandidateInvite{
-			WorkspaceID:    authCtx.WorkspaceID,
-			TestID:         testID,
-			CandidateEmail: email,
-			InviteCode:     inviteCode,
-			Status:         candidateinvite.StatusPending,
-			CreatedBy:      authCtx.UserID,
+			WorkspaceID:            authCtx.WorkspaceID,
+			TestID:                 testID,
+			CandidateEmail:         email,
+			InviteCode:             inviteCode,
+			Status:                 candidateinvite.StatusPending,
+			AllowInterviewerResults: &allowResults,
+			CreatedBy:              authCtx.UserID,
 		})
 	}
 

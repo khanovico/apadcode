@@ -311,101 +311,29 @@ export const PanelPage = () => {
   };
 
   const handleEvaluate = async () => {
-    if (!room || roomStatus !== 'connected') {
-      console.warn('Room not connected, cannot evaluate code');
-      return;
-    }
-
-    if (!code || !code.trim()) {
-      console.warn('No code to evaluate');
-      return;
-    }
-
     if (!livekitData?.room_name) {
       console.error('No room name available');
       return;
     }
 
-    try {
-      const remoteParticipants = Array.from(room.remoteParticipants.values());
-      if (remoteParticipants.length === 0) {
-        console.warn('No agent participant found');
-        return;
+    navigate('/test-result', {
+      state: {
+        resultEmailPending: allowInterviewerResults,
+        skipEvaluation: !allowInterviewerResults,
+        roomName: livekitData.room_name,
+        problem: problem,
+        inviteToken,
       }
+    });
 
-      const agentParticipant = remoteParticipants.find(
-        p => p.identity.startsWith('agent') || p.isAgent
-      ) || remoteParticipants[0];
-
-      const payload = JSON.stringify({
-        code: code,
-        language: selectedLanguage,
-      });
-
-      const response = await room.localParticipant.performRpc({
-        destinationIdentity: agentParticipant.identity,
-        method: 'evaluate_code',
-        payload: payload,
-      });
-
-      const result = JSON.parse(response);
-      if (result.error) {
-        console.error('Code evaluation error:', result.error);
-        navigate('/test-result', {
-          state: {
-            error: result.error,
-            problem: problem,
-            inviteToken,
-          }
-        });
-      } else {
-        console.log('Code evaluation started:', result);
-        navigate('/test-result', {
-          state: {
-            isLoading: true,
-            roomName: livekitData.room_name,
-            problem: problem,
-            inviteToken,
-          }
-        });
-      }
-    } catch (err) {
-      console.error('Failed to send code for evaluation:', err);
-      navigate('/test-result', {
-        state: {
-          error: err instanceof Error ? err.message : 'Failed to send code for evaluation',
-          problem: problem,
-          inviteToken,
-        }
-      });
-    }
+    void evaluateInterview(livekitData.room_name, inviteToken).catch((err) => {
+      console.error('Failed to request evaluation:', err);
+    });
   };
 
   const handleFinish = async () => {
     if (!livekitData?.room_name) {
       console.error('No room name available');
-      return;
-    }
-
-    if (!allowInterviewerResults) {
-      try {
-        await livekitClient.disconnect();
-      } catch (err) {
-        console.error('Failed to disconnect from room:', err);
-      }
-      if (inviteToken) {
-        void evaluateInterview(livekitData.room_name, inviteToken).catch((err) => {
-          console.error('Failed to trigger evaluation:', err);
-        });
-      }
-      navigate('/test-result', {
-        state: {
-          skipEvaluation: true,
-          roomName: livekitData.room_name,
-          problem: problem,
-          inviteToken,
-        }
-      });
       return;
     }
 
@@ -417,11 +345,16 @@ export const PanelPage = () => {
 
     navigate('/test-result', {
       state: {
-        isLoading: true,
+        resultEmailPending: allowInterviewerResults,
+        skipEvaluation: !allowInterviewerResults,
         roomName: livekitData.room_name,
         problem: problem,
         inviteToken,
       }
+    });
+
+    void evaluateInterview(livekitData.room_name, inviteToken).catch((err) => {
+      console.error('Failed to request evaluation:', err);
     });
   };
 

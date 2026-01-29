@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { EvaluationCriterion, type Problem, evaluateInterview, deleteRoom } from '../../apis/panel';
+import { EvaluationCriterion, type Problem, deleteRoom } from '../../apis/panel';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
 
 interface StarRatingProps {
@@ -59,82 +59,28 @@ export const TestResultPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
   
-  const [evaluation, setEvaluation] = useState<{ criteria: EvaluationCriterion[]; summary: string; overall_score: number } | undefined>(
+  const [evaluation] = useState<{ criteria: EvaluationCriterion[]; summary: string; overall_score: number } | undefined>(
     location.state?.evaluation as { criteria: EvaluationCriterion[]; summary: string; overall_score: number } | undefined
   );
   const [isLoading, setIsLoading] = useState(location.state?.isLoading === true);
-  const [error, setError] = useState<string | undefined>(location.state?.error as string | undefined);
+  const [error] = useState<string | undefined>(location.state?.error as string | undefined);
   const skipEvaluation = location.state?.skipEvaluation === true;
+  const resultEmailPending = location.state?.resultEmailPending === true;
   const problem = location.state?.problem as Problem | undefined;
   const roomName = location.state?.roomName as string | undefined;
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
-  const hasLoadedRef = useRef(false);
-  const cancelledRef = useRef(false);
 
   useEffect(() => {
-    if (skipEvaluation) {
-      if (roomName && inviteToken) {
-        deleteRoom(roomName, inviteToken).catch((deleteErr) => {
-          console.error('Failed to delete room:', deleteErr);
-        });
-      }
-      setIsLoading(false);
+    if (!skipEvaluation && !resultEmailPending) {
       return;
     }
-    if (hasLoadedRef.current || !isLoading || !roomName) {
-      return;
-    }
-
-    hasLoadedRef.current = true;
-    cancelledRef.current = false;
-    let roomDeleted = false;
-
-    const deleteRoomSafely = async (room: string) => {
-      if (roomDeleted) {
-        return;
-      }
-      try {
-        await deleteRoom(room, inviteToken);
-        roomDeleted = true;
-      } catch (deleteErr) {
+    if (roomName && inviteToken) {
+      deleteRoom(roomName, inviteToken).catch((deleteErr) => {
         console.error('Failed to delete room:', deleteErr);
-      }
-    };
-
-    const loadEvaluation = async () => {
-      setError(undefined);
-
-      try {
-        if (!inviteToken) {
-          throw new Error('Missing invite token');
-        }
-        const evaluationResult = await evaluateInterview(roomName, inviteToken);
-        setEvaluation(evaluationResult);
-        setIsLoading(false);
-        
-        await deleteRoomSafely(roomName);
-      } catch (err) {
-        console.error('Failed to evaluate interview:', err);
-        
-        const errorMessage = err instanceof Error ? err.message : 'Failed to evaluate interview';
-        setError(errorMessage);
-        setIsLoading(false);
-        
-        await deleteRoomSafely(roomName);
-      }
-    };
-
-    loadEvaluation();
-
-    return () => {
-      cancelledRef.current = true;
-      if (!roomDeleted && roomName) {
-        deleteRoomSafely(roomName).catch((err) => {
-          console.error('Failed to delete room on unmount:', err);
-        });
-      }
-    };
-  }, [roomName]);
+      });
+    }
+    setIsLoading(false);
+  }, [skipEvaluation, resultEmailPending, roomName, inviteToken]);
 
   const handleGoHome = () => {
     navigate('/');
@@ -166,8 +112,25 @@ export const TestResultPage = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
           </div>
-          <div className="text-gray-300 text-xl font-semibold">Loading</div>
-          <div className="text-gray-400 text-sm">Evaluating your interview session...</div>
+          <div className="text-gray-300 text-xl font-semibold">Processing...</div>
+          <div className="text-gray-400 text-sm">We are preparing your results.</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (resultEmailPending) {
+    return (
+      <div className="h-screen w-full flex items-center justify-center bg-gray-900 overflow-hidden">
+        <div className="text-center space-y-6 max-w-md">
+          <div className="text-white text-2xl font-semibold">Thank you!</div>
+          <div className="text-gray-300">Your interview result will be emailed to you shortly.</div>
+          <button
+            onClick={handleGoHome}
+            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
+          >
+            Go back to home
+          </button>
         </div>
       </div>
     );

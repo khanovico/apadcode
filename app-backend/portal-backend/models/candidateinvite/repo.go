@@ -309,10 +309,10 @@ func TryStartEvaluation(ctx context.Context, id primitive.ObjectID, workspaceID 
 		"_id":              id,
 		"workspaceId":      workspaceID,
 		"status":           StatusEvaluating,
-		"evaluationStatus": bson.M{"$ne": "running"},
+		"evaluationStatus": bson.M{"$nin": []string{EvaluationStatusRunning, EvaluationStatusSucceeded}},
 	}, bson.M{
 		"$set": bson.M{
-			"evaluationStatus":    "running",
+			"evaluationStatus":    EvaluationStatusRunning,
 			"evaluationRoomName":  roomName,
 			"evaluationStartedAt": now,
 			"updatedAt":           now,

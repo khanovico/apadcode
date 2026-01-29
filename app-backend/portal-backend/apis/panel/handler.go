@@ -17,10 +17,8 @@ import (
 
 	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/problem"
-	"github.com/apadlab/portal-backend/models/testconfig"
 	"github.com/apadlab/portal-backend/models/testtemplate"
 	"github.com/apadlab/portal-backend/pkg/contextx"
-	"github.com/apadlab/portal-backend/pkg/evaluation"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
@@ -318,12 +316,13 @@ func GetTranscript(w http.ResponseWriter, r *http.Request) {
 }
 
 // EvaluateTranscript godoc
-// @Summary Evaluate a transcript for a room
+// @Summary Request evaluation for a room transcript
 // @Tags Panel
 // @Produce json
 // @Security BearerAuth
 // @Param roomName path string true "Room name"
-// @Success 200 {object} EvaluationResponse
+// @Success 200 {object} EvaluationQueuedResponse
+// @Success 202 {object} EvaluationQueuedResponse
 // @Failure 400 {object} httputil.ErrorResponse
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 404 {object} httputil.ErrorResponse
@@ -364,12 +363,6 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	testID, err := primitive.ObjectIDFromHex(inviteCtx.TestID)
-	if err != nil {
-		httputil.RespondError(w, http.StatusUnauthorized, "invalid test id")
-		return
-	}
-
 	inv, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
 	if err != nil {
 		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to fetch invite for evaluation")
@@ -389,251 +382,31 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 
 	log4v.WithField("invite", inviteCtx.InviteID).WithField("workspace", inviteCtx.WorkspaceID).WithField("test", inviteCtx.TestID).WithField("room", effectiveRoomName).Debug("Evaluation context resolved")
 
-	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
-	if err != nil {
-		log4v.WithError(err).WithField("test_id", inviteCtx.TestID).Error("Failed to fetch test for evaluation")
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test")
-		return
-	}
-	if test == nil {
-		httputil.RespondError(w, http.StatusNotFound, "test not found")
-		return
-	}
-
-	// Idempotency: if we already have a final result, return it instead of re-evaluating.
 	if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
-		if !test.AllowInterviewerResult {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		if resp, ok := tryBuildEvaluationResponse(inv.Result); ok {
-			httputil.RespondJSON(w, http.StatusOK, resp)
-			return
-		}
+		httputil.RespondJSON(w, http.StatusOK, EvaluationQueuedResponse{Status: candidateinvite.StatusFinished})
+		return
+	}
+	if inv.Status == candidateinvite.StatusFailed || inv.EvaluationStatus == candidateinvite.EvaluationStatusFailed {
+		httputil.RespondJSON(w, http.StatusOK, EvaluationQueuedResponse{Status: candidateinvite.StatusFailed})
+		return
+	}
+	if inv.EvaluationStatus == candidateinvite.EvaluationStatusQueued || inv.EvaluationStatus == candidateinvite.EvaluationStatusRunning {
+		httputil.RespondJSON(w, http.StatusAccepted, EvaluationQueuedResponse{Status: inv.EvaluationStatus})
+		return
 	}
 
 	_ = lksdkpkg.DeleteRoom(ctx, effectiveRoomName)
 
-	waitMax := 240
-	waitDelay := 500 * time.Millisecond
-	for attempt := 0; attempt < waitMax; attempt++ {
-		latest, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
-		if err == nil && latest != nil {
-			inv = latest
-		}
-
-		if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
-			if !test.AllowInterviewerResult {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			if resp, ok := tryBuildEvaluationResponse(inv.Result); ok {
-				httputil.RespondJSON(w, http.StatusOK, resp)
-				return
-			}
-			httputil.RespondError(w, http.StatusInternalServerError, "Evaluation finished but result is unreadable")
-			return
-		}
-		if inv.Status == candidateinvite.StatusFailed {
-			httputil.RespondError(w, http.StatusInternalServerError, "Evaluation failed")
-			return
-		}
-		if inv.Status == candidateinvite.StatusEvaluating && inv.Transcript != "" {
-			break
-		}
-		time.Sleep(waitDelay)
-	}
-
-	if inv.Status != candidateinvite.StatusEvaluating || inv.Transcript == "" {
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "wait_evaluating_timeout",
-				"message":     "Timed out waiting for transcript upload",
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusGatewayTimeout, "Timed out waiting for transcript upload")
+	if err := candidateinvite.UpdateStatus(ctx, inviteID, workspaceID, candidateinvite.StatusEvaluating); err != nil {
+		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to update invite status to evaluating")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not queue evaluation")
 		return
 	}
-
-	acquired, err := candidateinvite.TryStartEvaluation(ctx, inviteID, workspaceID, effectiveRoomName)
-	if err != nil {
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to start evaluation")
-		return
-	}
-	if !acquired {
-		// Someone else is evaluating; wait for completion and return cached result.
-		for attempt := 0; attempt < waitMax; attempt++ {
-			latest, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
-			if err == nil && latest != nil {
-				inv = latest
-			}
-			if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
-				if !test.AllowInterviewerResult {
-					w.WriteHeader(http.StatusNoContent)
-					return
-				}
-				if resp, ok := tryBuildEvaluationResponse(inv.Result); ok {
-					httputil.RespondJSON(w, http.StatusOK, resp)
-					return
-				}
-				httputil.RespondError(w, http.StatusInternalServerError, "Evaluation finished but result is unreadable")
-				return
-			}
-			if inv.Status == candidateinvite.StatusFailed {
-				httputil.RespondError(w, http.StatusInternalServerError, "Evaluation failed")
-				return
-			}
-			time.Sleep(waitDelay)
-		}
-		httputil.RespondError(w, http.StatusAccepted, "Evaluation in progress; please retry")
-		return
+	if inv.Transcript == "" {
+		log4v.WithField("invite", inviteCtx.InviteID).Warn("Transcript not ready when evaluation queued")
 	}
 
-	transcriptURI := inv.Transcript
-	defer func() {
-		if transcriptURI == "" {
-			return
-		}
-		_ = utils.DeleteS3ObjectFromURI(ctx, transcriptURI)
-		_ = candidateinvite.UpdateTranscript(ctx, inviteID, workspaceID, "")
-	}()
-
-	_, key, err := utils.ParseS3URI(transcriptURI)
-	if err != nil {
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "transcript_pointer",
-				"message":     err.Error(),
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusInternalServerError, "Invalid transcript pointer")
-		return
-	}
-
-	raw, err := utils.DownloadS3Object(ctx, key, 10<<20)
-	if err != nil {
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "transcript_download",
-				"message":     err.Error(),
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to download transcript")
-		return
-	}
-
-	var transcriptPayload struct {
-		TextFormat    string                 `json:"text_format"`
-		Problem       map[string]interface{} `json:"problem"`
-		FinalCode     string                 `json:"final_code"`
-		CodeLanguage  string                 `json:"code_language"`
-	}
-	if err := json.Unmarshal(raw, &transcriptPayload); err != nil {
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "transcript_parse",
-				"message":     err.Error(),
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to parse transcript")
-		return
-	}
-
-	if strings.TrimSpace(transcriptPayload.TextFormat) == "" {
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "transcript",
-				"message":     "Transcript missing text_format",
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusInternalServerError, "Transcript is missing conversation text")
-		return
-	}
-
-	transcriptData := &evaluation.TranscriptData{
-		ConversationText: transcriptPayload.TextFormat,
-		Problem:          transcriptPayload.Problem,
-		FinalCode:        transcriptPayload.FinalCode,
-		CodeLanguage:     transcriptPayload.CodeLanguage,
-	}
-
-	cfg, err := testconfig.FindByWorkspaceID(ctx, workspaceID)
-	if err != nil {
-		log4v.WithError(err).WithField("workspace_id", inviteCtx.WorkspaceID).Error("Failed to fetch test config")
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test config")
-		return
-	}
-
-	criteria := utils.BuildEvaluationCriteria(test, cfg)
-	if len(criteria) == 0 {
-		log4v.WithField("test_id", inviteCtx.TestID).Error("No scoring criteria configured for test")
-		httputil.RespondError(w, http.StatusBadRequest, "No scoring criteria configured for test")
-		return
-	}
-
-	evaluator := evaluation.NewEvaluator()
-	if !evaluator.IsAvailable() {
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "evaluation",
-				"message":     "Evaluation service not available (OpenAI not configured)",
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusServiceUnavailable, "Evaluation service not available (OpenAI not configured)")
-		return
-	}
-
-	var result *evaluation.EvaluationResult
-	var evalErr error
-	for attempt := 1; attempt <= 3; attempt++ {
-		result, evalErr = evaluator.Evaluate(ctx, transcriptData, criteria)
-		if evalErr == nil {
-			break
-		}
-		log4v.WithError(evalErr).WithField("room", roomName).WithField("attempt", attempt).Warn("Evaluation attempt failed")
-	}
-	if evalErr != nil {
-		log4v.WithError(evalErr).WithField("room", effectiveRoomName).Error("Failed to evaluate transcript")
-		_ = candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, map[string]interface{}{
-			"error": map[string]interface{}{
-				"stage":       "evaluation",
-				"message":     evalErr.Error(),
-				"attempts":    3,
-				"occurred_at": time.Now().UTC().Format(time.RFC3339),
-			},
-		}, candidateinvite.StatusFailed, "failed")
-		httputil.RespondError(w, http.StatusInternalServerError, fmt.Sprintf("Failed to evaluate transcript: %v", evalErr))
-		return
-	}
-
-	overallScore := utils.ComputeOverallScore(result.Criteria)
-	responseCriteria := mergeCriteriaWithScores(criteria, result.Criteria)
-	storedResult := map[string]interface{}{
-		"criteria":      responseCriteria,
-		"summary":       result.Summary,
-		"overall_score": overallScore,
-	}
-
-	if err := candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, storedResult, candidateinvite.StatusFinished, "succeeded"); err != nil {
-		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to store evaluation result")
-	}
-
-	if !test.AllowInterviewerResult {
-		w.WriteHeader(http.StatusNoContent)
-		return
-	}
-
-	httputil.RespondJSON(w, http.StatusOK, EvaluationResponse{
-		Criteria:     responseCriteria,
-		Summary:      result.Summary,
-		OverallScore: overallScore,
-	})
+	httputil.RespondJSON(w, http.StatusAccepted, EvaluationQueuedResponse{Status: candidateinvite.StatusEvaluating})
 }
 
 // RunCode godoc

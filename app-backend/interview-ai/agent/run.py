@@ -14,6 +14,7 @@ Optional env:
     MONGO_CONN_STR (for updating candidate_invites)
     AWS_REGION / AWS_DEFAULT_REGION, AWS_S3_BUCKET / S3_BUCKET (for transcript upload)
     AWS_ENDPOINT_URL, AWS_S3_FORCE_PATH_STYLE (optional; for MinIO/local S3)
+    RMQ_CONN_STR (for publishing evaluation jobs)
 """
 
 import asyncio
@@ -32,6 +33,10 @@ from bson import ObjectId
 
 from core.mongo.client import MongoClient
 from core.transcript.formatter import TranscriptFormatter
+from core.rabbitmq.client import RabbitMQClient
+from core.rabbitmq.channel import close_channel, get_channel
+from core.rabbitmq.consumer import declare_queue
+from core.rabbitmq.publisher import PublishOptions, publish
 from core.s3.client import create_s3_client, load_s3_config, upload_json_file
 from agent.greeter.agent import GreeterAgent
 from agent.evaluator.agent import EvaluatorAgent
@@ -42,6 +47,9 @@ DEFAULT_VOICE = os.getenv("GREETER_VOICE", "marin")
 _mongo_client: MongoClient | None = None
 _s3_client = None
 _s3_bucket: str | None = None
+_rmq_client: RabbitMQClient | None = None
+
+EVALUATION_QUEUE = os.getenv("EVALUATION_QUEUE", "portal.candidate_invites.evaluation")
 
 
 async def accept_all_jobs(job_request):
@@ -65,6 +73,31 @@ def _ensure_s3_initialized() -> None:
     cfg = load_s3_config()
     _s3_client = create_s3_client(cfg)
     _s3_bucket = cfg.bucket
+
+
+def _ensure_rmq_initialized() -> None:
+    global _rmq_client
+    if _rmq_client and _rmq_client.is_connected():
+        return
+    _rmq_client = RabbitMQClient.create()
+
+
+def _publish_evaluation_job(*, workspace_id: str, invite_id: str, room_name: str) -> None:
+    _ensure_rmq_initialized()
+
+    channel = get_channel(_rmq_client)
+    try:
+        declare_queue(channel, EVALUATION_QUEUE, durable=True)
+    finally:
+        close_channel(channel)
+
+    payload = json.dumps({
+        "inviteId": invite_id,
+        "workspaceId": workspace_id,
+        "roomName": room_name,
+    }).encode("utf-8")
+
+    publish(_rmq_client, payload, PublishOptions(exchange="", routing_key=EVALUATION_QUEUE))
 
 
 def _update_invite_after_transcript_upload(
@@ -179,6 +212,20 @@ async def save_transcript(ctx: JobContext, session: AgentSession, problem_data: 
             room_name=room_name,
             transcript_uri=transcript_uri,
         )
+        try:
+            _publish_evaluation_job(
+                workspace_id=workspace_id,
+                invite_id=invite_id,
+                room_name=room_name,
+            )
+        except Exception as e:
+            _mark_invite_failed(
+                workspace_id=workspace_id,
+                invite_id=invite_id,
+                stage="evaluation_queue",
+                message=str(e),
+            )
+            raise
         logger.info(f"Transcript uploaded and invite marked evaluating for room: {room_name}")
     except Exception as e:
         try:
@@ -206,12 +253,13 @@ async def entrypoint(ctx: JobContext):
     room_name = ctx.room.name if ctx.room else "unknown"
     logger.info(f"Interview worker accepted job for room: {room_name}")
 
-    # Fail fast: this pipeline requires both Mongo (to update invite) and S3 (to upload transcript).
+    # Fail fast: this pipeline requires Mongo (invite updates), S3 (transcript upload), and RMQ (evaluation queue).
     try:
         _ensure_mongo_initialized()
         _ensure_s3_initialized()
+        _ensure_rmq_initialized()
     except Exception as e:
-        logger.critical(f"Startup requirement missing (Mongo/S3). Refusing to run job: {e}", exc_info=True)
+        logger.critical(f"Startup requirement missing (Mongo/S3/RMQ). Refusing to run job: {e}", exc_info=True)
         raise
 
     await ctx.connect()
@@ -395,6 +443,14 @@ def main():
     except Exception as e:
         logger.critical(f"S3 configuration failed. Refusing to start: {e}", exc_info=True)
         print("S3 not configured - refusing to start")
+        sys.exit(1)
+
+    try:
+        _ensure_rmq_initialized()
+        print("RabbitMQ connected - evaluation queue publishing enabled")
+    except Exception as e:
+        logger.critical(f"RabbitMQ connection failed. Refusing to start: {e}", exc_info=True)
+        print("RabbitMQ not connected - refusing to start")
         sys.exit(1)
 
     print("\nWaiting for incoming rooms...\n")

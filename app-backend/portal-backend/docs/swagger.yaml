@@ -281,28 +281,9 @@ definitions:
       totalPages:
         type: integer
     type: object
-  panel.EvaluationCriterion:
+  panel.EvaluationQueuedResponse:
     properties:
-      description:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      reason:
-        type: string
-      score:
-        type: number
-    type: object
-  panel.EvaluationResponse:
-    properties:
-      criteria:
-        items:
-          $ref: '#/definitions/panel.EvaluationCriterion'
-        type: array
-      overall_score:
-        type: number
-      summary:
+      status:
         type: string
     type: object
   panel.JoinRequest:
@@ -1122,7 +1103,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/panel.EvaluationResponse'
+            $ref: '#/definitions/panel.EvaluationQueuedResponse'
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/panel.EvaluationQueuedResponse'
         "400":
           description: Bad Request
           schema:
@@ -1141,7 +1126,7 @@ paths:
             $ref: '#/definitions/http.ErrorResponse'
       security:
       - BearerAuth: []
-      summary: Evaluate a transcript for a room
+      summary: Request evaluation for a room transcript
       tags:
       - Panel
   /api/v1/panel/join:

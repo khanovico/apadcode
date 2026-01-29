@@ -16,6 +16,13 @@ const (
 	StatusCancelled  = "cancelled"
 )
 
+const (
+	EvaluationStatusQueued    = "queued"
+	EvaluationStatusRunning   = "running"
+	EvaluationStatusSucceeded = "succeeded"
+	EvaluationStatusFailed    = "failed"
+)
+
 type CandidateInvite struct {
 	ID                  primitive.ObjectID     `bson:"_id,omitempty" json:"id"`
 	WorkspaceID         primitive.ObjectID     `bson:"workspaceId" json:"workspaceId"`
@@ -23,6 +30,7 @@ type CandidateInvite struct {
 	CandidateEmail      string                 `bson:"candidateEmail" json:"candidateEmail"`
 	InviteCode          string                 `bson:"inviteCode" json:"inviteCode"`
 	Status              string                 `bson:"status" json:"status"`
+	AllowInterviewerResults *bool              `bson:"allowInterviewerResults,omitempty" json:"allowInterviewerResults,omitempty"`
 	Result              map[string]interface{} `bson:"result,omitempty" json:"result,omitempty"`
 	Transcript          string                 `bson:"transcript,omitempty" json:"transcript,omitempty"`
 	RoomName            string                 `bson:"roomName,omitempty" json:"roomName,omitempty"`
