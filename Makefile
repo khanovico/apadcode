@@ -98,5 +98,5 @@ docker-env-dev:
 	doppler secrets download --project panel-mvp-backend --config dev_dev-local-livekit_copy --format env --no-file > $(DOCKER_ENV_FILE)
 	@if [ -n "$$DOPPLER_TOKEN" ]; then printf '\nDOPPLER_TOKEN=%s\n' "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_FILE); fi
 
-docker-up: docker-env
-	docker compose --env-file $(DOCKER_ENV_FILE) up
+docker-build: docker-env-dev
+	docker compose --env-file $(DOCKER_ENV_FILE) up --build
