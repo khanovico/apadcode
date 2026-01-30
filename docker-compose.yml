@@ -2,13 +2,13 @@ version: "3.9"
 
 x-doppler-env-backend: &doppler-env-backend
   DOPPLER_TOKEN: ${DOPPLER_TOKEN}
-  DOPPLER_PROJECT: panel-mvp-backend
-  DOPPLER_CONFIG: dev_dev-local-livekit-copy
+  DOPPLER_PROJECT: apad-mvp
+  DOPPLER_CONFIG: panel-mvp-backend/dev_dev-local-livekit-copy
 
 x-doppler-env-frontend: &doppler-env-frontend
   DOPPLER_TOKEN: ${DOPPLER_TOKEN}
-  DOPPLER_PROJECT: panel-mvp-frontend
-  DOPPLER_CONFIG: dev_local
+  DOPPLER_PROJECT: apad-mvp
+  DOPPLER_CONFIG: panel-mvp-frontend/dev_local
 
 services:
   rmq:
