@@ -1,13 +1,20 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger portal-backend-email-service
 .PHONY: portal-backend-evaluation-service portal-backend-email-service agent-install agent-run agent-run-livekit
-.PHONY: docker-env-dev docker-up
+.PHONY: check-doppler-token docker-build-backend docker-build-frontend docker-build-all
+.PHONY: docker-build-portal-backend docker-build-email-service docker-build-evaluation-service docker-build-interview-ai
+.PHONY: docker-build-portal-frontend docker-build-panel-frontend
+.PHONY: docker-run-portal-backend docker-run-email-service docker-run-evaluation-service docker-run-interview-ai
+.PHONY: docker-run-portal-frontend docker-run-panel-frontend
 
 PORTAL_FRONTEND_DIR := portal-frontend
 PANEL_FRONTEND_DIR := panel-frontend
 BACKEND_DIR := app-backend/portal-backend
 AGENT_DIR := app-backend/interview-ai
-DOCKER_ENV_FILE := .env.docker
+DOPPLER_BACKEND_PROJECT := panel-mvp-backend
+DOPPLER_BACKEND_CONFIG := dev_dev-local-livekit_copy
+DOPPLER_FRONTEND_PROJECT := panel-mvp-frontend
+DOPPLER_FRONTEND_CONFIG := dev_local
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -94,9 +101,71 @@ agent-run:
 agent-run-livekit:
 	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python -m agent.run start"
 
-docker-env-dev:
-	doppler secrets download --project panel-mvp-backend --config dev_dev-local-livekit_copy --format env --no-file > $(DOCKER_ENV_FILE)
-	@if [ -n "$$DOPPLER_TOKEN" ]; then printf '\nDOPPLER_TOKEN=%s\n' "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_FILE); fi
+check-doppler-token:
+	@if [ -z "$$DOPPLER_TOKEN" ]; then echo "DOPPLER_TOKEN is required. Export it or run: DOPPLER_TOKEN=... make <target>"; exit 1; fi
 
-docker-build: docker-env-dev
-	docker compose --env-file $(DOCKER_ENV_FILE) up --build
+docker-build-portal-backend:
+	docker build -f app-backend/portal-backend/Dockerfile.portal-backend -t apad/portal-backend .
+
+docker-build-email-service:
+	docker build -f app-backend/portal-backend/Dockerfile.email-service -t apad/email-service .
+
+docker-build-evaluation-service:
+	docker build -f app-backend/portal-backend/Dockerfile.evaluation-service -t apad/evaluation-service .
+
+docker-build-interview-ai:
+	docker build -f app-backend/interview-ai/Dockerfile -t apad/interview-ai .
+
+docker-build-portal-frontend:
+	docker build -f portal-frontend/Dockerfile -t apad/portal-frontend .
+
+docker-build-panel-frontend:
+	docker build -f panel-frontend/Dockerfile -t apad/panel-frontend .
+
+docker-build-backend: docker-build-portal-backend docker-build-email-service docker-build-evaluation-service docker-build-interview-ai
+
+docker-build-frontend: docker-build-portal-frontend docker-build-panel-frontend
+
+docker-build-all: docker-build-backend docker-build-frontend
+
+docker-run-portal-backend: check-doppler-token
+	docker run --rm --name apad-portal-backend -p 8080:8080 \
+		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
+		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
+		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
+		apad/portal-backend
+
+docker-run-email-service: check-doppler-token
+	docker run --rm --name apad-email-service \
+		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
+		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
+		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
+		apad/email-service
+
+docker-run-evaluation-service: check-doppler-token
+	docker run --rm --name apad-evaluation-service \
+		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
+		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
+		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
+		apad/evaluation-service
+
+docker-run-interview-ai: check-doppler-token
+	docker run --rm --name apad-interview-ai \
+		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
+		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
+		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
+		apad/interview-ai
+
+docker-run-portal-frontend: check-doppler-token
+	docker run --rm --name apad-portal-frontend -p 5173:5173 \
+		-e DOPPLER_PROJECT=$(DOPPLER_FRONTEND_PROJECT) \
+		-e DOPPLER_CONFIG=$(DOPPLER_FRONTEND_CONFIG) \
+		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
+		apad/portal-frontend
+
+docker-run-panel-frontend: check-doppler-token
+	docker run --rm --name apad-panel-frontend -p 5174:5174 \
+		-e DOPPLER_PROJECT=$(DOPPLER_FRONTEND_PROJECT) \
+		-e DOPPLER_CONFIG=$(DOPPLER_FRONTEND_CONFIG) \
+		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
+		apad/panel-frontend
