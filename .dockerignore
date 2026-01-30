@@ -1,0 +1,13 @@
+.git
+.gitignore
+**/.DS_Store
+**/.cache
+**/.mypy_cache
+**/.pytest_cache
+**/__pycache__
+**/*.pyc
+**/.venv
+**/dist
+**/node_modules
+**/coverage
+notes
