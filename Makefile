@@ -129,42 +129,48 @@ docker-build-frontend: docker-build-portal-frontend docker-build-panel-frontend
 docker-build-all: docker-build-backend docker-build-frontend
 
 docker-run-portal-backend: check-doppler-token
-	docker run --rm --name apad-portal-backend -p 8080:8080 \
+	docker rm -f apad-portal-backend >/dev/null 2>&1 || true
+	docker run -d --restart unless-stopped --name apad-portal-backend -p 8080:8080 \
 		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
 		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
 		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
 		apad/portal-backend
 
 docker-run-email-service: check-doppler-token
-	docker run --rm --name apad-email-service \
+	docker rm -f apad-email-service >/dev/null 2>&1 || true
+	docker run -d --restart unless-stopped --name apad-email-service \
 		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
 		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
 		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
 		apad/email-service
 
 docker-run-evaluation-service: check-doppler-token
-	docker run --rm --name apad-evaluation-service \
+	docker rm -f apad-evaluation-service >/dev/null 2>&1 || true
+	docker run -d --restart unless-stopped --name apad-evaluation-service \
 		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
 		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
 		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
 		apad/evaluation-service
 
 docker-run-interview-ai: check-doppler-token
-	docker run --rm --name apad-interview-ai \
+	docker rm -f apad-interview-ai >/dev/null 2>&1 || true
+	docker run -d --restart unless-stopped --name apad-interview-ai \
 		-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
 		-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
 		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
 		apad/interview-ai
 
 docker-run-portal-frontend: check-doppler-token
-	docker run --rm --name apad-portal-frontend -p 5173:5173 \
+	docker rm -f apad-portal-frontend >/dev/null 2>&1 || true
+	docker run -d --restart unless-stopped --name apad-portal-frontend -p 5173:5173 \
 		-e DOPPLER_PROJECT=$(DOPPLER_FRONTEND_PROJECT) \
 		-e DOPPLER_CONFIG=$(DOPPLER_FRONTEND_CONFIG) \
 		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
 		apad/portal-frontend
 
 docker-run-panel-frontend: check-doppler-token
-	docker run --rm --name apad-panel-frontend -p 5174:5174 \
+	docker rm -f apad-panel-frontend >/dev/null 2>&1 || true
+	docker run -d --restart unless-stopped --name apad-panel-frontend -p 5174:5174 \
 		-e DOPPLER_PROJECT=$(DOPPLER_FRONTEND_PROJECT) \
 		-e DOPPLER_CONFIG=$(DOPPLER_FRONTEND_CONFIG) \
 		-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
