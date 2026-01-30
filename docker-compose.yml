@@ -23,15 +23,15 @@ services:
       - sh
       - -c
       - |
-        if [ -n "$RMQ_CONN_STR" ]; then
-          user=$(echo "$RMQ_CONN_STR" | sed -n "s|^amqps\\?://\\([^:]*\\):.*|\\1|p");
-          pass=$(echo "$RMQ_CONN_STR" | sed -n "s|^amqps\\?://[^:]*:\\([^@]*\\)@.*|\\1|p");
-          vhost=$(echo "$RMQ_CONN_STR" | sed -n "s|^amqps\\?://[^/]*/\\(.*\\)$|\\1|p");
-          if [ -n "$user" ]; then export RABBITMQ_DEFAULT_USER="$user"; fi;
-          if [ -n "$pass" ]; then export RABBITMQ_DEFAULT_PASS="$pass"; fi;
-          if [ -n "$vhost" ]; then
-            vhost=$(printf "%s" "$vhost" | sed "s/%2F/\\//g");
-            export RABBITMQ_DEFAULT_VHOST="$vhost";
+        if [ -n "$$RMQ_CONN_STR" ]; then
+          user=$$(echo "$$RMQ_CONN_STR" | sed -n "s|^amqps\\?://\\([^:]*\\):.*|\\1|p");
+          pass=$$(echo "$$RMQ_CONN_STR" | sed -n "s|^amqps\\?://[^:]*:\\([^@]*\\)@.*|\\1|p");
+          vhost=$$(echo "$$RMQ_CONN_STR" | sed -n "s|^amqps\\?://[^/]*/\\(.*\\)$$|\\1|p");
+          if [ -n "$$user" ]; then export RABBITMQ_DEFAULT_USER="$$user"; fi;
+          if [ -n "$$pass" ]; then export RABBITMQ_DEFAULT_PASS="$$pass"; fi;
+          if [ -n "$$vhost" ]; then
+            vhost=$$(printf "%s" "$$vhost" | sed "s/%2F/\\//g");
+            export RABBITMQ_DEFAULT_VHOST="$$vhost";
           fi;
         fi;
         exec docker-entrypoint.sh rabbitmq-server
@@ -60,9 +60,9 @@ services:
       MINIO_BUCKET: ${S3_BUCKET}
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minio} ${MINIO_ROOT_PASSWORD:-minio123} &&
-      mc mb -p local/${MINIO_BUCKET:-apad-transcripts} || true &&
-      mc anonymous set none local/${MINIO_BUCKET:-apad-transcripts} || true
+      mc alias set local http://minio:9000 $${MINIO_ROOT_USER:-minio} $${MINIO_ROOT_PASSWORD:-minio123} &&
+      mc mb -p local/$${MINIO_BUCKET:-apad-transcripts} || true &&
+      mc anonymous set none local/$${MINIO_BUCKET:-apad-transcripts} || true
       "
 
   portal-backend:
