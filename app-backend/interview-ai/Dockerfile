@@ -5,7 +5,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg && \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gnupg gpg && \
     curl -Ls https://cli.doppler.com/install.sh | sh && \
     pip install --no-cache-dir uv && \
     rm -rf /var/lib/apt/lists/*
