@@ -3,7 +3,7 @@ version: "3.9"
 x-doppler-env-backend: &doppler-env-backend
   DOPPLER_TOKEN: ${DOPPLER_TOKEN}
   DOPPLER_PROJECT: panel-mvp-backend
-  DOPPLER_CONFIG: dev_dev-local-livekit-copy
+  DOPPLER_CONFIG: dev_dev-local-livekit_copy
 
 x-doppler-env-frontend: &doppler-env-frontend
   DOPPLER_TOKEN: ${DOPPLER_TOKEN}
@@ -18,7 +18,7 @@ services:
       - "5672:5672"
       - "15672:15672"
     environment:
-      RMQ_CONN_STR: ${RMQ_CONN_STR:-}
+      <<: *doppler-env-backend
     command: >
       sh -c '
       if [ -n "$RMQ_CONN_STR" ]; then
@@ -42,6 +42,7 @@ services:
       - "9000:9000"
       - "9001:9001"
     environment:
+      <<: *doppler-env-backend
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minio}
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minio123}
       MINIO_BUCKET: ${S3_BUCKET:-apad-transcripts}
@@ -54,6 +55,7 @@ services:
     depends_on:
       - minio
     environment:
+      <<: *doppler-env-backend
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID:-minio}
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY:-minio123}
       MINIO_BUCKET: ${S3_BUCKET:-apad-transcripts}
