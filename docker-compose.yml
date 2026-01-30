@@ -12,16 +12,13 @@ x-doppler-env-frontend: &doppler-env-frontend
 
 services:
   rmq:
-    build:
-      context: .
-      dockerfile: docker/rmq/Dockerfile
-    image: apad-rmq
+    image: rabbitmq:3.13-management
     restart: unless-stopped
     ports:
       - "5672:5672"
       - "15672:15672"
     environment:
-      <<: *doppler-env-backend
+      RMQ_CONN_STR: ${RMQ_CONN_STR}
     command:
       - sh
       - -c
@@ -40,35 +37,33 @@ services:
         exec docker-entrypoint.sh rabbitmq-server
 
   minio:
-    build:
-      context: .
-      dockerfile: docker/minio/Dockerfile
-    image: apad-minio
+    image: minio/minio:latest
     restart: unless-stopped
     ports:
       - "9000:9000"
       - "9001:9001"
     environment:
-      <<: *doppler-env-backend
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
+      MINIO_BUCKET: ${S3_BUCKET}
+    command: server /data --console-address ":9001"
     volumes:
       - minio-data:/data
 
   minio-init:
-    build:
-      context: .
-      dockerfile: docker/minio-mc/Dockerfile
-    image: apad-minio-mc
+    image: minio/mc:latest
     depends_on:
       - minio
     environment:
-      <<: *doppler-env-backend
-    command:
-      - /bin/sh
-      - -c
-      - |
-        mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minio} ${MINIO_ROOT_PASSWORD:-minio123} &&
-        mc mb -p local/${MINIO_BUCKET:-apad-transcripts} || true &&
-        mc anonymous set none local/${MINIO_BUCKET:-apad-transcripts} || true
+      MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
+      MINIO_BUCKET: ${S3_BUCKET}
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minio} ${MINIO_ROOT_PASSWORD:-minio123} &&
+      mc mb -p local/${MINIO_BUCKET:-apad-transcripts} || true &&
+      mc anonymous set none local/${MINIO_BUCKET:-apad-transcripts} || true
+      "
 
   portal-backend:
     build:

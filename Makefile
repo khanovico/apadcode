@@ -1,11 +1,13 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger portal-backend-email-service
 .PHONY: portal-backend-evaluation-service portal-backend-email-service agent-install agent-run agent-run-livekit
+.PHONY: docker-env-dev docker-up
 
 PORTAL_FRONTEND_DIR := portal-frontend
 PANEL_FRONTEND_DIR := panel-frontend
 BACKEND_DIR := app-backend/portal-backend
 AGENT_DIR := app-backend/interview-ai
+DOCKER_ENV_FILE := .env.docker
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -91,3 +93,10 @@ agent-run:
 
 agent-run-livekit:
 	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python -m agent.run start"
+
+docker-env-dev:
+	doppler secrets download --project panel-mvp-backend --config dev_dev-local-livekit_copy --format env --no-file > $(DOCKER_ENV_FILE)
+	@if [ -n "$$DOPPLER_TOKEN" ]; then printf '\nDOPPLER_TOKEN=%s\n' "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_FILE); fi
+
+docker-up: docker-env
+	docker compose --env-file $(DOCKER_ENV_FILE) up

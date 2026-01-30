@@ -55,6 +55,9 @@ app-backend/**/.ruff_cache/
 
 notes/
 
+# Docker compose env file
+.env.docker
+
 # Go build artifacts
 **/*.exe
 **/*.exe~
