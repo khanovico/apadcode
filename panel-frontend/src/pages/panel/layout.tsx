@@ -1,5 +1,4 @@
 import { ReactNode } from 'react';
-import { useLocation } from 'react-router-dom';
 import { type RoomConnectionStatus } from '../../hooks';
 
 interface PanelLayoutProps {
