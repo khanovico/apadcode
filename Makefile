@@ -1,7 +1,8 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger portal-backend-email-service
 .PHONY: portal-backend-evaluation-service portal-backend-email-service agent-install agent-run agent-run-livekit
-.PHONY: check-doppler-token docker-build-backend docker-build-frontend docker-build-all
+.PHONY: check-doppler-token docker-env-backend docker-env-frontend docker-env-all
+.PHONY: docker-build-backend docker-build-frontend docker-build-all
 .PHONY: docker-build-portal-backend docker-build-email-service docker-build-evaluation-service docker-build-interview-ai
 .PHONY: docker-build-portal-frontend docker-build-panel-frontend
 .PHONY: docker-run-portal-backend docker-run-email-service docker-run-evaluation-service docker-run-interview-ai
@@ -15,6 +16,8 @@ DOPPLER_BACKEND_PROJECT := panel-mvp-backend
 DOPPLER_BACKEND_CONFIG := dev_dev-cloud-livekit
 DOPPLER_FRONTEND_PROJECT := panel-mvp-frontend
 DOPPLER_FRONTEND_CONFIG := dev_local
+DOCKER_ENV_BACKEND := .env.backend.docker
+DOCKER_ENV_FRONTEND := .env.frontend.docker
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -104,6 +107,16 @@ agent-run-livekit:
 check-doppler-token:
 	@if [ -z "$$DOPPLER_TOKEN" ]; then echo "DOPPLER_TOKEN is required. Export it or run: DOPPLER_TOKEN=... make <target>"; exit 1; fi
 
+docker-env-backend: check-doppler-token
+	doppler secrets download --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) --format env --no-file > $(DOCKER_ENV_BACKEND)
+	@printf '\nDOPPLER_PROJECT=%s\nDOPPLER_CONFIG=%s\nDOPPLER_TOKEN=%s\n' $(DOPPLER_BACKEND_PROJECT) $(DOPPLER_BACKEND_CONFIG) "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_BACKEND)
+
+docker-env-frontend: check-doppler-token
+	doppler secrets download --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) --format env --no-file > $(DOCKER_ENV_FRONTEND)
+	@printf '\nDOPPLER_PROJECT=%s\nDOPPLER_CONFIG=%s\nDOPPLER_TOKEN=%s\n' $(DOPPLER_FRONTEND_PROJECT) $(DOPPLER_FRONTEND_CONFIG) "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_FRONTEND)
+
+docker-env-all: docker-env-backend docker-env-frontend
+
 docker-build-portal-backend:
 	docker build -f app-backend/portal-backend/Dockerfile.portal-backend -t apad/portal-backend .
 
@@ -129,64 +142,46 @@ docker-build-frontend: docker-build-portal-frontend docker-build-panel-frontend
 docker-build-all: docker-build-backend docker-build-frontend
 
 docker-run-portal-backend: check-doppler-token
-	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- sh -c '\
-		port=$${PORTAL_BACKEND_PORT:-8080}; \
-		docker rm -f apad-portal-backend >/dev/null 2>&1 || true; \
-		docker run -d --restart unless-stopped --name apad-portal-backend -p $$port:$$port \
-			-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
-			-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
-			-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
-			apad/portal-backend; \
-	'
+	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
+	@port=$$(grep -m1 '^PORTAL_BACKEND_PORT=' $(DOCKER_ENV_BACKEND) | sed 's/^PORTAL_BACKEND_PORT=//'); \
+	docker rm -f apad-portal-backend >/dev/null 2>&1 || true; \
+	docker run -d --restart unless-stopped --name apad-portal-backend -p $${port:-8080}:$${port:-8080} \
+		--env-file $(DOCKER_ENV_BACKEND) \
+		apad/portal-backend
 
 docker-run-email-service: check-doppler-token
-	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- sh -c '\
-		docker rm -f apad-email-service >/dev/null 2>&1 || true; \
-		docker run -d --restart unless-stopped --name apad-email-service \
-			-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
-			-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
-			-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
-			apad/email-service; \
-	'
+	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
+	@docker rm -f apad-email-service >/dev/null 2>&1 || true; \
+	docker run -d --restart unless-stopped --name apad-email-service \
+		--env-file $(DOCKER_ENV_BACKEND) \
+		apad/email-service
 
 docker-run-evaluation-service: check-doppler-token
-	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- sh -c '\
-		docker rm -f apad-evaluation-service >/dev/null 2>&1 || true; \
-		docker run -d --restart unless-stopped --name apad-evaluation-service \
-			-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
-			-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
-			-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
-			apad/evaluation-service; \
-	'
+	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
+	@docker rm -f apad-evaluation-service >/dev/null 2>&1 || true; \
+	docker run -d --restart unless-stopped --name apad-evaluation-service \
+		--env-file $(DOCKER_ENV_BACKEND) \
+		apad/evaluation-service
 
 docker-run-interview-ai: check-doppler-token
-	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- sh -c '\
-		docker rm -f apad-interview-ai >/dev/null 2>&1 || true; \
-		docker run -d --restart unless-stopped --name apad-interview-ai \
-			-e DOPPLER_PROJECT=$(DOPPLER_BACKEND_PROJECT) \
-			-e DOPPLER_CONFIG=$(DOPPLER_BACKEND_CONFIG) \
-			-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
-			apad/interview-ai; \
-	'
+	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
+	@docker rm -f apad-interview-ai >/dev/null 2>&1 || true; \
+	docker run -d --restart unless-stopped --name apad-interview-ai \
+		--env-file $(DOCKER_ENV_BACKEND) \
+		apad/interview-ai
 
 docker-run-portal-frontend: check-doppler-token
-	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- sh -c '\
-		port=$${PORTAL_FRONTEND_PORT:-5173}; \
-		docker rm -f apad-portal-frontend >/dev/null 2>&1 || true; \
-		docker run -d --restart unless-stopped --name apad-portal-frontend -p $$port:$$port \
-			-e DOPPLER_PROJECT=$(DOPPLER_FRONTEND_PROJECT) \
-			-e DOPPLER_CONFIG=$(DOPPLER_FRONTEND_CONFIG) \
-			-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
-			apad/portal-frontend; \
-	'
+	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
+	@port=$$(grep -m1 '^PORTAL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PORTAL_FRONTEND_PORT=//'); \
+	docker rm -f apad-portal-frontend >/dev/null 2>&1 || true; \
+	docker run -d --restart unless-stopped --name apad-portal-frontend -p $${port:-5173}:$${port:-5173} \
+		--env-file $(DOCKER_ENV_FRONTEND) \
+		apad/portal-frontend
 
 docker-run-panel-frontend: check-doppler-token
-	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- sh -c '\
-		port=$${PANEL_FRONTEND_PORT:-5174}; \
-		docker rm -f apad-panel-frontend >/dev/null 2>&1 || true; \
-		docker run -d --restart unless-stopped --name apad-panel-frontend -p $$port:$$port \
-			-e DOPPLER_PROJECT=$(DOPPLER_FRONTEND_PROJECT) \
-			-e DOPPLER_CONFIG=$(DOPPLER_FRONTEND_CONFIG) \
-			-e DOPPLER_TOKEN=$$DOPPLER_TOKEN \
-			apad/panel-frontend; \
-	'
+	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
+	@port=$$(grep -m1 '^PANEL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PANEL_FRONTEND_PORT=//'); \
+	docker rm -f apad-panel-frontend >/dev/null 2>&1 || true; \
+	docker run -d --restart unless-stopped --name apad-panel-frontend -p $${port:-5174}:$${port:-5174} \
+		--env-file $(DOCKER_ENV_FRONTEND) \
+		apad/panel-frontend

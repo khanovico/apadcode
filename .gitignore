@@ -57,6 +57,8 @@ notes/
 
 # Docker compose env file
 .env.docker
+.env.backend.docker
+.env.frontend.docker
 
 # Go build artifacts
 **/*.exe
