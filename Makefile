@@ -18,6 +18,9 @@ DOPPLER_FRONTEND_PROJECT := panel-mvp-frontend
 DOPPLER_FRONTEND_CONFIG := dev_local
 DOCKER_ENV_BACKEND := .env.backend.docker
 DOCKER_ENV_FRONTEND := .env.frontend.docker
+UNAME_S := $(shell uname -s)
+DOCKER_BUILD_NETWORK ?= $(if $(filter Linux,$(UNAME_S)),host,default)
+DOCKER_BUILD_FLAGS ?= --network=$(DOCKER_BUILD_NETWORK)
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -120,22 +123,22 @@ docker-env-frontend: check-doppler-token
 docker-env-all: docker-env-backend docker-env-frontend
 
 docker-build-portal-backend:
-	docker build -f app-backend/portal-backend/Dockerfile.portal-backend -t apad/portal-backend .
+	docker build $(DOCKER_BUILD_FLAGS) -f app-backend/portal-backend/Dockerfile.portal-backend -t apad/portal-backend .
 
 docker-build-email-service:
-	docker build -f app-backend/portal-backend/Dockerfile.email-service -t apad/email-service .
+	docker build $(DOCKER_BUILD_FLAGS) -f app-backend/portal-backend/Dockerfile.email-service -t apad/email-service .
 
 docker-build-evaluation-service:
-	docker build -f app-backend/portal-backend/Dockerfile.evaluation-service -t apad/evaluation-service .
+	docker build $(DOCKER_BUILD_FLAGS) -f app-backend/portal-backend/Dockerfile.evaluation-service -t apad/evaluation-service .
 
 docker-build-interview-ai:
-	docker build -f app-backend/interview-ai/Dockerfile -t apad/interview-ai .
+	docker build $(DOCKER_BUILD_FLAGS) -f app-backend/interview-ai/Dockerfile -t apad/interview-ai .
 
 docker-build-portal-frontend:
-	docker build -f portal-frontend/Dockerfile -t apad/portal-frontend .
+	docker build $(DOCKER_BUILD_FLAGS) -f portal-frontend/Dockerfile -t apad/portal-frontend .
 
 docker-build-panel-frontend:
-	docker build -f panel-frontend/Dockerfile -t apad/panel-frontend .
+	docker build $(DOCKER_BUILD_FLAGS) -f panel-frontend/Dockerfile -t apad/panel-frontend .
 
 docker-build-backend: docker-build-portal-backend docker-build-email-service docker-build-evaluation-service docker-build-interview-ai
 
