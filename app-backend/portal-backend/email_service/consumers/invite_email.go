@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"os"
+	"strings"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -101,10 +104,31 @@ func (c *InviteEmailConsumer) Handle(ctx context.Context, msg amqp.Delivery) err
 
 func (c *InviteEmailConsumer) sendInviteEmail(inv *invite.Invite) error {
 	subject := "APADCode portal invite"
+	link := buildWorkspaceInviteLink(inv.Token)
 	body := fmt.Sprintf(
 		"You have been invited to APADCode portal as %s.\n\nUse this link to accept: %s\n",
 		inv.Role,
-		inv.Token,
+		link,
 	)
+	if link == "" {
+		body = fmt.Sprintf(
+			"You have been invited to APADCode portal as %s.\n\nUse this invite token to accept: %s\n",
+			inv.Role,
+			inv.Token,
+		)
+	}
 	return c.mailer.Send([]string{inv.Email}, subject, body)
+}
+
+func buildWorkspaceInviteLink(token string) string {
+	base := strings.TrimSpace(os.Getenv("PORTAL_FRONTEND_URL"))
+	if base == "" {
+		return ""
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return ""
+	}
+	base = strings.TrimSuffix(base, "/")
+	return fmt.Sprintf("%s/auth/accept-invite?token=%s", base, url.QueryEscape(token))
 }
