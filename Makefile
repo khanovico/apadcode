@@ -38,31 +38,31 @@ fi)
 
 # Install frontend dependencies
 portal-frontend-install:
-	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm install"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm install"
 
 # Run frontend development server
 portal-frontend-dev:
-	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run dev"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run dev"
 
 # Build frontend for production
 portal-frontend-build:
-	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run build"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run build"
 
 # Preview frontend production build
 portal-frontend-preview:
-	doppler run -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run preview"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PORTAL_FRONTEND_DIR) && npm run preview"
 
 panel-frontend-install:
-	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm install"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm install"
 
 panel-frontend-dev:
-	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run dev"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run dev"
 
 panel-frontend-build:
-	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run build"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run build"
 
 panel-frontend-preview:
-	doppler run -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run preview"
+	doppler run --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) -- bash -c "cd $(PANEL_FRONTEND_DIR) && npm run preview"
 
 # Install backend dependencies and update go.mod
 portal-backend-install:
@@ -79,26 +79,26 @@ portal-backend-test:
 
 # Run backend server in development mode
 portal-backend-dev:
-	doppler run -- bash -c "cd $(BACKEND_DIR) && go run ."
+	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- bash -c "cd $(BACKEND_DIR) && go run ."
 
 # Run backend server
 portal-backend-run:
 	cd $(BACKEND_DIR) && \
 	swag init --parseDependency --parseInternal --generalInfo main.go --output docs && \
 	go mod tidy && \
-	go build -o bin/portal-backend . && doppler run -- bash -c "go run ."
+	go build -o bin/portal-backend . && doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- bash -c "go run ."
 
 # Run email service
 portal-backend-email-service:
 	cd $(BACKEND_DIR) && \
 	go mod tidy && \
-	go build -o bin/email-service . && doppler run -- bash -c "go run . email-service"
+	go build -o bin/email-service . && doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- bash -c "go run . email-service"
 
 # Run evaluation service
 portal-backend-evaluation-service:
 	cd $(BACKEND_DIR) && \
 	go mod tidy && \
-	go build -o bin/evaluation-service . && doppler run -- bash -c "go run . evaluation-service"
+	go build -o bin/evaluation-service . && doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- bash -c "go run . evaluation-service"
 
 # Generate Swagger docs
 portal-backend-swagger:
@@ -116,7 +116,7 @@ agent-install:
 	uv sync
 
 agent-run:
-	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python main.py"
+	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- bash -c "cd $(AGENT_DIR) && uv run python main.py"
 
 agent-run-livekit:
 	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python -m agent.run start"

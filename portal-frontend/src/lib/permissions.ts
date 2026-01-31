@@ -7,12 +7,24 @@ type DecodedPayload = {
   wps?: WorkspacePerm[]
 }
 
+const decodeBase64Url = (value: string): string | null => {
+  const normalized = value.replace(/-/g, '+').replace(/_/g, '/')
+  const padding = normalized.length % 4
+  const padded = padding ? `${normalized}${'='.repeat(4 - padding)}` : normalized
+  try {
+    return atob(padded)
+  } catch {
+    return null
+  }
+}
+
 const decodePayload = (token: string): DecodedPayload | null => {
   if (!token) return null
   const parts = token.split('.')
   if (parts.length < 2) return null
   try {
-    const json = atob(parts[1].replace(/-/g, '+').replace(/_/g, '/'))
+    const json = decodeBase64Url(parts[1])
+    if (!json) return null
     return JSON.parse(json)
   } catch {
     return null
