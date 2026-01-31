@@ -109,10 +109,12 @@ check-doppler-token:
 
 docker-env-backend: check-doppler-token
 	doppler secrets download --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) --format env --no-file > $(DOCKER_ENV_BACKEND)
+	@sed -i -E 's/^([A-Z_]*_PORT)=\"?([0-9]+)\"?$$/\1=\2/' $(DOCKER_ENV_BACKEND)
 	@printf '\nDOPPLER_PROJECT=%s\nDOPPLER_CONFIG=%s\nDOPPLER_TOKEN=%s\n' $(DOPPLER_BACKEND_PROJECT) $(DOPPLER_BACKEND_CONFIG) "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_BACKEND)
 
 docker-env-frontend: check-doppler-token
 	doppler secrets download --project $(DOPPLER_FRONTEND_PROJECT) --config $(DOPPLER_FRONTEND_CONFIG) --format env --no-file > $(DOCKER_ENV_FRONTEND)
+	@sed -i -E 's/^([A-Z_]*_PORT)=\"?([0-9]+)\"?$$/\1=\2/' $(DOCKER_ENV_FRONTEND)
 	@printf '\nDOPPLER_PROJECT=%s\nDOPPLER_CONFIG=%s\nDOPPLER_TOKEN=%s\n' $(DOPPLER_FRONTEND_PROJECT) $(DOPPLER_FRONTEND_CONFIG) "$$DOPPLER_TOKEN" >> $(DOCKER_ENV_FRONTEND)
 
 docker-env-all: docker-env-backend docker-env-frontend
