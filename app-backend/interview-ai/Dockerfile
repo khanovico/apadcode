@@ -5,10 +5,7 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates gpg gpgv dirmngr && \
-    ln -sf /usr/bin/gpg /usr/local/bin/gpg && \
-    ln -sf /usr/bin/gpg /usr/local/bin/gpg2 && \
-    curl -Ls https://cli.doppler.com/install.sh | sh && \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && \
     pip install --no-cache-dir uv && \
     rm -rf /var/lib/apt/lists/*
 
@@ -18,4 +15,4 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY app-backend/interview-ai ./
 
-CMD ["doppler","run","--","uv","run","python","-m","agent.run","start"]
+CMD ["uv","run","python","-m","agent.run","start"]
