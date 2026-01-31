@@ -21,10 +21,18 @@ DOCKER_ENV_FRONTEND := .env.frontend.docker
 UNAME_S := $(shell uname -s)
 DOCKER_BUILD_NETWORK ?= $(if $(filter Linux,$(UNAME_S)),host,default)
 DOCKER_BUILD_FLAGS ?= --network=$(DOCKER_BUILD_NETWORK)
-DOCKER_RUN_NETWORK ?= $(if $(filter Linux,$(UNAME_S)),host,bridge)
+DOCKER_RUN_NETWORK ?= bridge
 DOCKER_RUN_DNS ?= 1.1.1.1 8.8.8.8
 DOCKER_RUN_DNS_FLAGS := $(foreach dns,$(DOCKER_RUN_DNS),--dns=$(dns))
 DOCKER_RUN_FLAGS ?= $(if $(filter host,$(DOCKER_RUN_NETWORK)),--network=host,--network=$(DOCKER_RUN_NETWORK) $(DOCKER_RUN_DNS_FLAGS))
+FRONTEND_BUILD_ENV_FILE ?= $(DOCKER_ENV_FRONTEND)
+FRONTEND_BUILD_ARG_KEYS := PANEL_BACKEND_URL VITE_API_BASE_URL VITE_PORTAL_BACKEND_URL VITE_PANEL_BACKEND_URL
+FRONTEND_BUILD_ARGS = $(shell if [ -f "$(FRONTEND_BUILD_ENV_FILE)" ]; then \
+  for key in $(FRONTEND_BUILD_ARG_KEYS); do \
+    val=$$(grep -m1 "^$$key=" "$(FRONTEND_BUILD_ENV_FILE)" | sed "s/^$$key=//"); \
+    if [ -n "$$val" ]; then printf -- "--build-arg %s=%s " "$$key" "$$val"; fi; \
+  done; \
+fi)
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -141,10 +149,10 @@ docker-build-interview-ai:
 	docker build $(DOCKER_BUILD_FLAGS) -f app-backend/interview-ai/Dockerfile -t apad/interview-ai .
 
 docker-build-portal-frontend:
-	docker build $(DOCKER_BUILD_FLAGS) -f portal-frontend/Dockerfile -t apad/portal-frontend .
+	docker build $(DOCKER_BUILD_FLAGS) $(FRONTEND_BUILD_ARGS) -f portal-frontend/Dockerfile -t apad/portal-frontend .
 
 docker-build-panel-frontend:
-	docker build $(DOCKER_BUILD_FLAGS) -f panel-frontend/Dockerfile -t apad/panel-frontend .
+	docker build $(DOCKER_BUILD_FLAGS) $(FRONTEND_BUILD_ARGS) -f panel-frontend/Dockerfile -t apad/panel-frontend .
 
 docker-build-backend: docker-build-portal-backend docker-build-email-service docker-build-evaluation-service docker-build-interview-ai
 
@@ -185,7 +193,7 @@ docker-run-portal-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
 	@port=$$(grep -m1 '^PORTAL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PORTAL_FRONTEND_PORT=//'); \
 	docker rm -f apad-portal-frontend >/dev/null 2>&1 || true; \
-	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-portal-frontend -p $${port:-5173}:$${port:-5173} \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-portal-frontend -p $${port:-5173}:80 \
 		--env-file $(DOCKER_ENV_FRONTEND) \
 		apad/portal-frontend
 
@@ -193,6 +201,6 @@ docker-run-panel-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
 	@port=$$(grep -m1 '^PANEL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PANEL_FRONTEND_PORT=//'); \
 	docker rm -f apad-panel-frontend >/dev/null 2>&1 || true; \
-	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-panel-frontend -p $${port:-5174}:$${port:-5174} \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-panel-frontend -p $${port:-5174}:80 \
 		--env-file $(DOCKER_ENV_FRONTEND) \
 		apad/panel-frontend

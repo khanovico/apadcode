@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.6
-FROM node:20-bookworm-slim
+FROM node:20-bookworm-slim AS build
 
 WORKDIR /app
 
@@ -9,4 +9,20 @@ RUN --mount=type=cache,target=/root/.npm \
 
 COPY panel-frontend ./
 
-CMD ["sh","-c","npm run build && npm run preview -- --host 0.0.0.0 --port ${PANEL_FRONTEND_PORT:-5174}"]
+ARG PANEL_BACKEND_URL
+ARG VITE_API_BASE_URL
+ARG VITE_PORTAL_BACKEND_URL
+ARG VITE_PANEL_BACKEND_URL
+ENV PANEL_BACKEND_URL=${PANEL_BACKEND_URL}
+ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+ENV VITE_PORTAL_BACKEND_URL=${VITE_PORTAL_BACKEND_URL}
+ENV VITE_PANEL_BACKEND_URL=${VITE_PANEL_BACKEND_URL}
+
+RUN npm run build
+
+FROM nginx:1.27-alpine
+
+COPY panel-frontend/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+
+EXPOSE 80
