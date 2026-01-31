@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useOutletContext } from 'react-router-dom'
 import { PERMISSIONS } from '@consts/permissions'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import { hasPermission } from '@lib/permissions'
+import { hasPermission } from '@modules/workspaces/permissions'
 import { PaginatedMembers, WorkspaceMember, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 import Table, { Column } from '@ui/components/table'
@@ -30,10 +30,7 @@ const UsersPage = () => {
   const { push } = useToast()
 
   const isPrivileged = useMemo(() => workspace.role === 'owner' || workspace.role === 'admin', [workspace.role])
-  const canInvite = useMemo(
-    () => hasPermission(PERMISSIONS.MEMBER_INVITE, workspace.workspaceId),
-    [workspace.workspaceId, workspace.role],
-  )
+  const canInvite = useMemo(() => hasPermission(workspace.role, PERMISSIONS.MEMBER_INVITE), [workspace.role])
 
   useEffect(() => {
     if (!workspace.workspaceId) return

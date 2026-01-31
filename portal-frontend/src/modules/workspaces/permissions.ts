@@ -1,7 +1,28 @@
+import { PERMISSIONS } from '@consts/permissions'
+
 const rolePermissions: Record<string, string[]> = {
-  owner: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view', 'test.edit', 'test.manage', 'workspace.manage'],
-  admin: ['invite', 'manage_users', 'manage_tests', 'manage_results', 'view', 'test.edit', 'test.manage', 'workspace.manage'],
-  member: ['view'],
+  owner: [
+    PERMISSIONS.WORKSPACE_MANAGE,
+    PERMISSIONS.MEMBER_INVITE,
+    PERMISSIONS.MEMBER_REMOVE,
+    PERMISSIONS.BILLING_UPDATE,
+    PERMISSIONS.CONTENT_EDIT,
+    PERMISSIONS.CONTENT_VIEW,
+    PERMISSIONS.DATA_EXPORT,
+    PERMISSIONS.TEST_EDIT,
+    PERMISSIONS.TEST_MANAGE,
+  ],
+  admin: [
+    PERMISSIONS.WORKSPACE_MANAGE,
+    PERMISSIONS.MEMBER_INVITE,
+    PERMISSIONS.MEMBER_REMOVE,
+    PERMISSIONS.CONTENT_EDIT,
+    PERMISSIONS.CONTENT_VIEW,
+    PERMISSIONS.DATA_EXPORT,
+    PERMISSIONS.TEST_EDIT,
+    PERMISSIONS.TEST_MANAGE,
+  ],
+  member: [PERMISSIONS.CONTENT_EDIT, PERMISSIONS.CONTENT_VIEW],
 }
 
 export const hasPermission = (role: string, perm: string) => {
