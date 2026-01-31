@@ -21,7 +21,7 @@ DOCKER_ENV_FRONTEND := .env.frontend.docker
 UNAME_S := $(shell uname -s)
 DOCKER_BUILD_NETWORK ?= $(if $(filter Linux,$(UNAME_S)),host,default)
 DOCKER_BUILD_FLAGS ?= --network=$(DOCKER_BUILD_NETWORK)
-DOCKER_RUN_NETWORK_BACKEND ?= $(if $(filter Linux,$(UNAME_S)),host,bridge)
+DOCKER_RUN_NETWORK_BACKEND ?= apad-network
 DOCKER_RUN_NETWORK_FRONTEND ?= bridge
 DOCKER_RUN_DNS ?= 1.1.1.1 8.8.8.8
 DOCKER_RUN_DNS_FLAGS := $(foreach dns,$(DOCKER_RUN_DNS),--dns=$(dns))
