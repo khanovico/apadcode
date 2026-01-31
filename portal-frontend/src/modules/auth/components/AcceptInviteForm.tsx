@@ -1,5 +1,5 @@
-import { ChangeEvent, FormEvent, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { ChangeEvent, FormEvent, useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { authApi } from '../api'
 import { authState } from '../../../state/auth'
 import { workspaceState } from '../../../state/workspace'
@@ -19,6 +19,13 @@ const AcceptInviteForm = () => {
     success: '',
   })
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+
+  useEffect(() => {
+    const tokenParam = searchParams.get('token')
+    if (!tokenParam) return
+    setForm((prev) => (prev.token ? prev : { ...prev, token: tokenParam }))
+  }, [searchParams])
 
   const update =
     (field: keyof InviteForm) =>
