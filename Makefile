@@ -154,7 +154,7 @@ docker-build-all: docker-build-backend docker-build-frontend
 
 docker-run-portal-backend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
-	@port=$$(grep -m1 '^PORTAL_BACKEND_PORT=' $(DOCKER_ENV_BACKEND) | sed 's/^PORTAL_BACKEND_PORT=//'); \
+	@port=$$(grep -m1 '^PANEL_BACKEND_PORT=' $(DOCKER_ENV_BACKEND) | sed 's/^PANEL_BACKEND_PORT=//'); \
 	docker rm -f apad-portal-backend >/dev/null 2>&1 || true; \
 	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-portal-backend -p $${port:-8080}:$${port:-8080} \
 		--env-file $(DOCKER_ENV_BACKEND) \
