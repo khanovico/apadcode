@@ -21,6 +21,10 @@ DOCKER_ENV_FRONTEND := .env.frontend.docker
 UNAME_S := $(shell uname -s)
 DOCKER_BUILD_NETWORK ?= $(if $(filter Linux,$(UNAME_S)),host,default)
 DOCKER_BUILD_FLAGS ?= --network=$(DOCKER_BUILD_NETWORK)
+DOCKER_RUN_NETWORK ?= $(if $(filter Linux,$(UNAME_S)),host,bridge)
+DOCKER_RUN_DNS ?= 1.1.1.1 8.8.8.8
+DOCKER_RUN_DNS_FLAGS := $(foreach dns,$(DOCKER_RUN_DNS),--dns=$(dns))
+DOCKER_RUN_FLAGS ?= $(if $(filter host,$(DOCKER_RUN_NETWORK)),--network=host,--network=$(DOCKER_RUN_NETWORK) $(DOCKER_RUN_DNS_FLAGS))
 
 # Install frontend dependencies
 portal-frontend-install:
@@ -152,28 +156,28 @@ docker-run-portal-backend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
 	@port=$$(grep -m1 '^PORTAL_BACKEND_PORT=' $(DOCKER_ENV_BACKEND) | sed 's/^PORTAL_BACKEND_PORT=//'); \
 	docker rm -f apad-portal-backend >/dev/null 2>&1 || true; \
-	docker run -d --restart unless-stopped --name apad-portal-backend -p $${port:-8080}:$${port:-8080} \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-portal-backend -p $${port:-8080}:$${port:-8080} \
 		--env-file $(DOCKER_ENV_BACKEND) \
 		apad/portal-backend
 
 docker-run-email-service: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
 	@docker rm -f apad-email-service >/dev/null 2>&1 || true; \
-	docker run -d --restart unless-stopped --name apad-email-service \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-email-service \
 		--env-file $(DOCKER_ENV_BACKEND) \
 		apad/email-service
 
 docker-run-evaluation-service: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
 	@docker rm -f apad-evaluation-service >/dev/null 2>&1 || true; \
-	docker run -d --restart unless-stopped --name apad-evaluation-service \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-evaluation-service \
 		--env-file $(DOCKER_ENV_BACKEND) \
 		apad/evaluation-service
 
 docker-run-interview-ai: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
 	@docker rm -f apad-interview-ai >/dev/null 2>&1 || true; \
-	docker run -d --restart unless-stopped --name apad-interview-ai \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-interview-ai \
 		--env-file $(DOCKER_ENV_BACKEND) \
 		apad/interview-ai
 
@@ -181,7 +185,7 @@ docker-run-portal-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
 	@port=$$(grep -m1 '^PORTAL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PORTAL_FRONTEND_PORT=//'); \
 	docker rm -f apad-portal-frontend >/dev/null 2>&1 || true; \
-	docker run -d --restart unless-stopped --name apad-portal-frontend -p $${port:-5173}:$${port:-5173} \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-portal-frontend -p $${port:-5173}:$${port:-5173} \
 		--env-file $(DOCKER_ENV_FRONTEND) \
 		apad/portal-frontend
 
@@ -189,6 +193,6 @@ docker-run-panel-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
 	@port=$$(grep -m1 '^PANEL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PANEL_FRONTEND_PORT=//'); \
 	docker rm -f apad-panel-frontend >/dev/null 2>&1 || true; \
-	docker run -d --restart unless-stopped --name apad-panel-frontend -p $${port:-5174}:$${port:-5174} \
+	docker run -d $(DOCKER_RUN_FLAGS) --restart unless-stopped --name apad-panel-frontend -p $${port:-5174}:$${port:-5174} \
 		--env-file $(DOCKER_ENV_FRONTEND) \
 		apad/panel-frontend
