@@ -22,6 +22,8 @@ var (
 	client     *s3.Client
 	bucketName string
 	region     string
+	presignURL string
+	pathStyle  bool
 )
 
 // Init initializes the S3 client using environment variables.
@@ -34,6 +36,7 @@ var (
 // Optional environment variables (for MinIO/local S3):
 //   - AWS_ENDPOINT_URL: Custom endpoint URL (e.g., "http://localhost:9000")
 //   - AWS_S3_FORCE_PATH_STYLE: Enable path-style addressing (set to "true" for MinIO)
+//   - AWS_S3_PRESIGNED_URL: Public endpoint for presigned URLs (e.g., "https://storage.example.com")
 func Init() error {
 	// Support both AWS_REGION and AWS_DEFAULT_REGION
 	region = os.Getenv("AWS_REGION")
@@ -61,16 +64,16 @@ func Init() error {
 
 	// Check for custom endpoint (MinIO support)
 	endpointURL := os.Getenv("AWS_ENDPOINT_URL")
-	usePathStyle := false
 	forcePathStyle := os.Getenv("AWS_S3_FORCE_PATH_STYLE")
 	if forcePathStyle != "" {
 		var err error
-		usePathStyle, err = strconv.ParseBool(forcePathStyle)
+		pathStyle, err = strconv.ParseBool(forcePathStyle)
 		if err != nil {
 			log4v.WithError(err).WithField("value", forcePathStyle).Warn("Invalid AWS_S3_FORCE_PATH_STYLE value, defaulting to false")
-			usePathStyle = false
+			pathStyle = false
 		}
 	}
+	presignURL = strings.TrimSpace(os.Getenv("AWS_S3_PRESIGNED_URL"))
 
 	// Load AWS config
 	cfg, err := config.LoadDefaultConfig(context.Background(),
@@ -94,11 +97,11 @@ func Init() error {
 
 		s3Options = append(s3Options, func(o *s3.Options) {
 			o.BaseEndpoint = aws.String(endpointURL)
-			o.UsePathStyle = usePathStyle
+			o.UsePathStyle = pathStyle
 		})
 
-		log4v.WithField("endpoint", endpointURL).WithField("path_style", usePathStyle).Info("Using custom S3 endpoint (MinIO/local S3)")
-	} else if usePathStyle {
+		log4v.WithField("endpoint", endpointURL).WithField("path_style", pathStyle).Info("Using custom S3 endpoint (MinIO/local S3)")
+	} else if pathStyle {
 		// Only set path-style if no custom endpoint (for AWS S3 with path-style)
 		s3Options = append(s3Options, func(o *s3.Options) {
 			o.UsePathStyle = true
@@ -268,7 +271,19 @@ func GeneratePresignedURL(ctx context.Context, key string, duration time.Duratio
 		return "", errors.New("S3 client not initialized")
 	}
 
-	presignClient := s3.NewPresignClient(client)
+	presignClient := s3.NewPresignClient(client, func(o *s3.PresignOptions) {
+		if presignURL == "" {
+			return
+		}
+		if _, err := url.Parse(presignURL); err != nil {
+			log4v.WithError(err).WithField("endpoint", presignURL).Warn("Invalid AWS_S3_PRESIGNED_URL; falling back to client endpoint")
+			return
+		}
+		o.ClientOptions = append(o.ClientOptions, func(opts *s3.Options) {
+			opts.BaseEndpoint = aws.String(presignURL)
+			opts.UsePathStyle = pathStyle
+		})
+	})
 
 	request, err := presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(bucketName),
