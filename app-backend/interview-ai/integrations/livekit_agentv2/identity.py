@@ -13,7 +13,12 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class RoomMetadataIdentityResolver(IdentityResolver):
+    """
+    Resolve session identity from LiveKit room metadata.
+    Enforces workspace scoping and falls back to room name when needed.
+    """
     def resolve(self, context: RoomContext) -> SessionIdentity | None:
+        """Extract workspace/session IDs from room metadata."""
         if not context.room_metadata:
             logger.error("Room metadata missing")
             return None

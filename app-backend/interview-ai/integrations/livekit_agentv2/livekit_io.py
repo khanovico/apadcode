@@ -8,6 +8,10 @@ logger = logging.getLogger(__name__)
 
 
 async def publish_data(room: object, message: dict[str, object]) -> None:
+    """
+    Publish a JSON message over the LiveKit data channel.
+    Supports both local participant and room-level publish methods.
+    """
     payload = json.dumps(message).encode("utf-8")
     if hasattr(room, "local_participant") and hasattr(room.local_participant, "publish_data"):
         try:

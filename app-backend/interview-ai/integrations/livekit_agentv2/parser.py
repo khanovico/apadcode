@@ -14,7 +14,12 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class LiveKitInboundEventParser(InboundEventParser):
+    """
+    Parse LiveKit data channel payloads into InboundEvent.
+    Validates the envelope and drops unknown event types.
+    """
     def parse(self, payload: object) -> InboundEvent | None:
+        """Decode JSON payloads and validate event envelopes."""
         try:
             decoded = coerce_payload(payload)
             if not decoded:

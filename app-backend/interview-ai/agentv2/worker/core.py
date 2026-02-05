@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Transport-agnostic core that turns inbound events into agent responses."""
+
 from dataclasses import dataclass
 import logging
 
@@ -16,12 +18,18 @@ logger = logging.getLogger(__name__)
 
 @dataclass(slots=True)
 class WorkerCore:
+    """
+    Entry point for normalized inbound events from any transport.
+    Validates event types, resolves session identity, invokes the orchestrator,
+    and publishes the resulting agent response.
+    """
     orchestrator: Orchestrator
     identity_resolver: IdentityResolver
     parser: InboundEventParser
     publisher: ResponsePublisher
 
     async def handle_payload(self, *, context: RoomContext, payload: object) -> None:
+        """Parse a payload, resolve identity, run orchestration, publish response."""
         event = self.parser.parse(payload)
         if event is None:
             logger.debug("Dropped payload: unable to parse event")
@@ -48,6 +56,7 @@ class WorkerCore:
 
     @staticmethod
     def _extract_text(event: InboundEvent) -> str | None:
+        """Extract candidate text payload and normalize whitespace."""
         try:
             text = require_str(event.payload.get("text"), "candidate_message.text")
             return text.strip() or None

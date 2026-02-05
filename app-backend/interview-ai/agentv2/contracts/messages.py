@@ -9,12 +9,20 @@ from agentv2.contracts.json_types import JsonObject
 
 @dataclass(frozen=True, slots=True)
 class CandidateMessage:
+    """
+    Candidate utterance captured from STT or text input.
+    The timestamp is optional and can be filled by the caller if available.
+    """
     text: str
     timestamp_utc: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class ChatTurn:
+    """
+    A single chat turn stored in session history.
+    Used to reconstruct the conversation and maintain context.
+    """
     speaker: SpeakerRole
     text: str
     timestamp_utc: datetime
@@ -22,6 +30,10 @@ class ChatTurn:
 
 @dataclass(frozen=True, slots=True)
 class StageUpdate:
+    """
+    Structured stage information for UI hints.
+    Includes the global stage, problem stage, and active problem id.
+    """
     global_stage: GlobalStage
     problem_stage: ProblemStage
     active_problem_id: str
@@ -29,6 +41,10 @@ class StageUpdate:
 
 @dataclass(frozen=True, slots=True)
 class AgentResponse:
+    """
+    Response produced by the interviewer module.
+    The speak field is the primary output; the rest is telemetry and UI hints.
+    """
     speak: str
     log_summary: str
     stage_update: StageUpdate | None = None
@@ -37,6 +53,10 @@ class AgentResponse:
 
 @dataclass(frozen=True, slots=True)
 class CandidateMessagePayload:
+    """
+    Wire payload for a candidate message event.
+    This is the JSON payload used inside EventEnvelope.
+    """
     text: str
 
     def to_json(self) -> JsonObject:
@@ -45,6 +65,10 @@ class CandidateMessagePayload:
 
 @dataclass(frozen=True, slots=True)
 class EventEnvelope:
+    """
+    Typed event wrapper used by transports.
+    Encodes event type and payload for the data channel contract.
+    """
     event_type: EventType
     payload: JsonObject
 
@@ -60,6 +84,7 @@ class EventEnvelope:
 
 
 def stage_update_payload(stage_update: StageUpdate | None) -> JsonObject | None:
+    """Convert a stage update into a JSON payload."""
     if stage_update is None:
         return None
     return {
@@ -70,6 +95,7 @@ def stage_update_payload(stage_update: StageUpdate | None) -> JsonObject | None:
 
 
 def agent_response_payload(response: AgentResponse) -> JsonObject:
+    """Convert an agent response into a JSON payload."""
     return {
         "speak": response.speak,
         "log_summary": response.log_summary,

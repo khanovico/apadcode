@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Transport runner and base transport session with queue handling."""
+
 import asyncio
 import logging
 from abc import ABC, abstractmethod
@@ -14,6 +16,11 @@ PayloadHandler = Callable[[object], Awaitable[None]]
 logger = logging.getLogger(__name__)
 
 class TransportSession(ABC):
+    """
+    Base transport with a built-in payload queue and consumer loop.
+    Concrete transports push raw payloads into the queue while the core
+    consumes them sequentially via the registered handler.
+    """
     _handler: PayloadHandler | None = None
     _queue: asyncio.Queue[object] | None = None
     _consumer: asyncio.Task[None] | None = None
@@ -27,6 +34,7 @@ class TransportSession(ABC):
         ...
 
     def on_payload(self, handler: PayloadHandler) -> None:
+        """Register the payload handler and start the consumer loop."""
         self._handler = handler
         self._start_consumer()
 
@@ -35,6 +43,7 @@ class TransportSession(ABC):
         ...
 
     def emit_payload(self, payload: object) -> None:
+        """Enqueue a payload from a transport callback."""
         if self._queue is None:
             logger.warning("Dropped payload: transport queue not started")
             return
@@ -44,6 +53,7 @@ class TransportSession(ABC):
             logger.error("Failed to enqueue payload: %s", exc)
 
     def _start_consumer(self) -> None:
+        """Start the background consumer task once."""
         if self._consumer is not None:
             return
         try:
@@ -56,6 +66,7 @@ class TransportSession(ABC):
         self._consumer.add_done_callback(self._log_task_error)
 
     async def _consume(self) -> None:
+        """Sequentially dispatch payloads to the handler."""
         if self._handler is None or self._queue is None:
             return
         while True:
@@ -64,6 +75,7 @@ class TransportSession(ABC):
 
     @staticmethod
     def _log_task_error(task: asyncio.Task[None]) -> None:
+        """Log unhandled errors from the consumer task."""
         try:
             task.result()
         except asyncio.CancelledError:
@@ -74,6 +86,10 @@ class TransportSession(ABC):
 
 @dataclass(slots=True)
 class WorkerRunner:
+    """
+    Wire up a transport session to the core and keep the worker alive.
+    This keeps transport-specific code out of the orchestration layer.
+    """
     session: TransportSession
     core: WorkerCore
 

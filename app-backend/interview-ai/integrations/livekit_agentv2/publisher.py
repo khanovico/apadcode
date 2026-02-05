@@ -26,6 +26,10 @@ class SpeechEmitter(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class SessionSpeaker(SpeechEmitter):
+    """
+    Adapter that speaks through a LiveKit AgentSession.
+    Keeps TTS usage behind a simple async interface.
+    """
     session: object
     allow_interruptions: bool = True
 
@@ -38,10 +42,15 @@ class SessionSpeaker(SpeechEmitter):
 
 @dataclass(frozen=True, slots=True)
 class LiveKitResponsePublisher(ResponsePublisher):
+    """
+    Publish responses via TTS and optional data channel payloads.
+    The data channel payload is useful for UI hints or telemetry.
+    """
     room_provider: RoomProvider
     speaker: SpeechEmitter | None = None
 
     async def publish(self, context: RoomContext, response: AgentResponse) -> None:
+        """Speak the response and publish a structured payload to the room."""
         _ = context
         logger.info("Publishing agent response")
         await self._speak(response.speak)

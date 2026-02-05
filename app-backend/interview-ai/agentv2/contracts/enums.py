@@ -2,6 +2,10 @@ from enum import Enum
 
 
 class GlobalStage(str, Enum):
+    """
+    High-level interview stage.
+    Used to indicate overall interview progress.
+    """
     INTRO = "INTRO"
     INTERVIEW = "INTERVIEW"
     WRAP_UP = "WRAP_UP"
@@ -9,6 +13,10 @@ class GlobalStage(str, Enum):
 
 
 class ProblemStage(str, Enum):
+    """
+    Stage within a single problem.
+    Helps align prompts and evaluation with candidate progress.
+    """
     PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
     CLARIFICATION = "CLARIFICATION"
     DESIGN = "DESIGN"
@@ -19,6 +27,10 @@ class ProblemStage(str, Enum):
 
 
 class IntentLabel(str, Enum):
+    """
+    Canonical intent labels produced by the classifier.
+    These drive action proposals and policy decisions.
+    """
     GREET = "GREET"
     ASK_CLARIFY = "ASK_CLARIFY"
     CONFIRM_UNDERSTANDING = "CONFIRM_UNDERSTANDING"
@@ -33,6 +45,10 @@ class IntentLabel(str, Enum):
 
 
 class ActionType(str, Enum):
+    """
+    Actions that the interviewer can take in response to intent.
+    Policy may override or gate these actions.
+    """
     ASK_CLARIFYING_QUESTION = "ASK_CLARIFYING_QUESTION"
     ASK_FOR_APPROACH_SUMMARY = "ASK_FOR_APPROACH_SUMMARY"
     ASK_COMPLEXITY = "ASK_COMPLEXITY"
@@ -51,6 +67,10 @@ class ActionType(str, Enum):
 
 
 class RubricStatus(str, Enum):
+    """
+    Scoring status for a rubric item.
+    Used in evaluation and downstream reporting.
+    """
     PENDING = "PENDING"
     PARTIAL = "PARTIAL"
     PASS = "PASS"
@@ -59,10 +79,18 @@ class RubricStatus(str, Enum):
 
 
 class SpeakerRole(str, Enum):
+    """
+    Speaker role for chat turns.
+    Distinguishes candidate and agent messages.
+    """
     AGENT = "AGENT"
     CANDIDATE = "CANDIDATE"
 
 
 class EventType(str, Enum):
+    """
+    Wire event types exchanged with transports.
+    These values are used in data channel envelopes.
+    """
     CANDIDATE_MESSAGE = "candidate_message"
     AGENT_RESPONSE = "agent_response"

@@ -48,6 +48,7 @@ def require_list(value: object, name: str) -> list[JsonValue]:
 
 
 def require_str_any(data: Mapping[str, JsonValue], *keys: str) -> str:
+    """Return the first present string among keys or raise."""
     for key in keys:
         if key in data:
             return require_str(data.get(key), key)
@@ -55,6 +56,7 @@ def require_str_any(data: Mapping[str, JsonValue], *keys: str) -> str:
 
 
 def optional_str_any(data: Mapping[str, JsonValue], *keys: str) -> str | None:
+    """Return the first present string among keys or None."""
     for key in keys:
         if key in data:
             return require_str(data.get(key), key)

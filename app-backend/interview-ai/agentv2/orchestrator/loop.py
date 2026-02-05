@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Control loop for a single interview session."""
+
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -27,6 +29,11 @@ from agentv2.ports import (
 
 @dataclass(slots=True)
 class Orchestrator:
+    """
+    Runs the decision pipeline for a single interview session turn.
+    Coordinates intent classification, action proposals, policy approval,
+    and response generation while persisting session state and audit logs.
+    """
     state_store: SessionStateStore
     audit_store: AuditLogStore
     intent_classifier: IntentClassifier
@@ -44,6 +51,7 @@ class Orchestrator:
         workspace_id: str,
         message: CandidateMessage,
     ) -> AgentResponse:
+        """Process one candidate utterance and return the agent response."""
         now = self.clock.now_utc()
         state = self.state_store.get(workspace_id, session_id)
         if state is None:
@@ -94,6 +102,7 @@ class Orchestrator:
         candidate_message: str,
         agent_message: str,
     ) -> SessionState:
+        """Append chat turns and update elapsed time."""
         candidate_turn = ChatTurn(
             speaker=SpeakerRole.CANDIDATE,
             text=candidate_message,
