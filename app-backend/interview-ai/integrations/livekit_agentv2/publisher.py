@@ -7,7 +7,7 @@ from typing import Protocol
 from agentv2.contracts import AgentResponse, EventType, agent_response_payload
 from agentv2.worker import RoomContext
 from agentv2.worker.publisher import ResponsePublisher
-from integrations.livekit_agentv2.livekit_io import publish_data
+from integrations.livekit_agentv2.livekit_io import LiveKitDataMessage, publish_data
 
 logger = logging.getLogger(__name__)
 
@@ -58,12 +58,12 @@ class LiveKitResponsePublisher(ResponsePublisher):
         if room is None:
             logger.error("Room not available for publishing data")
             return
-        payload = {
-            "type": EventType.AGENT_RESPONSE.value,
-            "v": DATA_VERSION,
-            "payload": agent_response_payload(response),
-        }
-        await publish_data(room, payload)
+        message = LiveKitDataMessage(
+            event_type=EventType.AGENT_RESPONSE,
+            payload=agent_response_payload(response),
+            version=DATA_VERSION,
+        )
+        await publish_data(room, message)
 
     async def _speak(self, text: str) -> None:
         if not self.speaker:
