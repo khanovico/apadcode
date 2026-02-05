@@ -26,7 +26,7 @@ class WorkerCore:
         if event is None:
             logger.debug("Dropped payload: unable to parse event")
             return
-        if event.event_type != EventType.CANDIDATE_MESSAGE.value:
+        if event.event_type != EventType.CANDIDATE_MESSAGE:
             logger.debug("Ignored event type: %s", event.event_type)
             return
         text = self._extract_text(event)

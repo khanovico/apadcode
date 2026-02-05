@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from livekit.agents import JobContext
 from livekit.agents import Agent
 
-from agentv2.contracts import EventType
+from agentv2.contracts import EventEnvelope
 from agentv2.worker import PayloadHandler, RoomContext
 from agentv2.worker.runner import TransportSession
 
@@ -29,9 +29,6 @@ DEFAULT_GREETING = os.getenv("AGENT_GREETING", "Hello")
 @dataclass(slots=True)
 class LiveKitTransportSession(TransportSession):
     ctx: JobContext
-    _handler: PayloadHandler | None = None
-    _queue: asyncio.Queue[object] | None = None
-    _consumer: asyncio.Task[None] | None = None
 
     async def connect(self) -> None:
         await self.ctx.connect()
@@ -44,14 +41,13 @@ class LiveKitTransportSession(TransportSession):
         return RoomContext(room_name=room.name, room_metadata=room.metadata)
 
     def on_payload(self, handler: PayloadHandler) -> None:
-        self._handler = handler
-        self._ensure_consumer()
+        super().on_payload(handler)
         room = self.ctx.room
         if room is None:
             raise RuntimeError("LiveKit job has no room context")
 
         def _on_data(payload: object, *_args: object, **_kwargs: object) -> None:
-            self._enqueue(payload)
+            self.emit_payload(payload)
 
         if hasattr(room, "on"):
             try:
@@ -65,32 +61,6 @@ class LiveKitTransportSession(TransportSession):
     async def wait_forever(self) -> None:
         await asyncio.Event().wait()
 
-    def _ensure_consumer(self) -> None:
-        if self._consumer is not None:
-            return
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError as exc:
-            raise RuntimeError("LiveKit transport requires a running event loop") from exc
-        self._queue = asyncio.Queue()
-        self._consumer = loop.create_task(self._consume())
-        self._consumer.add_done_callback(_log_task_error)
-
-    def _enqueue(self, payload: object) -> None:
-        if self._queue is None:
-            return
-        try:
-            self._queue.put_nowait(payload)
-        except Exception as exc:
-            logger.error(f"Failed to enqueue payload: {exc}")
-
-    async def _consume(self) -> None:
-        if self._handler is None or self._queue is None:
-            return
-        while True:
-            payload = await self._queue.get()
-            await self._handler(payload)
-
 
 @dataclass(slots=True)
 class LiveKitVoiceTransportSession(TransportSession):
@@ -98,9 +68,6 @@ class LiveKitVoiceTransportSession(TransportSession):
     session: AgentSession
     agent_instructions: str = "You are a transcription bridge. Do not respond."
     greeting: str | None = DEFAULT_GREETING
-    _handler: PayloadHandler | None = None
-    _queue: asyncio.Queue[object] | None = None
-    _consumer: asyncio.Task[None] | None = None
 
     async def connect(self) -> None:
         await self.ctx.connect()
@@ -122,13 +89,8 @@ class LiveKitVoiceTransportSession(TransportSession):
             text = transcript.strip()
             if not text:
                 return
-            payload = json.dumps(
-                {
-                    "type": EventType.CANDIDATE_MESSAGE.value,
-                    "payload": {"text": text},
-                }
-            )
-            self._enqueue(payload)
+            payload = json.dumps(EventEnvelope.candidate_message(text).to_json())
+            self.emit_payload(payload)
 
         for event_name in (
             "user_input_transcribed",
@@ -151,40 +113,10 @@ class LiveKitVoiceTransportSession(TransportSession):
         return RoomContext(room_name=room.name, room_metadata=room.metadata)
 
     def on_payload(self, handler: PayloadHandler) -> None:
-        self._handler = handler
-        self._ensure_consumer()
+        super().on_payload(handler)
 
     async def wait_forever(self) -> None:
         await asyncio.Event().wait()
-
-    def _ensure_consumer(self) -> None:
-        if self._consumer is not None:
-            return
-        try:
-            loop = asyncio.get_running_loop()
-        except RuntimeError as exc:
-            raise RuntimeError("LiveKit transport requires a running event loop") from exc
-        self._queue = asyncio.Queue()
-        self._consumer = loop.create_task(self._consume())
-        self._consumer.add_done_callback(_log_task_error)
-        logger.debug("Voice transport consumer started")
-
-    def _enqueue(self, payload: object) -> None:
-        if self._queue is None:
-            return
-        try:
-            self._queue.put_nowait(payload)
-            logger.debug("Enqueued candidate payload")
-        except Exception as exc:
-            logger.error(f"Failed to enqueue payload: {exc}")
-
-    async def _consume(self) -> None:
-        if self._handler is None or self._queue is None:
-            return
-        while True:
-            payload = await self._queue.get()
-            logger.debug("Dispatching candidate payload")
-            await self._handler(payload)
 
     async def _greet(self) -> None:
         if not self.greeting:
@@ -195,15 +127,6 @@ class LiveKitVoiceTransportSession(TransportSession):
             return
         await say(self.greeting, allow_interruptions=True)
         logger.info("Greeting delivered")
-
-
-def _log_task_error(task: asyncio.Task[None]) -> None:
-    try:
-        task.result()
-    except asyncio.CancelledError:
-        return
-    except Exception as exc:
-        logger.error(f"Background task failed: {exc}")
 
 
 def _extract_transcript(event: object) -> tuple[str | None, bool]:

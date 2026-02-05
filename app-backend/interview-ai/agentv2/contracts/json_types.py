@@ -45,3 +45,17 @@ def require_list(value: object, name: str) -> list[JsonValue]:
     if not isinstance(value, list):
         raise TypeError(f"{name} must be a list")
     return value
+
+
+def require_str_any(data: Mapping[str, JsonValue], *keys: str) -> str:
+    for key in keys:
+        if key in data:
+            return require_str(data.get(key), key)
+    raise KeyError(f"Missing required key: {'/'.join(keys)}")
+
+
+def optional_str_any(data: Mapping[str, JsonValue], *keys: str) -> str | None:
+    for key in keys:
+        if key in data:
+            return require_str(data.get(key), key)
+    return None

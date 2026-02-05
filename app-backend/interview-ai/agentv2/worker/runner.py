@@ -1,26 +1,75 @@
 from __future__ import annotations
 
+import asyncio
+import logging
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Awaitable, Callable, Protocol
+from typing import Awaitable, Callable
 
 from agentv2.worker.context import RoomContext
 from agentv2.worker.core import WorkerCore
 
 PayloadHandler = Callable[[object], Awaitable[None]]
 
+logger = logging.getLogger(__name__)
 
-class TransportSession(Protocol):
+class TransportSession(ABC):
+    _handler: PayloadHandler | None = None
+    _queue: asyncio.Queue[object] | None = None
+    _consumer: asyncio.Task[None] | None = None
+
+    @abstractmethod
     async def connect(self) -> None:
         ...
 
+    @abstractmethod
     def get_context(self) -> RoomContext:
         ...
 
     def on_payload(self, handler: PayloadHandler) -> None:
-        ...
+        self._handler = handler
+        self._start_consumer()
 
+    @abstractmethod
     async def wait_forever(self) -> None:
         ...
+
+    def emit_payload(self, payload: object) -> None:
+        if self._queue is None:
+            logger.warning("Dropped payload: transport queue not started")
+            return
+        try:
+            self._queue.put_nowait(payload)
+        except Exception as exc:
+            logger.error("Failed to enqueue payload: %s", exc)
+
+    def _start_consumer(self) -> None:
+        if self._consumer is not None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError as exc:
+            raise RuntimeError("Transport queue requires a running event loop") from exc
+        if self._queue is None:
+            self._queue = asyncio.Queue()
+        self._consumer = loop.create_task(self._consume())
+        self._consumer.add_done_callback(self._log_task_error)
+
+    async def _consume(self) -> None:
+        if self._handler is None or self._queue is None:
+            return
+        while True:
+            payload = await self._queue.get()
+            await self._handler(payload)
+
+    @staticmethod
+    def _log_task_error(task: asyncio.Task[None]) -> None:
+        try:
+            task.result()
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:
+            logger.error("Background task failed: %s", exc)
 
 
 @dataclass(slots=True)
