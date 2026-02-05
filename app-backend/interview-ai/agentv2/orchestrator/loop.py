@@ -25,6 +25,7 @@ from agentv2.ports import (
     SessionStateStore,
     SystemClock,
 )
+from agentv2.worker.context import RoomContext
 
 
 @dataclass(slots=True)
@@ -56,6 +57,7 @@ class Orchestrator:
 
     *session_id* and *workspace_id* are the primary correlation IDs for the
     session. They are propagated into state and audit logs for scoping.
+    *context* is the room-scoped context provided by the transport.
     *message* is the candidate message from the transport.
     *response* is the final agent response to be published back to the transport.
 
@@ -97,11 +99,13 @@ class Orchestrator:
 
     def handle_candidate_message(
         self,
+        context: RoomContext,
         session_id: str,
         workspace_id: str,
         message: CandidateMessage,
     ) -> AgentResponse:
         """Process one candidate utterance and return the agent response."""
+        _ = context
         now = self.clock.now_utc()
         state = self.state_store.get(workspace_id, session_id)
         if state is None:
