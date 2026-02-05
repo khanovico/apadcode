@@ -1,27 +1,27 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
-from datetime import datetime
+from dataclasses import dataclass, field
 
 from agentv2.contracts import (
     AgentResponse,
-    AuditInputs,
-    AuditLogEntry,
     CandidateMessage,
-    ChatTurn,
+    SessionDefaults,
     SessionState,
-    SpeakerRole,
 )
 from agentv2.ports import (
     AuditLogStore,
+    AuditLogBuilder,
     Clock,
     DecisionProposer,
     IntentClassifier,
     Interviewer,
     PolicyEngine,
+    SessionStateReducer,
     SessionStateStore,
     SystemClock,
 )
+from agentv2.orchestrator.audit import DefaultAuditLogBuilder
+from agentv2.orchestrator.reducer import DefaultSessionStateReducer
 
 
 @dataclass(slots=True)
@@ -32,18 +32,27 @@ class Orchestrator:
     proposer: DecisionProposer
     policy_engine: PolicyEngine
     interviewer: Interviewer
+    audit_builder: AuditLogBuilder = field(default_factory=DefaultAuditLogBuilder)
+    state_reducer: SessionStateReducer = field(default_factory=DefaultSessionStateReducer)
     clock: Clock = field(default_factory=SystemClock)
-    max_chat_turns: int = 8
     default_problem_id: str = "problem1"
+    session_defaults: SessionDefaults = field(default_factory=SessionDefaults)
 
-    def handle_candidate_message(self, session_id: str, message: CandidateMessage) -> AgentResponse:
+    def handle_candidate_message(
+        self,
+        session_id: str,
+        workspace_id: str,
+        message: CandidateMessage,
+    ) -> AgentResponse:
         now = self.clock.now_utc()
-        state = self.state_store.get(session_id)
+        state = self.state_store.get(workspace_id, session_id)
         if state is None:
             state = SessionState.initial(
                 session_id,
+                workspace_id=workspace_id,
                 default_problem_id=self.default_problem_id,
                 now_utc=now,
+                defaults=self.session_defaults,
             )
 
         intent = self.intent_classifier.classify(message, state)
@@ -51,50 +60,25 @@ class Orchestrator:
         approved_action = self.policy_engine.approve(state, proposal)
         response = self.interviewer.respond(message, state, approved_action)
 
-        updated_state = self._update_state(
+        updated_state = self.state_reducer.reduce_after_response(
             state=state,
             now=now,
             candidate_message=message.text,
             agent_message=response.speak,
         )
 
-        audit_entry = AuditLogEntry(
+        audit_entry = self.audit_builder.build(
             session_id=session_id,
-            timestamp_utc=now,
-            inputs=AuditInputs(
-                candidate_message=message.text,
-                intent=intent,
-                active_stage=state.active_stage,
-                active_problem_id=state.active_problem_id,
-            ),
+            workspace_id=workspace_id,
+            state=state,
+            message=message,
+            intent=intent,
             proposal=proposal,
             approved_action=approved_action,
-            response_summary=response.log_summary,
+            response=response,
+            timestamp=now,
         )
 
         self.state_store.save(updated_state)
         self.audit_store.append(audit_entry)
         return response
-
-    def _update_state(
-        self,
-        *,
-        state: SessionState,
-        now: datetime,
-        candidate_message: str,
-        agent_message: str,
-    ) -> SessionState:
-        candidate_turn = ChatTurn(
-            speaker=SpeakerRole.CANDIDATE,
-            text=candidate_message,
-            timestamp_utc=now,
-        )
-        agent_turn = ChatTurn(
-            speaker=SpeakerRole.AGENT,
-            text=agent_message,
-            timestamp_utc=now,
-        )
-        updated = state.append_chat_turn(candidate_turn, max_turns=self.max_chat_turns)
-        updated = updated.append_chat_turn(agent_turn, max_turns=self.max_chat_turns)
-        elapsed_sec = int((now - updated.time_started_utc).total_seconds())
-        return replace(updated, time_elapsed_sec=elapsed_sec)

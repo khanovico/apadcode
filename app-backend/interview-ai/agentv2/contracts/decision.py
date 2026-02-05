@@ -39,6 +39,7 @@ class AuditInputs:
 @dataclass(frozen=True, slots=True)
 class AuditLogEntry:
     session_id: str
+    workspace_id: str
     timestamp_utc: datetime
     inputs: AuditInputs
     proposal: Proposal

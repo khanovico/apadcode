@@ -4,11 +4,14 @@ This is the clean, strongly‑typed core for the Interview AI V2 agent. It is
 transport‑agnostic and can be wired to LiveKit or any other real‑time system.
 
 ## How It Works (One Turn)
-1) **SessionAdapter** receives a candidate message (from the real‑time layer).
+1) **SessionAdapter** receives a candidate message (from the real‑time layer),
+   along with a trusted `workspace_id`.
 2) **Orchestrator** runs the control loop:
    - IntentClassifier → DecisionProposer → PolicyEngine → Interviewer
 3) **SessionState** is updated and **AuditLog** is appended.
 4) **AgentResponse** is returned to the transport layer to speak back.
+
+Session state is always namespaced by `workspace_id` for isolation.
 
 ## Why This Structure
 - **Separation of concerns**: transport, orchestration, policy, and LLM logic are isolated.
@@ -24,7 +27,7 @@ transport‑agnostic and can be wired to LiveKit or any other real‑time system
 - `classifier/` – Intent classification (stub now).
 - `proposer/` – Control action proposals (stub now).
 - `interviewer/` – Candidate‑facing response generator (stub now).
-- `storage/` – Session state + audit log persistence (in‑memory for now).
+- `storage/` – Session state + audit log persistence (in‑memory or Redis).
 - `session/` – Transport‑agnostic adapter for real‑time input/output.
 
 ## Minimal Flow Example

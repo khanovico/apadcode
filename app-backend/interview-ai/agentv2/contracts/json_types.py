@@ -27,3 +27,21 @@ def optional_str(value: object, name: str) -> str | None:
     if value is None:
         return None
     return require_str(value, name)
+
+
+def require_int(value: object, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an integer")
+    return value
+
+
+def require_list(value: object, name: str) -> list[JsonValue]:
+    if not isinstance(value, list):
+        raise TypeError(f"{name} must be a list")
+    return value
+
+
+def require_float(value: object, name: str) -> float:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        raise TypeError(f"{name} must be a number")
+    return float(value)

@@ -4,10 +4,11 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from agentv2.contracts import ApprovedAction, Proposal, SessionState
+from agentv2.policy.decision import PolicyDecision
 
 
 class PolicyRule(Protocol):
-    def apply(self, state: SessionState, proposal: Proposal) -> ApprovedAction | None:
+    def decide(self, state: SessionState, proposal: Proposal) -> PolicyDecision | None:
         ...
 
 
@@ -17,9 +18,13 @@ class DefaultPolicyEngine:
 
     def approve(self, state: SessionState, proposal: Proposal) -> ApprovedAction:
         for rule in self.rules:
-            decision = rule.apply(state, proposal)
+            decision = rule.decide(state, proposal)
             if decision is not None:
-                return decision
+                return ApprovedAction(
+                    approved_action=decision.action,
+                    policy_notes=decision.policy_notes,
+                    target_problem_id=decision.target_problem_id,
+                )
         return ApprovedAction(
             approved_action=proposal.proposed_action,
             target_problem_id=proposal.target_problem_id,

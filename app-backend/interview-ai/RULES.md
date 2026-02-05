@@ -1,13 +1,14 @@
 # Interview AI Rules
 
 These rules apply to all work under `app-backend/interview-ai`, including
-`agentv2`. They prioritize a LiveKit-first, strongly typed, modular, and
-scalable codebase.
+`agentv2`. They prioritize a LiveKit-friendly, strongly typed, modular, and
+scalable codebase with a transport-agnostic core.
 
 ## Architecture and Boundaries
-- Keep the real-time loop LiveKit-driven (audio/text in, audio/text out).
-- Separate concerns: transport (LiveKit), orchestration (control loop),
-  policy/rules, LLM adapters, and storage.
+- Keep the real-time loop LiveKit-driven (audio/text in, audio/text out) in
+  integration layers; keep the core transport-agnostic.
+- Separate concerns: transport, orchestration (control loop), policy/rules, LLM
+  adapters, and storage.
 - Avoid cross-module reach-throughs. Prefer clean interfaces and dependency
   injection.
 

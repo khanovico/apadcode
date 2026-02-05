@@ -2,23 +2,22 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from agentv2.contracts import CandidateMessage, IntentLabel, IntentResult, SessionState
+from agentv2.classifier.base import RuleBasedIntentClassifier
+from agentv2.classifier.rules import KeywordIntentRule
+from agentv2.contracts import IntentLabel, IntentResult
 
 
 @dataclass(frozen=True, slots=True)
-class SimpleIntentClassifier:
-    def classify(self, message: CandidateMessage, state: SessionState) -> IntentResult:
-        text = message.text.strip().lower()
-        if any(token in text for token in ("hello", "hi", "hey")):
-            return IntentResult(IntentLabel.GREET, 0.7)
-        if "stuck" in text:
-            return IntentResult(IntentLabel.STUCK, 0.8)
-        if "debug" in text:
-            return IntentResult(IntentLabel.DEBUGGING, 0.7)
-        if any(token in text for token in ("done", "finished", "completed")):
-            return IntentResult(IntentLabel.DONE_CLAIM, 0.6)
-        if any(token in text for token in ("start coding", "implement", "code")):
-            return IntentResult(IntentLabel.START_CODING, 0.55)
-        if "approach" in text:
-            return IntentResult(IntentLabel.PROPOSE_APPROACH, 0.55)
-        return IntentResult(IntentLabel.PROGRESS_UPDATE, 0.4)
+class SimpleIntentClassifier(RuleBasedIntentClassifier):
+    def __init__(self) -> None:
+        super().__init__(
+            rules=(
+                KeywordIntentRule(IntentLabel.GREET, ("hello", "hi", "hey"), 0.7),
+                KeywordIntentRule(IntentLabel.STUCK, ("stuck",), 0.8),
+                KeywordIntentRule(IntentLabel.DEBUGGING, ("debug",), 0.7),
+                KeywordIntentRule(IntentLabel.DONE_CLAIM, ("done", "finished", "completed"), 0.6),
+                KeywordIntentRule(IntentLabel.START_CODING, ("start coding", "implement", "code"), 0.55),
+                KeywordIntentRule(IntentLabel.PROPOSE_APPROACH, ("approach",), 0.55),
+            ),
+            fallback=IntentResult(IntentLabel.PROGRESS_UPDATE, 0.4),
+        )

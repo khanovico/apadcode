@@ -49,6 +49,7 @@ class ProblemState:
 @dataclass(frozen=True, slots=True)
 class SessionState:
     session_id: str
+    workspace_id: str
     time_started_utc: datetime
     time_elapsed_sec: int
     active_problem_id: str
@@ -60,14 +61,26 @@ class SessionState:
     problems: dict[str, ProblemState]
     chat_ctx: tuple[ChatTurn, ...]
 
+
+@dataclass(frozen=True, slots=True)
+class SessionDefaults:
+    total_sec: int = 3600
+    per_problem_sec: int = 1600
+    wrap_up_sec: int = 400
+    max_nudges: int = 3
+    max_reveals: int = 0
+
     @staticmethod
     def initial(
         session_id: str,
         *,
+        workspace_id: str,
         default_problem_id: str,
         now_utc: datetime | None = None,
+        defaults: "SessionDefaults | None" = None,
     ) -> "SessionState":
         now = now_utc or datetime.now(timezone.utc)
+        defaults = defaults or SessionDefaults()
         problem_state = ProblemState(
             stage=ProblemStage.PROBLEM_EXPLANATION,
             last_active_time_utc=now,
@@ -80,21 +93,22 @@ class SessionState:
         )
         return SessionState(
             session_id=session_id,
+            workspace_id=workspace_id,
             time_started_utc=now,
             time_elapsed_sec=0,
             active_problem_id=default_problem_id,
             active_stage=ProblemStage.PROBLEM_EXPLANATION,
             global_stage=GlobalStage.INTRO,
             time_budgets=TimeBudgets(
-                total_sec=3600,
-                per_problem_sec={default_problem_id: 1600},
-                wrap_up_sec=400,
+                total_sec=defaults.total_sec,
+                per_problem_sec={default_problem_id: defaults.per_problem_sec},
+                wrap_up_sec=defaults.wrap_up_sec,
             ),
             help_budget=HelpBudget(
                 nudges_used=0,
-                max_nudges=3,
+                max_nudges=defaults.max_nudges,
                 reveals_used=0,
-                max_reveals=0,
+                max_reveals=defaults.max_reveals,
             ),
             rubric_global={},
             problems={default_problem_id: problem_state},
