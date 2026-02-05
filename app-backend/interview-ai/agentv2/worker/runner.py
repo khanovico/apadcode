@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Protocol
+from typing import Awaitable, Callable, Protocol
 
 from agentv2.worker.context import RoomContext
 from agentv2.worker.core import WorkerCore
 
-PayloadHandler = Callable[[object], None]
+PayloadHandler = Callable[[object], Awaitable[None]]
 
 
 class TransportSession(Protocol):
@@ -32,8 +32,8 @@ class WorkerRunner:
         await self.session.connect()
         context = self.session.get_context()
 
-        def _handle(payload: object) -> None:
-            self.core.handle_payload(context=context, payload=payload)
+        async def _handle(payload: object) -> None:
+            await self.core.handle_payload(context=context, payload=payload)
 
         self.session.on_payload(_handle)
         await self.session.wait_forever()

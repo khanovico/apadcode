@@ -6,14 +6,16 @@ working**, while the structure is ready for growth.
 
 ## Orchestration Flow (Diagram)
 ```
-Candidate/UI
-  |
-  | Data Channel (JSON)
-  v
-LiveKit Room
+Candidate speaks
   |
   v
-LiveKitTransportSession
+LiveKit Audio Stream
+  |
+  v
+AgentSession (STT + VAD)
+  |
+  v
+user_input_transcribed (final)
   |
   v
 WorkerRunner
@@ -43,30 +45,41 @@ IdentityResolver         InboundEventParser
   |------------------------|--------------------------- ResponsePublisher
                                                       |
                                                       v
-                                               LiveKit Data Channel
+                                               AgentSession (TTS)
+                                                      |
+                                                      v
+                                                LiveKit Audio
 ```
 
 ## Data Contracts (Inputs/Outputs)
 
-### 1) Data Channel (Inbound)
-**Direction:** Candidate/UI → LiveKit → WorkerCore
+### 1) Voice Input (STT Event)
+**Direction:** LiveKit STT → WorkerRunner
+```
+user_input_transcribed:
+  transcript: "..."
+  is_final: true
+```
+
+### 2) Internal Candidate Message (Constructed)
+**Direction:** LiveKitVoiceTransportSession → WorkerCore
 ```json
 { "type": "candidate_message", "payload": { "text": "..." } }
 ```
 
-### 2) WorkerCore (Parsed Event)
+### 3) WorkerCore (Parsed Event)
 **Direction:** InboundEventParser → WorkerCore
 ```json
 { "event_type": "candidate_message", "payload": { "text": "..." } }
 ```
 
-### 3) Identity (Resolved from Room Metadata)
+### 4) Identity (Resolved from Room Metadata)
 **Direction:** IdentityResolver → WorkerCore → Orchestrator
 ```json
 { "workspace_id": "ws_123", "session_id": "sess_abc" }
 ```
 
-### 4) Orchestrator (Primary Contracts)
+### 5) Orchestrator (Primary Contracts)
 **Direction:** WorkerCore → Orchestrator
 ```json
 { "candidate_message": { "text": "..." } }
@@ -86,7 +99,13 @@ IdentityResolver         InboundEventParser
 }
 ```
 
-### 5) Data Channel (Outbound)
+### 6) Audio Output (TTS)
+**Direction:** ResponsePublisher → AgentSession → LiveKit Audio
+```
+TTS speak: "..."
+```
+
+### 7) Data Channel (Outbound, Optional UI Hints)
 **Direction:** ResponsePublisher → LiveKit → Candidate/UI
 ```json
 {
@@ -163,33 +182,10 @@ Location: `integrations/livekit_agentv2/*`
 
 Adapters:
 - `RoomMetadataIdentityResolver`: reads workspace/session IDs from room metadata.
-- `LiveKitInboundEventParser`: parses data channel payloads.
-- `LiveKitResponsePublisher`: publishes `agent_response` over data channel.
-- `LiveKitTransportSession`: bridges LiveKit room events into the transport session.
+- `LiveKitVoiceTransportSession`: bridges STT transcripts into the transport session.
+- `LiveKitInboundEventParser`: parses candidate payloads.
+- `LiveKitResponsePublisher`: speaks via TTS and publishes optional data‑channel hints.
 - `worker.py`: wires the adapters into `WorkerRunner`.
-
----
-
-## Data Channel Contract (Current)
-
-Inbound:
-```json
-{ "type": "candidate_message", "payload": { "text": "..." } }
-```
-
-Outbound:
-```json
-{
-  "type": "agent_response",
-  "v": 1,
-  "payload": {
-    "speak": "...",
-    "log_summary": "...",
-    "stage_update": null,
-    "system_hints": null
-  }
-}
-```
 
 ---
 
@@ -198,6 +194,8 @@ From `app-backend/interview-ai`:
 ```bash
 python integrations/livekit_agentv2/run.py
 ```
+
+Requires: `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `OPENAI_API_KEY`.
 
 ---
 

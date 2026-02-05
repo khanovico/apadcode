@@ -7,6 +7,7 @@ from agentv2.contracts.decision import (
 )
 from agentv2.contracts.enums import (
     ActionType,
+    EventType,
     GlobalStage,
     IntentLabel,
     ProblemStage,
@@ -33,6 +34,7 @@ __all__ = [
     "AuditLogEntry",
     "CandidateMessage",
     "ChatTurn",
+    "EventType",
     "GlobalStage",
     "HelpBudget",
     "IntentLabel",

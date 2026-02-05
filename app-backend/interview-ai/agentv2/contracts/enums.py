@@ -61,3 +61,8 @@ class RubricStatus(str, Enum):
 class SpeakerRole(str, Enum):
     AGENT = "AGENT"
     CANDIDATE = "CANDIDATE"
+
+
+class EventType(str, Enum):
+    CANDIDATE_MESSAGE = "candidate_message"
+    AGENT_RESPONSE = "agent_response"

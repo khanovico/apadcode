@@ -7,5 +7,5 @@ from agentv2.worker.context import RoomContext
 
 
 class ResponsePublisher(Protocol):
-    def publish(self, context: RoomContext, response: AgentResponse) -> None:
+    async def publish(self, context: RoomContext, response: AgentResponse) -> None:
         ...
