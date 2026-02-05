@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
-class RoomMetadataIdentityResolver(IdentityResolver):
+class RoomMetadataIdentityResolver(IdentityResolver[RoomContext]):
     """
     Resolve session identity from LiveKit room metadata.
     Enforces workspace scoping and falls back to room name when needed.

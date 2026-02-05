@@ -4,31 +4,35 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+from typing import Generic
 
 from agentv2.contracts import AgentResponse, CandidateMessage, EventType
 from agentv2.contracts.json_types import require_str
 from agentv2.orchestrator import Orchestrator
-from agentv2.worker.context import RoomContext
 from agentv2.worker.events import InboundEvent, InboundPayload
-from agentv2.worker.identity import IdentityResolver
+from agentv2.worker.identity import ContextT, IdentityResolver
 from agentv2.worker.parser import InboundEventParser
 from agentv2.worker.publisher import ResponsePublisher
 
 logger = logging.getLogger(__name__)
 
 @dataclass(slots=True)
-class WorkerCore:
+class WorkerCore(Generic[ContextT]):
     """
     Entry point for normalized inbound events from any transport.
     Validates event types, resolves session identity, invokes the orchestrator,
     and publishes the resulting agent response.
+
+    *ContextT* - for static typing: transports can supply a custom
+    RoomContext subclass and identity resolvers can type against that same
+    subclass without casts. At runtime, any RoomContext subclass works.
     """
     orchestrator: Orchestrator
-    identity_resolver: IdentityResolver
+    identity_resolver: IdentityResolver[ContextT]
     parser: InboundEventParser
     publisher: ResponsePublisher
 
-    async def handle_payload(self, *, context: RoomContext, payload: InboundPayload) -> None:
+    async def handle_payload(self, *, context: ContextT, payload: InboundPayload) -> None:
         """Parse a payload, resolve identity, run orchestration, publish response."""
         event = self.parser.parse(payload)
         if event is None:

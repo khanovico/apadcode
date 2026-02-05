@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from agentv2.worker.context import RoomContext
 
@@ -12,6 +12,9 @@ class SessionIdentity:
     session_id: str
 
 
-class IdentityResolver(Protocol):
-    def resolve(self, context: RoomContext) -> SessionIdentity | None:
+ContextT = TypeVar("ContextT", bound=RoomContext)
+
+
+class IdentityResolver(Protocol[ContextT]):
+    def resolve(self, context: ContextT) -> SessionIdentity | None:
         ...

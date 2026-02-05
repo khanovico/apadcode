@@ -6,17 +6,21 @@ import asyncio
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Generic
 
-from agentv2.worker.context import RoomContext
 from agentv2.worker.core import WorkerCore
 from agentv2.worker.events import InboundPayload
+from agentv2.worker.identity import ContextT
 
 PayloadHandler = Callable[[InboundPayload], Awaitable[None]]
 
 logger = logging.getLogger(__name__)
 
-class TransportSession(ABC):
+# ContextT exists purely for static typing so transports can return a custom
+# RoomContext subclass and identity resolvers can accept that same type
+# without casting. At runtime any subclass of RoomContext still works.
+
+class TransportSession(ABC, Generic[ContextT]):
     """
     Base transport with a built-in payload queue and consumer loop.
     Concrete transports push raw payloads into the queue while the core
@@ -31,7 +35,7 @@ class TransportSession(ABC):
         ...
 
     @abstractmethod
-    def get_context(self) -> RoomContext:
+    def get_context(self) -> ContextT:
         ...
 
     def on_payload(self, handler: PayloadHandler) -> None:
@@ -87,13 +91,13 @@ class TransportSession(ABC):
 
 
 @dataclass(slots=True)
-class WorkerRunner:
+class WorkerRunner(Generic[ContextT]):
     """
     Wire up a transport session to the core and keep the worker alive.
     This keeps transport-specific code out of the orchestration layer.
     """
-    session: TransportSession
-    core: WorkerCore
+    session: TransportSession[ContextT]
+    core: WorkerCore[ContextT]
 
     async def run(self) -> None:
         async def _handle(payload: InboundPayload) -> None:
