@@ -19,11 +19,28 @@ logger = logging.getLogger(__name__)
 @dataclass(slots=True)
 class WorkerCore(Generic[ContextT]):
     """
-    Entry point for normalized inbound events from any transport.
-    Validates event types, resolves session identity, invokes the orchestrator,
-    and publishes the resulting agent response.
+    Core workflow bridge between transport callbacks and orchestration.
 
-    *ContextT* - for static typing: transports can supply a custom
+    What is WorkerCore doing:
+    - Receives transport payloads (already queued/serialized by TransportSession).
+    - Parses and validates the inbound envelope via the configured parser.
+    - Resolves session identity from the provided RoomContext.
+    - Invokes the orchestrator to produce the next AgentResponse.
+    - Publishes the response through the configured publisher.
+
+    Structure:
+    - Transport-specific logic stays outside; this class is transport-agnostic.
+    - Parsing/identity/publishing are injected via interfaces for testability.
+    - Only one public method (handle_payload) runs the full pipeline.
+
+    Core flow (single payload):
+        Payload (InboundPayload)
+            -> parser.parse(...)
+            -> identity_resolver.resolve(...)
+            -> orchestrator.handle_candidate_message(...)
+            -> publisher.publish(...)
+
+    *ContextT* exists for static typing: transports can supply a custom
     RoomContext subclass and identity resolvers can type against that same
     subclass without casts. At runtime, any RoomContext subclass works.
     """
@@ -34,28 +51,39 @@ class WorkerCore(Generic[ContextT]):
 
     async def handle_payload(self, *, context: ContextT, payload: InboundPayload) -> None:
         """Parse a payload, resolve identity, run orchestration, publish response."""
+        # 1) Parse and normalize the inbound payload.
         event = self.parser.parse(payload)
         if event is None:
             logger.debug("Dropped payload: unable to parse event")
             return
+
+        # 2) Only handle candidate_message events in this core.
         if event.event_type != EventType.CANDIDATE_MESSAGE:
             logger.debug("Ignored event type: %s", event.event_type)
             return
+
+        # 3) Validate the candidate message payload.
         text = self._extract_text(event)
         if text is None:
             logger.debug("Dropped candidate_message: missing text")
             return
+
+        # 4) Resolve session identity from context (workspace/session).
         identity = self.identity_resolver.resolve(context)
         if identity is None:
             logger.error("Dropped candidate_message: missing identity")
             return
+
+        # 5) Run orchestration and publish the response.
         logger.info("Candidate message received for session=%s", identity.session_id)
         response = self.orchestrator.handle_candidate_message(
             identity.session_id,
             identity.workspace_id,
             CandidateMessage(text=text),
         )
+
         logger.info("Agent response ready for session=%s", identity.session_id)
+
         await self.publisher.publish(context, response)
 
     @staticmethod
