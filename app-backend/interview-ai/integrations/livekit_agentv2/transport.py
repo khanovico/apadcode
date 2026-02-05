@@ -189,49 +189,52 @@ class LiveKitVoiceTransportSession(TransportSession):
         - speaker_id: str | None
         - language: str | None
         """
-        transcript, is_final = _extract_transcript(event)
-        speaker_id = _extract_speaker_id(event)
-        logger.info(
-            "STT event received name=%s final=%s len=%s speaker_id=%s",
-            "user_input_transcribed",
-            is_final,
-            len(transcript) if transcript else 0,
-            speaker_id,
-        )
-        if not is_final or transcript is None:
-            return
-        text = transcript.strip()
-        if not self._ready_for_input:
-            logger.info("Ignored transcript: not ready for input")
-            return
-        self._refresh_linked_participant()
-        if self._linked_participant_id is None:
-            logger.info("Ignored transcript: no linked participant")
-            return
-        if self._local_participant_id and speaker_id == self._local_participant_id:
-            logger.info("Ignored transcript: speaker is local participant")
-            return
-        if speaker_id and speaker_id != self._linked_participant_id:
-            logger.info("Ignored transcript: speaker mismatch")
-            return
-        if self._agent_speaking:
-            logger.info("Ignored transcript: agent is speaking")
-            return
-        now = time.monotonic()
-        if now - self._last_accepted_at < self.min_gap_sec:
-            logger.info("Ignored transcript: within cooldown window")
-            return
-        if len(text) < self.min_transcript_chars:
-            logger.info("Ignored transcript: below length threshold")
-            return
-        if not text:
-            return
-        self._last_accepted_at = now
+        try:
+            transcript, is_final = _extract_transcript(event)
+            speaker_id = _extract_speaker_id(event)
+            logger.info(
+                "STT event received name=%s final=%s len=%s speaker_id=%s",
+                "user_input_transcribed",
+                is_final,
+                len(transcript) if transcript else 0,
+                speaker_id,
+            )
+            if not is_final or transcript is None:
+                return
+            text = transcript.strip()
+            if not self._ready_for_input:
+                logger.info("Ignored transcript: not ready for input")
+                return
+            self._refresh_linked_participant()
+            if self._linked_participant_id is None:
+                logger.info("Ignored transcript: no linked participant")
+                return
+            if self._local_participant_id and speaker_id == self._local_participant_id:
+                logger.info("Ignored transcript: speaker is local participant")
+                return
+            if speaker_id and speaker_id != self._linked_participant_id:
+                logger.info("Ignored transcript: speaker mismatch")
+                return
+            if self._agent_speaking:
+                logger.info("Ignored transcript: agent is speaking")
+                return
+            now = time.monotonic()
+            if now - self._last_accepted_at < self.min_gap_sec:
+                logger.info("Ignored transcript: within cooldown window")
+                return
+            if len(text) < self.min_transcript_chars:
+                logger.info("Ignored transcript: below length threshold")
+                return
+            if not text:
+                return
+            self._last_accepted_at = now
 
-        # Transport emits a JSON string payload; TransportSession enforces InboundPayload
-        # (bytes | str | data carrier). The core/parser validate the envelope schema.
-        payload = json.dumps(EventEnvelope.candidate_message(text).to_json())
-        self.emit_payload(payload)
+            # Transport emits a JSON string payload; TransportSession enforces InboundPayload
+            # (bytes | str | data carrier). The core/parser validate the envelope schema.
+            payload = json.dumps(EventEnvelope.candidate_message(text).to_json())
+            self.emit_payload(payload)
+        except Exception:
+            logger.exception("LiveKit transcript handler failed")
 
     def _on_agent_state(self, event: AgentStateChangedEvent) -> None:
         """
@@ -245,11 +248,14 @@ class LiveKitVoiceTransportSession(TransportSession):
         - old_state: "initializing" | "idle" | "listening" | "thinking" | "speaking"
         - new_state: "initializing" | "idle" | "listening" | "thinking" | "speaking"
         """
-        state = event.new_state
-        if state == "speaking":
-            self._agent_speaking = True
-        elif self._active_speech_count == 0:
-            self._agent_speaking = False
+        try:
+            state = event.new_state
+            if state == "speaking":
+                self._agent_speaking = True
+            elif self._active_speech_count == 0:
+                self._agent_speaking = False
+        except Exception:
+            logger.exception("LiveKit agent_state handler failed")
 
     def _on_speech_created(self, event: SpeechCreatedEvent) -> None:
         """
@@ -265,19 +271,22 @@ class LiveKitVoiceTransportSession(TransportSession):
         - source: "say" | "generate_reply"
         - speech_handle: SpeechHandle
         """
-        handle = event.speech_handle
-        add_done = getattr(handle, "add_done_callback", None)
-        if not callable(add_done):
-            return
-        self._active_speech_count += 1
-        self._agent_speaking = True
+        try:
+            handle = event.speech_handle
+            add_done = getattr(handle, "add_done_callback", None)
+            if not callable(add_done):
+                return
+            self._active_speech_count += 1
+            self._agent_speaking = True
 
-        def _on_done(_handle: object) -> None:
-            self._active_speech_count = max(0, self._active_speech_count - 1)
-            if self._active_speech_count == 0:
-                self._agent_speaking = False
+            def _on_done(_handle: object) -> None:
+                self._active_speech_count = max(0, self._active_speech_count - 1)
+                if self._active_speech_count == 0:
+                    self._agent_speaking = False
 
-        add_done(_on_done)
+            add_done(_on_done)
+        except Exception:
+            logger.exception("LiveKit speech_created handler failed")
 
 
 def _extract_transcript(event: UserInputTranscribedEvent) -> tuple[str | None, bool]:

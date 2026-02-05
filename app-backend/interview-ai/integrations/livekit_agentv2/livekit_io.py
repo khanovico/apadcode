@@ -31,7 +31,11 @@ async def publish_data(room: object, message: LiveKitDataMessage) -> None:
     Publish a JSON message over the LiveKit data channel.
     Supports both local participant and room-level publish methods.
     """
-    payload = json.dumps(message.to_json()).encode("utf-8")
+    try:
+        payload = json.dumps(message.to_json()).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        logger.error("Failed to serialize data payload: %s", exc)
+        return
     if hasattr(room, "local_participant") and hasattr(room.local_participant, "publish_data"):
         try:
             result = room.local_participant.publish_data(payload, reliable=True)

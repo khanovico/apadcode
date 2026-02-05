@@ -77,7 +77,10 @@ class TransportSession(ABC, Generic[ContextT]):
             return
         while True:
             payload = await self._queue.get()
-            await self._handler(payload)
+            try:
+                await self._handler(payload)
+            except Exception:
+                logger.exception("Payload handler failed")
 
     @staticmethod
     def _log_task_error(task: asyncio.Task[None]) -> None:

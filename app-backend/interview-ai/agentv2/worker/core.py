@@ -76,16 +76,22 @@ class WorkerCore(Generic[ContextT]):
 
         # 5) Run orchestration and publish the response.
         logger.info("Candidate message received for session=%s", identity.session_id)
-        response = self.orchestrator.handle_candidate_message(
-            context,
-            identity.session_id,
-            identity.workspace_id,
-            CandidateMessage(text=text),
-        )
+        try:
+            response = self.orchestrator.handle_candidate_message(
+                context,
+                identity.session_id,
+                identity.workspace_id,
+                CandidateMessage(text=text),
+            )
+        except Exception:
+            logger.exception("Failed to orchestrate response for session=%s", identity.session_id)
+            return
 
         logger.info("Agent response ready for session=%s", identity.session_id)
-
-        await self.publisher.publish(context, response)
+        try:
+            await self.publisher.publish(context, response)
+        except Exception:
+            logger.exception("Failed to publish response for session=%s", identity.session_id)
 
     @staticmethod
     def _extract_text(event: InboundEvent) -> str | None:

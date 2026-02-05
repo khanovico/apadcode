@@ -53,7 +53,10 @@ class LiveKitResponsePublisher(ResponsePublisher):
         """Speak the response and publish a structured payload to the room."""
         _ = context
         logger.info("Publishing agent response")
-        await self._speak(response.speak)
+        try:
+            await self._speak(response.speak)
+        except Exception:
+            logger.exception("Failed to speak agent response")
         room = self.room_provider()
         if room is None:
             logger.error("Room not available for publishing data")
@@ -63,7 +66,10 @@ class LiveKitResponsePublisher(ResponsePublisher):
             payload=agent_response_payload(response),
             version=DATA_VERSION,
         )
-        await publish_data(room, message)
+        try:
+            await publish_data(room, message)
+        except Exception:
+            logger.exception("Failed to publish agent response payload")
 
     async def _speak(self, text: str) -> None:
         if not self.speaker:
