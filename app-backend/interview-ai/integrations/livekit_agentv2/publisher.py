@@ -31,7 +31,7 @@ class SessionSpeaker(SpeechEmitter):
     Keeps TTS usage behind a simple async interface.
     """
     session: object
-    allow_interruptions: bool = True
+    allow_interruptions: bool = False
 
     async def say(self, text: str) -> object:
         say = getattr(self.session, "say", None)

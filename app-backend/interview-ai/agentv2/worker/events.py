@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import logging
+from typing import Protocol, TypeAlias
 
 from agentv2.contracts import EventType
 from agentv2.contracts.json_types import JsonObject
@@ -19,18 +20,24 @@ class InboundEvent:
 
 logger = logging.getLogger(__name__)
 
+class DataPacket(Protocol):
+    """Payload objects that expose a data attribute with JSON bytes/str."""
+    data: bytes | str
 
-def coerce_payload(payload: object) -> str | None:
+
+InboundPayload: TypeAlias = bytes | str | DataPacket
+
+
+def coerce_payload(payload: InboundPayload) -> str | None:
     """Extract a UTF-8 JSON string from payload variants."""
     if isinstance(payload, (bytes, bytearray)):
         return payload.decode("utf-8")
     if isinstance(payload, str):
         return payload
-    data_attr = getattr(payload, "data", None)
-    if isinstance(data_attr, (bytes, bytearray)):
-        return data_attr.decode("utf-8")
-    if isinstance(data_attr, str):
-        return data_attr
+    if isinstance(payload.data, (bytes, bytearray)):
+        return payload.data.decode("utf-8")
+    if isinstance(payload.data, str):
+        return payload.data
     return None
 
 

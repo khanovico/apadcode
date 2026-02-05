@@ -10,8 +10,9 @@ from typing import Awaitable, Callable
 
 from agentv2.worker.context import RoomContext
 from agentv2.worker.core import WorkerCore
+from agentv2.worker.events import InboundPayload
 
-PayloadHandler = Callable[[object], Awaitable[None]]
+PayloadHandler = Callable[[InboundPayload], Awaitable[None]]
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ class TransportSession(ABC):
     consumes them sequentially via the registered handler.
     """
     _handler: PayloadHandler | None = None
-    _queue: asyncio.Queue[object] | None = None
+    _queue: asyncio.Queue[InboundPayload] | None = None
     _consumer: asyncio.Task[None] | None = None
 
     @abstractmethod
@@ -42,7 +43,7 @@ class TransportSession(ABC):
     async def wait_forever(self) -> None:
         ...
 
-    def emit_payload(self, payload: object) -> None:
+    def emit_payload(self, payload: InboundPayload) -> None:
         """Enqueue a payload from a transport callback."""
         if self._queue is None:
             logger.warning("Dropped payload: transport queue not started")
@@ -51,6 +52,7 @@ class TransportSession(ABC):
             self._queue.put_nowait(payload)
         except Exception as exc:
             logger.error("Failed to enqueue payload: %s", exc)
+            return
 
     def _start_consumer(self) -> None:
         """Start the background consumer task once."""
@@ -94,11 +96,10 @@ class WorkerRunner:
     core: WorkerCore
 
     async def run(self) -> None:
-        await self.session.connect()
-        context = self.session.get_context()
-
-        async def _handle(payload: object) -> None:
+        async def _handle(payload: InboundPayload) -> None:
+            context = self.session.get_context()
             await self.core.handle_payload(context=context, payload=payload)
 
         self.session.on_payload(_handle)
+        await self.session.connect()
         await self.session.wait_forever()

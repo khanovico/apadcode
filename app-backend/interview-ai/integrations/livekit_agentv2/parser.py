@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from agentv2.contracts.json_types import JsonObject, require_json_object, require_str
 from agentv2.worker import InboundEvent
+from agentv2.worker.events import InboundPayload
 from agentv2.worker.events import coerce_payload, parse_event_type
 from agentv2.worker.parser import InboundEventParser
 
@@ -18,7 +19,7 @@ class LiveKitInboundEventParser(InboundEventParser):
     Parse LiveKit data channel payloads into InboundEvent.
     Validates the envelope and drops unknown event types.
     """
-    def parse(self, payload: object) -> InboundEvent | None:
+    def parse(self, payload: InboundPayload) -> InboundEvent | None:
         """Decode JSON payloads and validate event envelopes."""
         try:
             decoded = coerce_payload(payload)

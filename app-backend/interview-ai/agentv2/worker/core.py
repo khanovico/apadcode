@@ -9,7 +9,7 @@ from agentv2.contracts import AgentResponse, CandidateMessage, EventType
 from agentv2.contracts.json_types import require_str
 from agentv2.orchestrator import Orchestrator
 from agentv2.worker.context import RoomContext
-from agentv2.worker.events import InboundEvent
+from agentv2.worker.events import InboundEvent, InboundPayload
 from agentv2.worker.identity import IdentityResolver
 from agentv2.worker.parser import InboundEventParser
 from agentv2.worker.publisher import ResponsePublisher
@@ -28,7 +28,7 @@ class WorkerCore:
     parser: InboundEventParser
     publisher: ResponsePublisher
 
-    async def handle_payload(self, *, context: RoomContext, payload: object) -> None:
+    async def handle_payload(self, *, context: RoomContext, payload: InboundPayload) -> None:
         """Parse a payload, resolve identity, run orchestration, publish response."""
         event = self.parser.parse(payload)
         if event is None:
