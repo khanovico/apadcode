@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+
+from agentv2.contracts import (
+    AgentResponse,
+    AuditInputs,
+    AuditLogEntry,
+    CandidateMessage,
+    ChatTurn,
+    SessionDefaults,
+    SessionState,
+    SpeakerRole,
+)
+from agentv2.ports import (
+    AuditLogStore,
+    Clock,
+    DecisionProposer,
+    IntentClassifier,
+    Interviewer,
+    PolicyEngine,
+    SessionStateStore,
+    SystemClock,
+)
+
+
+@dataclass(slots=True)
+class Orchestrator:
+    state_store: SessionStateStore
+    audit_store: AuditLogStore
+    intent_classifier: IntentClassifier
+    proposer: DecisionProposer
+    policy_engine: PolicyEngine
+    interviewer: Interviewer
+    clock: Clock = field(default_factory=SystemClock)
+    max_chat_turns: int = 8
+    default_problem_id: str = "problem1"
+    session_defaults: SessionDefaults = field(default_factory=SessionDefaults)
+
+    def handle_candidate_message(
+        self,
+        session_id: str,
+        workspace_id: str,
+        message: CandidateMessage,
+    ) -> AgentResponse:
+        now = self.clock.now_utc()
+        state = self.state_store.get(workspace_id, session_id)
+        if state is None:
+            state = SessionState.initial(
+                session_id,
+                workspace_id=workspace_id,
+                default_problem_id=self.default_problem_id,
+                now_utc=now,
+                defaults=self.session_defaults,
+            )
+
+        intent = self.intent_classifier.classify(message, state)
+        proposal = self.proposer.propose(message, state, intent)
+        approved_action = self.policy_engine.approve(state, proposal)
+        response = self.interviewer.respond(message, state, approved_action)
+
+        updated_state = self._update_state(
+            state=state,
+            now=now,
+            candidate_message=message.text,
+            agent_message=response.speak,
+        )
+
+        audit_entry = AuditLogEntry(
+            session_id=session_id,
+            workspace_id=workspace_id,
+            timestamp_utc=now,
+            inputs=AuditInputs(
+                candidate_message=message.text,
+                intent=intent,
+                active_stage=state.active_stage,
+                active_problem_id=state.active_problem_id,
+            ),
+            proposal=proposal,
+            approved_action=approved_action,
+            response_summary=response.log_summary,
+        )
+
+        self.state_store.save(updated_state)
+        self.audit_store.append(audit_entry)
+        return response
+
+    def _update_state(
+        self,
+        *,
+        state: SessionState,
+        now: datetime,
+        candidate_message: str,
+        agent_message: str,
+    ) -> SessionState:
+        candidate_turn = ChatTurn(
+            speaker=SpeakerRole.CANDIDATE,
+            text=candidate_message,
+            timestamp_utc=now,
+        )
+        agent_turn = ChatTurn(
+            speaker=SpeakerRole.AGENT,
+            text=agent_message,
+            timestamp_utc=now,
+        )
+        updated = state.append_chat_turn(candidate_turn, max_turns=self.max_chat_turns)
+        updated = updated.append_chat_turn(agent_turn, max_turns=self.max_chat_turns)
+        elapsed_sec = int((now - updated.time_started_utc).total_seconds())
+        return replace(updated, time_elapsed_sec=elapsed_sec)
