@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from typing import Protocol
 
 from livekit.agents import JobContext, WorkerOptions, cli
@@ -41,28 +40,6 @@ async def _handle_job(ctx: JobContext) -> None:
 
         session = build_default_voice_session()
 
-        def _on_transcribed(event: object) -> None:
-            created_at = getattr(event, "created_at", None)
-            is_final = getattr(event, "is_final", None)
-            transcript = getattr(event, "transcript", None)
-            if not isinstance(transcript, str):
-                transcript = None
-            if isinstance(created_at, float):
-                lag = max(0.0, time.time() - created_at)
-                logger.info(
-                    "STT event received final=%s len=%s lag=%.3fs",
-                    is_final,
-                    len(transcript) if transcript else 0,
-                    lag,
-                )
-                return
-            logger.info(
-                "STT event received final=%s len=%s",
-                is_final,
-                len(transcript) if transcript else 0,
-            )
-
-        session.on("user_input_transcribed")(_on_transcribed)
         orchestrator = build_default_orchestrator()
         agent = AgentV2Interviewer(
             orchestrator=orchestrator,
