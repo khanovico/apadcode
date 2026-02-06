@@ -111,6 +111,7 @@ class LiveKitVoiceTransportSession(TransportSession):
         self.session.on("user_input_transcribed")(self._on_transcribed)
         self.session.on("agent_state_changed")(self._on_agent_state)
         self.session.on("speech_created")(self._on_speech_created)
+        self.session.on("error")(self._on_session_error)
 
         await self.session.start(
             agent=Agent(instructions=self.agent_instructions),
@@ -118,8 +119,8 @@ class LiveKitVoiceTransportSession(TransportSession):
         )
         logger.info("Voice session started")
         await self._await_audio_subscription()
-        await self._greet()
         self._ready_for_input = True
+        await self._greet()
 
     def get_context(self) -> RoomContext:
         """Provide room identity and metadata to the core."""
@@ -215,9 +216,9 @@ class LiveKitVoiceTransportSession(TransportSession):
             if speaker_id and speaker_id != self._linked_participant_id:
                 logger.info("Ignored transcript: speaker mismatch")
                 return
-            if self._agent_speaking:
-                logger.info("Ignored transcript: agent is speaking")
-                return
+            # if self._agent_speaking:
+            #     logger.info("Ignored transcript: agent is speaking")
+            #     return
             now = time.monotonic()
             if now - self._last_accepted_at < self.min_gap_sec:
                 logger.info("Ignored transcript: within cooldown window")
@@ -283,10 +284,19 @@ class LiveKitVoiceTransportSession(TransportSession):
                 self._active_speech_count = max(0, self._active_speech_count - 1)
                 if self._active_speech_count == 0:
                     self._agent_speaking = False
+                logger.info("Speech handle completed")
 
             add_done(_on_done)
         except Exception:
             logger.exception("LiveKit speech_created handler failed")
+
+    def _on_session_error(self, event: object) -> None:
+        """Log LiveKit session errors for STT/TTS diagnostics."""
+        try:
+            error = getattr(event, "error", None) or event
+            logger.error("LiveKit session error: %s", error)
+        except Exception:
+            logger.exception("LiveKit session error handler failed")
 
 
 def _extract_transcript(event: UserInputTranscribedEvent) -> tuple[str | None, bool]:
@@ -317,5 +327,5 @@ def build_default_voice_session() -> AgentSession:
         stt=openai.STT(),
         tts=openai.TTS(voice=DEFAULT_VOICE),
         vad=vad,
-        allow_interruptions=False,
+        allow_interruptions=True,
     )

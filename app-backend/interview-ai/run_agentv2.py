@@ -1,4 +1,4 @@
-from integrations.livekit_agentv2.worker import start_worker
+from integrations.livekit_agentv2_llm.worker import start_worker
 
 
 if __name__ == "__main__":
