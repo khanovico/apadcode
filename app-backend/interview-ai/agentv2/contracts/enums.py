@@ -87,6 +87,18 @@ class SpeakerRole(str, Enum):
     CANDIDATE = "CANDIDATE"
 
 
+class AgentState(str, Enum):
+    """
+    LiveKit agent state for UI updates.
+    Mirrors LiveKit AgentSession state values.
+    """
+    INITIALIZING = "initializing"
+    IDLE = "idle"
+    LISTENING = "listening"
+    THINKING = "thinking"
+    SPEAKING = "speaking"
+
+
 class EventType(str, Enum):
     """
     Wire event types exchanged with transports.
@@ -94,3 +106,4 @@ class EventType(str, Enum):
     """
     CANDIDATE_MESSAGE = "candidate_message"
     AGENT_RESPONSE = "agent_response"
+    AGENT_STATE = "agent_state"

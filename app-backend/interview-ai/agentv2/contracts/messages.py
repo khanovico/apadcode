@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from agentv2.contracts.enums import EventType, GlobalStage, ProblemStage, SpeakerRole
+from agentv2.contracts.enums import AgentState, EventType, GlobalStage, ProblemStage, SpeakerRole
 from agentv2.contracts.json_types import JsonObject
 
 
@@ -52,6 +52,17 @@ class AgentResponse:
 
 
 @dataclass(frozen=True, slots=True)
+class AgentStatePayload:
+    """
+    Wire payload for agent state updates.
+    """
+    state: AgentState
+
+    def to_json(self) -> JsonObject:
+        return {"state": self.state.value}
+
+
+@dataclass(frozen=True, slots=True)
 class CandidateMessagePayload:
     """
     Wire payload for a candidate message event.
@@ -80,6 +91,13 @@ class EventEnvelope:
         return EventEnvelope(
             event_type=EventType.CANDIDATE_MESSAGE,
             payload=CandidateMessagePayload(text=text).to_json(),
+        )
+
+    @staticmethod
+    def agent_state(state: AgentState) -> "EventEnvelope":
+        return EventEnvelope(
+            event_type=EventType.AGENT_STATE,
+            payload=AgentStatePayload(state=state).to_json(),
         )
 
 

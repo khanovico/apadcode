@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import os
 
 from livekit.agents import Agent, ChatContext, ChatMessage
 
-from agentv2.contracts import AgentResponse, CandidateMessage
+from agentv2.contracts import AgentResponse, AgentState, CandidateMessage, EventEnvelope
 from agentv2.contracts.context import RoomContext
 from agentv2.orchestrator import Orchestrator
 from agentv2.worker.identity import SessionIdentity
@@ -31,6 +33,7 @@ class AgentV2Interviewer(Agent):
         "context",
         "greeting",
         "allow_interruptions",
+        "_state_listener_registered",
     )
 
     def __init__(
@@ -53,9 +56,11 @@ class AgentV2Interviewer(Agent):
         self.context = context
         self.greeting = greeting
         self.allow_interruptions = allow_interruptions
+        self._state_listener_registered = False
 
     async def on_enter(self) -> None:
         """Optionally greet once when the session starts."""
+        self._register_state_listener()
         if not self.greeting:
             return
         self._say(self.greeting, allow_interruptions=False)
@@ -99,3 +104,45 @@ class AgentV2Interviewer(Agent):
             say(text, allow_interruptions=allow_interruptions)
         except Exception:
             logger.exception("Failed to schedule speech")
+
+    def _register_state_listener(self) -> None:
+        if self._state_listener_registered:
+            return
+        self._state_listener_registered = True
+
+        def _on_state(event: object) -> None:
+            try:
+                new_state = getattr(event, "new_state", None)
+                if not isinstance(new_state, str):
+                    return
+                try:
+                    agent_state = AgentState(new_state)
+                except ValueError:
+                    return
+                self._publish_state(agent_state)
+            except Exception:
+                logger.exception("Failed to handle agent state change")
+
+        try:
+            self.session.on("agent_state_changed")(_on_state)
+        except Exception:
+            logger.exception("Failed to register agent_state_changed listener")
+
+    def _publish_state(self, state: AgentState) -> None:
+        try:
+            room = self.session.room_io.room
+        except Exception:
+            logger.error("Room IO not available for agent state publish")
+            return
+        payload = json.dumps(EventEnvelope.agent_state(state).to_json())
+
+        async def _send() -> None:
+            try:
+                await room.local_participant.publish_data(payload, reliable=True)
+            except Exception:
+                logger.exception("Failed to publish agent state update")
+
+        try:
+            asyncio.create_task(_send())
+        except Exception:
+            logger.exception("Failed to schedule agent state publish")
