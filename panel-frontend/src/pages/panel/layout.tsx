@@ -1,5 +1,5 @@
 import { ReactNode } from 'react';
-import { type RoomConnectionStatus } from '../../hooks';
+import { type AgentState, type RoomConnectionStatus } from '../../hooks';
 
 interface PanelLayoutProps {
   children: ReactNode;
@@ -13,6 +13,7 @@ interface PanelLayoutProps {
   onProblemChange?: (problemId: string) => void;
   roomStatus?: RoomConnectionStatus;
   roomError?: string | null;
+  agentState?: AgentState | null;
   onEvaluate?: () => void;
   onFinish?: () => void;
 }
@@ -29,6 +30,7 @@ export const PanelLayout = ({
   onProblemChange,
   roomStatus = 'disconnected',
   roomError = null,
+  agentState = null,
   onEvaluate,
   onFinish
 }: PanelLayoutProps) => {
@@ -56,6 +58,18 @@ export const PanelLayout = ({
   const isLastProblem = !hasProblems || safeIndex === totalProblems - 1;
   const canNavigateProblems = Boolean(onProblemChange) && hasProblems;
   const hasLanguages = availableLanguages.length > 0;
+  const agentStateLabel = agentState
+    ? agentState.charAt(0).toUpperCase() + agentState.slice(1)
+    : null;
+  const agentStateColor = agentState === 'speaking'
+    ? 'bg-green-500'
+    : agentState === 'listening'
+    ? 'bg-blue-500'
+    : agentState === 'thinking'
+    ? 'bg-yellow-500'
+    : agentState === 'idle'
+    ? 'bg-gray-500'
+    : 'bg-gray-500';
 
   return (
     <div className="h-screen w-screen flex flex-col bg-gray-900 overflow-hidden">
@@ -87,6 +101,12 @@ export const PanelLayout = ({
                 </span>
               )}
             </div>
+            {agentStateLabel && (
+              <div className="flex items-center gap-2 rounded-full bg-gray-700 px-3 py-1">
+                <span className={`w-2 h-2 rounded-full ${agentStateColor}`} />
+                <span className="text-sm text-gray-200">Agent: {agentStateLabel}</span>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-3">
             {canNavigateProblems ? (

@@ -29,7 +29,7 @@ export const PanelPage = () => {
     location.state?.livekit as { room_name: string; token: string; url: string } | undefined
   );
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
-  const { status: roomStatus, error: roomError, connect, room } = useLiveKitRoom();
+  const { status: roomStatus, error: roomError, connect, room, agentState } = useLiveKitRoom();
   const [isJoiningRoom, setIsJoiningRoom] = useState(false);
   const hasJoinedRef = useRef(false);
   
@@ -404,6 +404,7 @@ export const PanelPage = () => {
       onProblemChange={(problemId) => setSelectedProblemId(problemId)}
       roomStatus={roomStatus}
       roomError={roomError}
+      agentState={agentState}
       onEvaluate={livekitData && allowInterviewerResults ? handleEvaluate : undefined}
       onFinish={livekitData ? handleFinish : undefined}
     >

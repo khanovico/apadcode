@@ -34,6 +34,7 @@ class AgentV2Interviewer(Agent):
         "greeting",
         "allow_interruptions",
         "_state_listener_registered",
+        "_pending_response",
     )
 
     def __init__(
@@ -57,6 +58,7 @@ class AgentV2Interviewer(Agent):
         self.greeting = greeting
         self.allow_interruptions = allow_interruptions
         self._state_listener_registered = False
+        self._pending_response = False
 
     async def on_enter(self) -> None:
         """Optionally greet once when the session starts."""
@@ -74,10 +76,16 @@ class AgentV2Interviewer(Agent):
         text = text.strip()
         if not text:
             return
+        self._pending_response = True
+        self._publish_state(AgentState.THINKING)
         response = self._handle_message(text)
         if not response.speak.strip():
+            self._pending_response = False
+            self._publish_state(AgentState.LISTENING)
             return
-        self._say(response.speak, allow_interruptions=self.allow_interruptions)
+        if not self._say(response.speak, allow_interruptions=self.allow_interruptions):
+            self._pending_response = False
+            self._publish_state(AgentState.LISTENING)
 
     def _handle_message(self, text: str) -> AgentResponse:
         try:
@@ -95,15 +103,17 @@ class AgentV2Interviewer(Agent):
                 log_summary="orchestrator_error",
             )
 
-    def _say(self, text: str, *, allow_interruptions: bool) -> None:
+    def _say(self, text: str, *, allow_interruptions: bool) -> bool:
         say = getattr(self.session, "say", None)
         if not callable(say):
             logger.error("Agent session does not support say()")
-            return
+            return False
         try:
             say(text, allow_interruptions=allow_interruptions)
         except Exception:
             logger.exception("Failed to schedule speech")
+            return False
+        return True
 
     def _register_state_listener(self) -> None:
         if self._state_listener_registered:
@@ -119,6 +129,13 @@ class AgentV2Interviewer(Agent):
                     agent_state = AgentState(new_state)
                 except ValueError:
                     return
+                if self._pending_response and agent_state in (
+                    AgentState.IDLE,
+                    AgentState.LISTENING,
+                ):
+                    return
+                if agent_state == AgentState.SPEAKING:
+                    self._pending_response = False
                 self._publish_state(agent_state)
             except Exception:
                 logger.exception("Failed to handle agent state change")

@@ -8,6 +8,7 @@ from agentv2.contracts.decision import (
 )
 from agentv2.contracts.enums import (
     ActionType,
+    AgentState,
     EventType,
     GlobalStage,
     IntentLabel,
@@ -22,6 +23,7 @@ from agentv2.contracts.messages import (
     CandidateMessage,
     CandidateMessagePayload,
     ChatTurn,
+    AgentStatePayload,
     EventEnvelope,
     StageUpdate,
     stage_update_payload,
@@ -41,6 +43,8 @@ __all__ = [
     "ApprovedAction",
     "AgentResponse",
     "agent_response_payload",
+    "AgentState",
+    "AgentStatePayload",
     "AuditInputs",
     "AuditLogEntry",
     "RoomContext",

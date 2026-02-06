@@ -5,10 +5,22 @@ import { publishMessage } from '../utils/ably';
 
 export type RoomConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
+export type AgentState = 'initializing' | 'idle' | 'listening' | 'thinking' | 'speaking';
+
+interface AgentStateEventPayload {
+  state: AgentState;
+}
+
+interface AgentStateEvent {
+  type: 'agent_state';
+  payload: AgentStateEventPayload;
+}
+
 export interface UseLiveKitRoomReturn {
   room: Room | null;
   status: RoomConnectionStatus;
   error: string | null;
+  agentState: AgentState | null;
   connect: (config: LiveKitConnectionConfig, metadata?: RoomCreationMetadata) => Promise<void>;
   disconnect: () => Promise<void>;
 }
@@ -25,6 +37,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
   const [room, setRoom] = useState<Room | null>(null);
   const [status, setStatus] = useState<RoomConnectionStatus>('disconnected');
   const [error, setError] = useState<string | null>(null);
+  const [agentState, setAgentState] = useState<AgentState | null>(null);
   const isConnectingRef = useRef(false);
   const eventHandlersRef = useRef<{ room: Room; handlers: Array<() => void> } | null>(null);
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -175,10 +188,28 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
         }
       };
 
+      const handleDataReceived = (payload: Uint8Array) => {
+        try {
+          const decoded = new TextDecoder().decode(payload);
+          const data = JSON.parse(decoded) as AgentStateEvent;
+          if (data.type !== 'agent_state') {
+            return;
+          }
+          const nextState = data.payload?.state;
+          if (!nextState) {
+            return;
+          }
+          setAgentState(nextState);
+        } catch {
+          // ignore malformed data
+        }
+      };
+
       const handleDisconnected = () => {
         setStatus('disconnected');
         setRoom(null);
         eventHandlersRef.current = null;
+        setAgentState(null);
         audioElementsRef.current.forEach((element) => element.remove());
         audioElementsRef.current.clear();
         if (localAudioTrackRef.current) {
@@ -193,12 +224,14 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
 
       connectedRoom.on(RoomEvent.ConnectionStateChanged, updateStatus);
       connectedRoom.on(RoomEvent.Disconnected, handleDisconnected);
+      connectedRoom.on(RoomEvent.DataReceived, handleDataReceived);
 
       const cleanupHandlers = [
         () => connectedRoom.off(RoomEvent.ConnectionStateChanged, updateStatus),
         () => connectedRoom.off(RoomEvent.Disconnected, handleDisconnected),
         () => connectedRoom.off(RoomEvent.ParticipantConnected, handleParticipantConnected),
         () => connectedRoom.off(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected),
+        () => connectedRoom.off(RoomEvent.DataReceived, handleDataReceived),
       ];
 
       eventHandlersRef.current = {
@@ -270,6 +303,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
     room,
     status,
     error,
+    agentState,
     connect,
     disconnect,
   };
