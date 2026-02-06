@@ -1,3 +1,4 @@
+from agentv2.contracts.context import RoomContext
 from agentv2.contracts.decision import (
     ApprovedAction,
     AuditInputs,
@@ -42,6 +43,7 @@ __all__ = [
     "agent_response_payload",
     "AuditInputs",
     "AuditLogEntry",
+    "RoomContext",
     "CandidateMessage",
     "CandidateMessagePayload",
     "ChatTurn",

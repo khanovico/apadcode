@@ -77,5 +77,5 @@ class LiveKitResponsePublisher(ResponsePublisher):
         message = text.strip()
         if not message:
             return
-        logger.info("Speaking agent response")
+        logger.info(f"Speaking agent response {message}")
         await self.speaker.say(message)

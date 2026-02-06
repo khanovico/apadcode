@@ -25,7 +25,7 @@ from agentv2.ports import (
     SessionStateStore,
     SystemClock,
 )
-from agentv2.worker.context import RoomContext
+from agentv2.contracts.context import RoomContext
 
 
 @dataclass(slots=True)
