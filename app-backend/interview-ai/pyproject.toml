@@ -15,4 +15,5 @@ dependencies = [
     "livekit-plugins-openai>=0.8.0",
     "livekit-plugins-silero>=0.8.0",
     "pymongo>=4.6.0",
+    "redis>=5.0.0",
 ]
