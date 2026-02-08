@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from agentv2.contracts import CandidateMessage, IntentLabel, IntentResult, SessionState
+from agentv2.contracts import CandidateMessage, IntentLabel, IntentResult, InterviewState
 
 
 @dataclass(frozen=True, slots=True)
 class SimpleIntentClassifier:
-    def classify(self, message: CandidateMessage, state: SessionState) -> IntentResult:
+    def classify(self, message: CandidateMessage, state: InterviewState) -> IntentResult:
         _ = state
         text = message.text.strip().lower()
         if any(token in text for token in ("hello", "hi", "hey")):

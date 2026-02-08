@@ -8,7 +8,7 @@ from agentv2.contracts import (
     IntentLabel,
     IntentResult,
     Proposal,
-    SessionState,
+    InterviewState,
 )
 
 
@@ -17,7 +17,7 @@ class StaticDecisionProposer:
     def propose(
         self,
         message: CandidateMessage,
-        state: SessionState,
+        state: InterviewState,
         intent: IntentResult,
     ) -> Proposal:
         _ = message

@@ -3,11 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from agentv2.contracts import ApprovedAction, Proposal, SessionState
+from agentv2.contracts import ApprovedAction, Proposal, InterviewState
 
 
 class PolicyRule(Protocol):
-    def apply(self, state: SessionState, proposal: Proposal) -> ApprovedAction | None:
+    def apply(self, state: InterviewState, proposal: Proposal) -> ApprovedAction | None:
         ...
 
 
@@ -15,7 +15,7 @@ class PolicyRule(Protocol):
 class DefaultPolicyEngine:
     rules: tuple[PolicyRule, ...] = ()
 
-    def approve(self, state: SessionState, proposal: Proposal) -> ApprovedAction:
+    def approve(self, state: InterviewState, proposal: Proposal) -> ApprovedAction:
         for rule in self.rules:
             decision = rule.apply(state, proposal)
             if decision is not None:

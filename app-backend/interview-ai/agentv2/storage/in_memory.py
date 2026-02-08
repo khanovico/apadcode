@@ -2,19 +2,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from agentv2.contracts import AuditLogEntry, SessionState
+from agentv2.contracts import AuditLogEntry, InterviewState
 from agentv2.ports import AuditLogStore, SessionStateStore
 
 
 @dataclass(slots=True)
 class InMemorySessionStateStore(SessionStateStore):
-    _states: dict[str, SessionState] = field(default_factory=dict)
+    _states: dict[str, InterviewState] = field(default_factory=dict)
 
-    async def get(self, workspace_id: str, session_id: str) -> SessionState | None:
+    async def get(self, workspace_id: str, session_id: str) -> InterviewState | None:
         return self._states.get(self._key(workspace_id, session_id))
 
-    async def save(self, state: SessionState) -> None:
-        self._states[self._key(state.workspace_id, state.session_id)] = state
+    async def save(self, workspace_id: str, session_id: str, state: InterviewState) -> None:
+        self._states[self._key(workspace_id, session_id)] = state
 
     @staticmethod
     def _key(workspace_id: str, session_id: str) -> str:

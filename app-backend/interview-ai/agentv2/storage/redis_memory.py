@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import redis.asyncio as redis_async
 
-from agentv2.contracts import AuditLogEntry, SessionState
+from agentv2.contracts import AuditLogEntry, InterviewState
 from agentv2.ports import AuditLogStore, SessionStateStore
 from core.redis import workspace_key
 
@@ -18,15 +18,15 @@ class RedisSessionStateStore(SessionStateStore):
     client: redis_async.Redis
     key_prefix: str = SESSION_STATE_PREFIX
 
-    async def get(self, workspace_id: str, session_id: str) -> SessionState | None:
+    async def get(self, workspace_id: str, session_id: str) -> InterviewState | None:
         key = workspace_key(workspace_id, self.key_prefix, session_id)
         payload = await self.client.get(key)
         if payload is None:
             return None
         return pickle.loads(payload)
 
-    async def save(self, state: SessionState) -> None:
-        key = workspace_key(state.workspace_id, self.key_prefix, state.session_id)
+    async def save(self, workspace_id: str, session_id: str, state: InterviewState) -> None:
+        key = workspace_key(workspace_id, self.key_prefix, session_id)
         payload = pickle.dumps(state)
         await self.client.set(key, payload)
 

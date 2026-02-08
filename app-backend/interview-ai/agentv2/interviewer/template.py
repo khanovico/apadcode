@@ -7,7 +7,7 @@ from agentv2.contracts import (
     AgentResponse,
     ApprovedAction,
     CandidateMessage,
-    SessionState,
+    InterviewState,
 )
 
 
@@ -16,7 +16,7 @@ class TemplateInterviewer:
     def respond(
         self,
         message: CandidateMessage,
-        state: SessionState,
+        state: InterviewState,
         approved_action: ApprovedAction,
     ) -> AgentResponse:
         _ = (message, state)

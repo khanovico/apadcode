@@ -19,7 +19,6 @@ from agentv2.contracts.enums import (
 )
 from agentv2.contracts.interview_state import (
     CriteriaEvaluationEntry,
-    InterviewLogAction,
     InterviewState,
     ProblemLogEntry,
     ProblemLogGroup,
@@ -44,7 +43,6 @@ from agentv2.contracts.state import (
     ProblemState,
     RubricItem,
     SessionDefaults,
-    SessionState,
     TimeBudgets,
 )
 
@@ -81,7 +79,6 @@ __all__ = [
     "RubricItem",
     "RubricStatus",
     "SessionDefaults",
-    "SessionState",
     "SpeakerRole",
     "StageUpdate",
     "stage_update_payload",

@@ -9,11 +9,10 @@ from agentv2.contracts import (
     AgentResponse,
     AuditInputs,
     AuditLogEntry,
+    build_initial_interview_state,
     CandidateMessage,
-    ChatTurn,
-    SessionDefaults,
-    SessionState,
-    SpeakerRole,
+    InterviewState,
+    ProblemStage,
 )
 from agentv2.ports import (
     AuditLogStore,
@@ -34,7 +33,7 @@ class Orchestrator:
     Decision pipeline for a single interview session turn.
 
     Role in AgentV2:
-    - Loads or initializes session state for (workspace_id, session_id).
+    - Loads or initializes interview state for (workspace_id, session_id).
     - Classifies intent from the candidate message.
     - Proposes the next action based on state + intent.
     - Applies policy rules to approve/adjust the action.
@@ -62,7 +61,7 @@ class Orchestrator:
     *response* is the final agent response to be published back to the transport.
 
     Parameters:
-    - *state_store*: SessionStateStore - loads and persists SessionState by
+    - *state_store*: SessionStateStore - loads and persists InterviewState by
       (workspace_id, session_id); the single source of truth for state.
     - *audit_store*: AuditLogStore - append-only log of each decision, intent,
       proposal, and response for later review and debugging.
@@ -76,12 +75,8 @@ class Orchestrator:
       AgentResponse (spoken text + log summary + optional stage update).
     - *clock*: Clock - time source for timestamps and elapsed time; injectable
       for deterministic tests.
-    - *max_chat_turns*: int - cap on stored chat turns to keep memory bounded;
-      older turns are discarded as new ones arrive.
     - *default_problem_id*: str - fallback problem ID when initializing a new
-      SessionState with no active problem.
-    - *session_defaults*: SessionDefaults - default settings for new sessions
-      (stages, timers, and other baseline config).
+      InterviewState with no active problem.
 
     Returns:
     - *AgentResponse* - the final agent response to be published back to the transport.
@@ -93,9 +88,7 @@ class Orchestrator:
     policy_engine: PolicyEngine
     interviewer: Interviewer
     clock: Clock = field(default_factory=SystemClock)
-    max_chat_turns: int = 8
     default_problem_id: str = "problem1"
-    session_defaults: SessionDefaults = field(default_factory=SessionDefaults)
 
     async def handle_candidate_message(
         self,
@@ -109,12 +102,10 @@ class Orchestrator:
         now = self.clock.now_utc()
         state = await self.state_store.get(workspace_id, session_id)
         if state is None:
-            state = SessionState.initial(
-                session_id,
-                workspace_id=workspace_id,
-                default_problem_id=self.default_problem_id,
-                now_utc=now,
-                defaults=self.session_defaults,
+            state = build_initial_interview_state(
+                room_id=context.room_name,
+                problem_id=self.default_problem_id,
+                time_limit_minutes=None,
             )
 
         intent = self.intent_classifier.classify(message, state)
@@ -136,7 +127,7 @@ class Orchestrator:
             inputs=AuditInputs(
                 candidate_message=message.text,
                 intent=intent,
-                active_stage=state.active_stage,
+                active_stage=self._active_stage(state),
                 active_problem_id=state.active_problem_id,
             ),
             proposal=proposal,
@@ -144,30 +135,26 @@ class Orchestrator:
             response_summary=response.log_summary,
         )
 
-        await self.state_store.save(updated_state)
+        await self.state_store.save(workspace_id, session_id, updated_state)
         await self.audit_store.append(audit_entry)
         return response
 
     def _update_state(
         self,
         *,
-        state: SessionState,
+        state: InterviewState,
         now: datetime,
         candidate_message: str,
         agent_message: str,
-    ) -> SessionState:
-        """Append chat turns and update elapsed time."""
-        candidate_turn = ChatTurn(
-            speaker=SpeakerRole.CANDIDATE,
-            text=candidate_message,
-            timestamp_utc=now,
-        )
-        agent_turn = ChatTurn(
-            speaker=SpeakerRole.AGENT,
-            text=agent_message,
-            timestamp_utc=now,
-        )
-        updated = state.append_chat_turn(candidate_turn, max_turns=self.max_chat_turns)
-        updated = updated.append_chat_turn(agent_turn, max_turns=self.max_chat_turns)
-        elapsed_sec = int((now - updated.time_started_utc).total_seconds())
-        return replace(updated, time_elapsed_sec=elapsed_sec)
+    ) -> InterviewState:
+        """Update elapsed time for the interview state."""
+        _ = (candidate_message, agent_message)
+        elapsed_sec = int((now - state.time_started_utc).total_seconds())
+        return replace(state, time_elapsed_sec=elapsed_sec)
+
+    @staticmethod
+    def _active_stage(state: InterviewState) -> ProblemStage:
+        active_log = state.logs.get(state.active_problem_id)
+        if active_log is None:
+            return ProblemStage.PROBLEM_EXPLANATION
+        return active_log.last_active_stage

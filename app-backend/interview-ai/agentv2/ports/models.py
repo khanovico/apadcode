@@ -7,13 +7,13 @@ from agentv2.contracts import (
     CandidateMessage,
     IntentResult,
     Proposal,
-    SessionState,
+    InterviewState,
     AgentResponse,
 )
 
 
 class IntentClassifier(Protocol):
-    def classify(self, message: CandidateMessage, state: SessionState) -> IntentResult:
+    def classify(self, message: CandidateMessage, state: InterviewState) -> IntentResult:
         ...
 
 
@@ -21,14 +21,14 @@ class DecisionProposer(Protocol):
     def propose(
         self,
         message: CandidateMessage,
-        state: SessionState,
+        state: InterviewState,
         intent: IntentResult,
     ) -> Proposal:
         ...
 
 
 class PolicyEngine(Protocol):
-    def approve(self, state: SessionState, proposal: Proposal) -> ApprovedAction:
+    def approve(self, state: InterviewState, proposal: Proposal) -> ApprovedAction:
         ...
 
 
@@ -36,7 +36,7 @@ class Interviewer(Protocol):
     def respond(
         self,
         message: CandidateMessage,
-        state: SessionState,
+        state: InterviewState,
         approved_action: ApprovedAction,
     ) -> AgentResponse:
         ...
