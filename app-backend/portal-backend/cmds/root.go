@@ -26,6 +26,7 @@ import (
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/mongo"
 	"github.com/apadlab/portal-backend/pkg/openai"
+	"github.com/apadlab/portal-backend/pkg/redis"
 	"github.com/apadlab/portal-backend/pkg/rmq"
 	"github.com/apadlab/portal-backend/pkg/s3"
 )
@@ -67,6 +68,7 @@ func runServer(cmd *cobra.Command, args []string) {
 	}
 
 	rmq.Init()
+	redis.Init()
 
 	if os.Getenv("PORTAL_JWT_SECRET") == "" {
 		log4v.Fatal("PORTAL_JWT_SECRET environment variable is not set")
@@ -128,6 +130,10 @@ func runServer(cmd *cobra.Command, args []string) {
 
 	if err := rmq.Close(); err != nil {
 		log4v.WithError(err).Error("Error closing RabbitMQ connection")
+	}
+
+	if err := redis.Close(); err != nil {
+		log4v.WithError(err).Error("Error closing Redis connection")
 	}
 
 	log4v.Info("Server exited")

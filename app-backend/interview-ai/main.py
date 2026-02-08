@@ -38,20 +38,25 @@ async def run_worker(container):
         logger.info("Received keyboard interrupt")
     finally:
         await worker.stop()
-        close_container(container)
+
+
+async def run_service() -> None:
+    setup_logging()
+    container = None
+
+    try:
+        container = await create_container()
+        await run_worker(container)
+    finally:
+        if container is not None:
+            await close_container(container)
 
 
 def main():
-    setup_logging()
-    container = None
-    
     try:
-        container = create_container()
-        asyncio.run(run_worker(container))
+        asyncio.run(run_service())
     except Exception as e:
         logger.error(f"Failed to start interview-ai service: {e}", exc_info=True)
-        if container is not None:
-            close_container(container)
         sys.exit(1)
 
 
