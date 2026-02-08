@@ -78,7 +78,7 @@ class AgentV2Interviewer(Agent):
             return
         self._pending_response = True
         self._publish_state(AgentState.THINKING)
-        response = self._handle_message(text)
+        response = await self._handle_message(text)
         if not response.speak.strip():
             self._pending_response = False
             self._publish_state(AgentState.LISTENING)
@@ -87,10 +87,10 @@ class AgentV2Interviewer(Agent):
             self._pending_response = False
             self._publish_state(AgentState.LISTENING)
 
-    def _handle_message(self, text: str) -> AgentResponse:
+    async def _handle_message(self, text: str) -> AgentResponse:
         try:
             message = CandidateMessage(text=text)
-            return self.orchestrator.handle_candidate_message(
+            return await self.orchestrator.handle_candidate_message(
                 context=self.context,
                 session_id=self.identity.session_id,
                 workspace_id=self.identity.workspace_id,

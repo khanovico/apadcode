@@ -6,13 +6,13 @@ from agentv2.contracts import AuditLogEntry, SessionState
 
 
 class SessionStateStore(Protocol):
-    def get(self, workspace_id: str, session_id: str) -> SessionState | None:
+    async def get(self, workspace_id: str, session_id: str) -> SessionState | None:
         ...
 
-    def save(self, state: SessionState) -> None:
+    async def save(self, state: SessionState) -> None:
         ...
 
 
 class AuditLogStore(Protocol):
-    def append(self, entry: AuditLogEntry) -> None:
+    async def append(self, entry: AuditLogEntry) -> None:
         ...

@@ -5,7 +5,8 @@ import os
 from dataclasses import dataclass
 from typing import Iterable
 
-import redis.asyncio as redis
+import redis as redis_sync
+import redis.asyncio as redis_async
 
 
 logger = logging.getLogger(__name__)
@@ -83,11 +84,11 @@ class RedisClient:
     """
     Async Redis client with environment-backed configuration.
     """
-    def __init__(self, client: redis.Redis):
+    def __init__(self, client: redis_async.Redis):
         self._client = client
 
     @property
-    def client(self) -> redis.Redis:
+    def client(self) -> redis_async.Redis:
         if self._client is None:
             raise ConnectionError("Redis client is not initialized")
         return self._client
@@ -98,17 +99,22 @@ class RedisClient:
             self._client = None
 
     @classmethod
-    async def create(cls, config: RedisConfig | None = None) -> "RedisClient":
+    async def create(
+        cls,
+        config: RedisConfig | None = None,
+        *,
+        decode_responses: bool = True,
+    ) -> "RedisClient":
         if config is None:
             config = RedisConfig.from_env()
-        client = redis.Redis(
+        client = redis_async.Redis(
             host=config.host,
             port=config.port,
             password=config.password,
             db=config.db,
             socket_connect_timeout=config.socket_connect_timeout,
             socket_timeout=config.socket_timeout,
-            decode_responses=True,
+            decode_responses=decode_responses,
         )
         try:
             await client.ping()
@@ -118,3 +124,28 @@ class RedisClient:
 
         logger.info("Redis connected successfully")
         return cls(client)
+
+
+def create_sync_client(
+    config: RedisConfig | None = None,
+    *,
+    decode_responses: bool = True,
+) -> redis_sync.Redis:
+    if config is None:
+        config = RedisConfig.from_env()
+    client = redis_sync.Redis(
+        host=config.host,
+        port=config.port,
+        password=config.password,
+        db=config.db,
+        socket_connect_timeout=config.socket_connect_timeout,
+        socket_timeout=config.socket_timeout,
+        decode_responses=decode_responses,
+    )
+    try:
+        client.ping()
+    except Exception as exc:
+        logger.error("Failed to connect to Redis: %s", exc)
+        raise ConnectionError("Failed to connect to Redis") from exc
+    logger.info("Redis connected successfully")
+    return client

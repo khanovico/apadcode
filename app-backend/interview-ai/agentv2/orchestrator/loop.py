@@ -41,7 +41,7 @@ class Orchestrator:
     - Produces the agent response and updates state + audit log.
 
     Structure:
-    - Pure, synchronous pipeline that returns a single AgentResponse.
+    - Async pipeline that returns a single AgentResponse.
     - Ports are injected for storage, classification, policy, and response.
     - State is the single source of truth; audit logs are append-only.
 
@@ -97,7 +97,7 @@ class Orchestrator:
     default_problem_id: str = "problem1"
     session_defaults: SessionDefaults = field(default_factory=SessionDefaults)
 
-    def handle_candidate_message(
+    async def handle_candidate_message(
         self,
         context: RoomContext,
         session_id: str,
@@ -107,7 +107,7 @@ class Orchestrator:
         """Process one candidate utterance and return the agent response."""
         _ = context
         now = self.clock.now_utc()
-        state = self.state_store.get(workspace_id, session_id)
+        state = await self.state_store.get(workspace_id, session_id)
         if state is None:
             state = SessionState.initial(
                 session_id,
@@ -144,8 +144,8 @@ class Orchestrator:
             response_summary=response.log_summary,
         )
 
-        self.state_store.save(updated_state)
-        self.audit_store.append(audit_entry)
+        await self.state_store.save(updated_state)
+        await self.audit_store.append(audit_entry)
         return response
 
     def _update_state(

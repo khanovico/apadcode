@@ -77,7 +77,7 @@ class WorkerCore(Generic[ContextT]):
         # 5) Run orchestration and publish the response.
         logger.info("Candidate message received for session=%s", identity.session_id)
         try:
-            response = self.orchestrator.handle_candidate_message(
+            response = await self.orchestrator.handle_candidate_message(
                 context,
                 identity.session_id,
                 identity.workspace_id,

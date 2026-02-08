@@ -2,13 +2,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import redis.asyncio as redis_async
+
 from agentv2.classifier import SimpleIntentClassifier
 from agentv2.interviewer import TemplateInterviewer
 from agentv2.orchestrator import Orchestrator
 from agentv2.policy import DefaultPolicyEngine
 from agentv2.proposer import StaticDecisionProposer
 from agentv2.ports import AuditLogStore, SessionStateStore
-from agentv2.storage import InMemoryAuditLogStore, InMemorySessionStateStore
+from agentv2.storage import (
+    InMemoryAuditLogStore,
+    InMemorySessionStateStore,
+    RedisAuditLogStore,
+    RedisSessionStateStore,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,4 +41,18 @@ def build_default_orchestrator(factory: OrchestratorFactory | None = None) -> Or
     return factory.build(
         state_store=InMemorySessionStateStore(),
         audit_store=InMemoryAuditLogStore(),
+    )
+
+
+def build_redis_orchestrator(
+    *,
+    factory: OrchestratorFactory | None = None,
+    redis_client: redis_async.Redis | None = None,
+) -> Orchestrator:
+    factory = factory or OrchestratorFactory()
+    if redis_client is None:
+        raise ValueError("redis_client is required for Redis orchestrator")
+    return factory.build(
+        state_store=RedisSessionStateStore(redis_client),
+        audit_store=RedisAuditLogStore(redis_client),
     )

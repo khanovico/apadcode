@@ -6,11 +6,12 @@ from typing import Protocol
 
 from livekit.agents import JobContext, WorkerOptions, cli
 
-from agentv2.bootstrap import build_default_orchestrator
+from agentv2.bootstrap import build_redis_orchestrator
 from agentv2.contracts.context import RoomContext
 from integrations.livekit_agentv2.identity import RoomMetadataIdentityResolver
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
+from core.redis import RedisClient
 
 logger = logging.getLogger(__name__)
 
@@ -39,8 +40,8 @@ async def _handle_job(ctx: JobContext) -> None:
             return
 
         session = build_default_voice_session()
-
-        orchestrator = build_default_orchestrator()
+        redis_client = await RedisClient.create(decode_responses=False)
+        orchestrator = build_redis_orchestrator(redis_client=redis_client.client)
         agent = AgentV2Interviewer(
             orchestrator=orchestrator,
             identity=identity,
@@ -57,6 +58,10 @@ async def _handle_job(ctx: JobContext) -> None:
                     await close()
             except Exception:
                 logger.exception("Failed to close AgentSession")
+            try:
+                await redis_client.close()
+            except Exception:
+                logger.exception("Failed to close Redis client")
 
         ctx.add_shutdown_callback(shutdown_handler)
         await asyncio.Event().wait()
