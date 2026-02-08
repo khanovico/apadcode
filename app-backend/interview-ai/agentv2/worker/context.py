@@ -1,9 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from agentv2.contracts.context import RoomContext
 
-
-@dataclass(frozen=True, slots=True)
-class RoomContext:
-    room_name: str
-    room_metadata: str | None
+__all__ = ["RoomContext"]

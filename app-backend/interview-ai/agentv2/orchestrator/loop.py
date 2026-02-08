@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+"""Control loop for a single interview session."""
+
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -23,10 +25,67 @@ from agentv2.ports import (
     SessionStateStore,
     SystemClock,
 )
+from agentv2.contracts.context import RoomContext
 
 
 @dataclass(slots=True)
 class Orchestrator:
+    """
+    Decision pipeline for a single interview session turn.
+
+    Role in AgentV2:
+    - Loads or initializes session state for (workspace_id, session_id).
+    - Classifies intent from the candidate message.
+    - Proposes the next action based on state + intent.
+    - Applies policy rules to approve/adjust the action.
+    - Produces the agent response and updates state + audit log.
+
+    Structure:
+    - Pure, synchronous pipeline that returns a single AgentResponse.
+    - Ports are injected for storage, classification, policy, and response.
+    - State is the single source of truth; audit logs are append-only.
+
+    Orchestrator flow (single message):
+        CandidateMessage
+            -> intent_classifier.classify(...)
+            -> proposer.propose(...)
+            -> policy_engine.approve(...)
+            -> interviewer.respond(...)
+            -> state_store.save(...)
+            -> audit_store.append(...)
+            -> return AgentResponse
+
+    *session_id* and *workspace_id* are the primary correlation IDs for the
+    session. They are propagated into state and audit logs for scoping.
+    *context* is the room-scoped context provided by the transport.
+    *message* is the candidate message from the transport.
+    *response* is the final agent response to be published back to the transport.
+
+    Parameters:
+    - *state_store*: SessionStateStore - loads and persists SessionState by
+      (workspace_id, session_id); the single source of truth for state.
+    - *audit_store*: AuditLogStore - append-only log of each decision, intent,
+      proposal, and response for later review and debugging.
+    - *intent_classifier*: IntentClassifier - converts the latest candidate
+      message into an intent label that drives downstream decisions.
+    - *proposer*: DecisionProposer - proposes the next action based on state,
+      intent, and the new message; does not apply policy.
+    - *policy_engine*: PolicyEngine - enforces business rules, approves or
+      adjusts proposals, and prevents unsafe actions.
+    - *interviewer*: Interviewer - renders the approved action into an
+      AgentResponse (spoken text + log summary + optional stage update).
+    - *clock*: Clock - time source for timestamps and elapsed time; injectable
+      for deterministic tests.
+    - *max_chat_turns*: int - cap on stored chat turns to keep memory bounded;
+      older turns are discarded as new ones arrive.
+    - *default_problem_id*: str - fallback problem ID when initializing a new
+      SessionState with no active problem.
+    - *session_defaults*: SessionDefaults - default settings for new sessions
+      (stages, timers, and other baseline config).
+
+    Returns:
+    - *AgentResponse* - the final agent response to be published back to the transport.
+    """
     state_store: SessionStateStore
     audit_store: AuditLogStore
     intent_classifier: IntentClassifier
@@ -40,10 +99,13 @@ class Orchestrator:
 
     def handle_candidate_message(
         self,
+        context: RoomContext,
         session_id: str,
         workspace_id: str,
         message: CandidateMessage,
     ) -> AgentResponse:
+        """Process one candidate utterance and return the agent response."""
+        _ = context
         now = self.clock.now_utc()
         state = self.state_store.get(workspace_id, session_id)
         if state is None:
@@ -94,6 +156,7 @@ class Orchestrator:
         candidate_message: str,
         agent_message: str,
     ) -> SessionState:
+        """Append chat turns and update elapsed time."""
         candidate_turn = ChatTurn(
             speaker=SpeakerRole.CANDIDATE,
             text=candidate_message,
