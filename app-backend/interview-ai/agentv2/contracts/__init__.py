@@ -11,10 +11,20 @@ from agentv2.contracts.enums import (
     AgentState,
     EventType,
     GlobalStage,
+    InterviewLogAction,
     IntentLabel,
     ProblemStage,
     RubricStatus,
     SpeakerRole,
+)
+from agentv2.contracts.interview_state import (
+    CriteriaEvaluationEntry,
+    InterviewLogAction,
+    InterviewState,
+    ProblemLogEntry,
+    ProblemLogGroup,
+    TimeBudget,
+    build_initial_interview_state,
 )
 from agentv2.contracts.json_types import JsonObject, JsonValue
 from agentv2.contracts.messages import (
@@ -51,14 +61,19 @@ __all__ = [
     "CandidateMessage",
     "CandidateMessagePayload",
     "ChatTurn",
+    "CriteriaEvaluationEntry",
     "EventEnvelope",
     "EventType",
     "GlobalStage",
     "HelpBudget",
+    "InterviewLogAction",
+    "InterviewState",
     "IntentLabel",
     "IntentResult",
     "JsonObject",
     "JsonValue",
+    "ProblemLogEntry",
+    "ProblemLogGroup",
     "ProblemCounters",
     "ProblemStage",
     "ProblemState",
@@ -70,5 +85,7 @@ __all__ = [
     "SpeakerRole",
     "StageUpdate",
     "stage_update_payload",
+    "TimeBudget",
     "TimeBudgets",
+    "build_initial_interview_state",
 ]

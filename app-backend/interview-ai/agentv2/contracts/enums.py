@@ -107,3 +107,16 @@ class EventType(str, Enum):
     CANDIDATE_MESSAGE = "candidate_message"
     AGENT_RESPONSE = "agent_response"
     AGENT_STATE = "agent_state"
+
+
+class InterviewLogAction(str, Enum):
+    """
+    Action labels stored in interview logs.
+    This level shows which kind of action the candidate took at each turn.
+    """
+    PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
+    CLARIFICATION = "CLARIFICATION"
+    HELP_LEVEL_1 = "HELP_LEVEL_1"
+    HELP_LEVEL_2 = "HELP_LEVEL_2"
+    HELP_LEVEL_3 = "HELP_LEVEL_3"
+    IN_DEPTH = "IN_DEPTH"
