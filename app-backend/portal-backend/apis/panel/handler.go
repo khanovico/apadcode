@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os/exec"
@@ -110,47 +111,15 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	scoringCriteria := resolveScoringCriteria(ctx, workspaceID, test)
-
-	problems, err := problem.FindByIDs(ctx, test.ProblemIDs, workspaceID)
+	metadata, err := buildJoinRoomMetadata(ctx, workspaceID, test, problemID, inviteID)
 	if err != nil {
-		log4v.WithError(err).WithField("test_id", testID.Hex()).Error("Failed to load problems for test")
-		httputil.RespondError(w, http.StatusInternalServerError, "Failed to load problems")
-		return
-	}
-	lookup := make(map[primitive.ObjectID]problem.Problem, len(problems))
-	for _, item := range problems {
-		lookup[item.ID] = item
-	}
-
-	selected, ok := lookup[problemID]
-	if !ok {
-		httputil.RespondError(w, http.StatusNotFound, "Problem not found")
-		return
-	}
-
-	problemSummaries := make([]JoinRoomProblemSummary, 0, len(test.ProblemIDs))
-	for _, id := range test.ProblemIDs {
-		p, found := lookup[id]
-		if !found {
-			log4v.WithField("problem_id", id.Hex()).Warn("Problem missing from test metadata")
-			continue
+		if errors.Is(err, errProblemNotFound) {
+			httputil.RespondError(w, http.StatusNotFound, "Problem not found")
+			return
 		}
-		problemSummaries = append(problemSummaries, JoinRoomProblemSummary{
-			ID:               p.ID.Hex(),
-			TimeLimitMinutes: p.TimeLimit,
-		})
-	}
-
-	apiProblem := convertToJoinProblem(&selected)
-	metadata := JoinRoomMetadata{
-		JoinProblem: apiProblem,
-		WorkspaceID: workspaceID.Hex(),
-		InviteID:    inviteID.Hex(),
-		TestID:      testID.Hex(),
-		ActiveProblemID:  problemID.Hex(),
-		Problems:         problemSummaries,
-		ScoringCriterias: scoringCriteria,
+		log4v.WithError(err).WithField("test_id", testID.Hex()).Error("Failed to build room metadata")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to build room metadata")
+		return
 	}
 	problemJSON, err := json.Marshal(metadata)
 	if err != nil {
@@ -210,6 +179,104 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		Token:    token,
 		URL:      lksdkpkg.GetURL(),
 	})
+}
+
+// UpdateRoomProblem godoc
+// @Summary Update the active problem metadata for a LiveKit room
+// @Tags Panel
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param roomName path string true "Room name"
+// @Param payload body UpdateRoomProblemRequest true "Active problem update"
+// @Success 200 {object} map[string]string
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/room/{roomName}/problem [post]
+func UpdateRoomProblem(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+
+	vars := mux.Vars(r)
+	roomName := vars["roomName"]
+	if !isValidRoomName(roomName) {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid room name")
+		return
+	}
+
+	var req UpdateRoomProblemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		log4v.WithError(err).Error("Failed to decode update room problem request")
+		httputil.RespondError(w, http.StatusBadRequest, "Invalid request body")
+		return
+	}
+	if req.ProblemID == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "Missing problem_id")
+		return
+	}
+
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
+		return
+	}
+	testID, err := primitive.ObjectIDFromHex(inviteCtx.TestID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid test id")
+		return
+	}
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
+		return
+	}
+	problemID, err := primitive.ObjectIDFromHex(req.ProblemID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "Invalid problem_id format")
+		return
+	}
+
+	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("Failed to fetch test")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test")
+		return
+	}
+	if test == nil {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	metadata, err := buildActiveProblemMetadata(ctx, workspaceID, test, problemID, inviteID)
+	if err != nil {
+		if errors.Is(err, errProblemNotFound) {
+			httputil.RespondError(w, http.StatusNotFound, "Problem not found")
+			return
+		}
+		log4v.WithError(err).WithField("room", roomName).Error("Failed to build room metadata")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to build room metadata")
+		return
+	}
+
+	payload, err := json.Marshal(metadata)
+	if err != nil {
+		log4v.WithError(err).WithField("room", roomName).Error("Failed to marshal room metadata")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to serialize room metadata")
+		return
+	}
+
+	if err := lksdkpkg.UpdateRoomMetadata(ctx, roomName, string(payload)); err != nil {
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to update room metadata")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, map[string]string{"message": "Room metadata updated"})
 }
 
 // DeleteRoom godoc
@@ -541,6 +608,120 @@ func convertToJoinProblem(p *problem.Problem) JoinProblem {
 		Tags:             p.Tags,
 		Samples:          samples,
 	}
+}
+
+var errProblemNotFound = errors.New("problem not found")
+
+func buildJoinRoomMetadata(
+	ctx context.Context,
+	workspaceID primitive.ObjectID,
+	test *testtemplate.TestTemplate,
+	activeProblemID primitive.ObjectID,
+	inviteID primitive.ObjectID,
+) (JoinRoomMetadata, error) {
+	if test == nil {
+		return JoinRoomMetadata{}, errors.New("test is required")
+	}
+	if !containsProblemID(test.ProblemIDs, activeProblemID) {
+		return JoinRoomMetadata{}, errProblemNotFound
+	}
+
+	scoringCriteria := resolveScoringCriteria(ctx, workspaceID, test)
+	lookup, problemSummaries, err := loadTestProblems(ctx, workspaceID, test)
+	if err != nil {
+		return JoinRoomMetadata{}, err
+	}
+
+	selected, ok := lookup[activeProblemID]
+	if !ok {
+		return JoinRoomMetadata{}, errProblemNotFound
+	}
+
+	apiProblem := convertToJoinProblem(&selected)
+	return JoinRoomMetadata{
+		JoinProblem:       apiProblem,
+		WorkspaceID:       workspaceID.Hex(),
+		InviteID:          inviteID.Hex(),
+		TestID:            test.ID.Hex(),
+		ActiveProblemID:   activeProblemID.Hex(),
+		Problems:          problemSummaries,
+		ScoringCriterias:  scoringCriteria,
+	}, nil
+}
+
+func buildActiveProblemMetadata(
+	ctx context.Context,
+	workspaceID primitive.ObjectID,
+	test *testtemplate.TestTemplate,
+	activeProblemID primitive.ObjectID,
+	inviteID primitive.ObjectID,
+) (RoomActiveProblemMetadata, error) {
+	if test == nil {
+		return RoomActiveProblemMetadata{}, errors.New("test is required")
+	}
+	if !containsProblemID(test.ProblemIDs, activeProblemID) {
+		return RoomActiveProblemMetadata{}, errProblemNotFound
+	}
+	scoringCriteria := resolveScoringCriteria(ctx, workspaceID, test)
+	lookup, problemSummaries, err := loadTestProblems(ctx, workspaceID, test)
+	if err != nil {
+		return RoomActiveProblemMetadata{}, err
+	}
+	selected, ok := lookup[activeProblemID]
+	if !ok {
+		return RoomActiveProblemMetadata{}, errProblemNotFound
+	}
+	apiProblem := convertToJoinProblem(&selected)
+	return RoomActiveProblemMetadata{
+		JoinProblem:      apiProblem,
+		WorkspaceID:      workspaceID.Hex(),
+		InviteID:         inviteID.Hex(),
+		TestID:           test.ID.Hex(),
+		ActiveProblemID:  activeProblemID.Hex(),
+		Problems:         problemSummaries,
+		ScoringCriterias: scoringCriteria,
+	}, nil
+}
+
+func containsProblemID(ids []primitive.ObjectID, target primitive.ObjectID) bool {
+	for _, id := range ids {
+		if id == target {
+			return true
+		}
+	}
+	return false
+}
+
+func loadTestProblems(
+	ctx context.Context,
+	workspaceID primitive.ObjectID,
+	test *testtemplate.TestTemplate,
+) (map[primitive.ObjectID]problem.Problem, []JoinRoomProblemSummary, error) {
+	if test == nil {
+		return nil, nil, errors.New("test is required")
+	}
+	problems, err := problem.FindByIDs(ctx, test.ProblemIDs, workspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	lookup := make(map[primitive.ObjectID]problem.Problem, len(problems))
+	for _, item := range problems {
+		lookup[item.ID] = item
+	}
+
+	problemSummaries := make([]JoinRoomProblemSummary, 0, len(test.ProblemIDs))
+	for _, id := range test.ProblemIDs {
+		p, found := lookup[id]
+		if !found {
+			log4v.WithField("problem_id", id.Hex()).Warn("Problem missing from test metadata")
+			continue
+		}
+		problemSummaries = append(problemSummaries, JoinRoomProblemSummary{
+			ID:               p.ID.Hex(),
+			TimeLimitMinutes: p.TimeLimit,
+		})
+	}
+	return lookup, problemSummaries, nil
 }
 
 func resolveScoringCriteria(

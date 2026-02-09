@@ -4,7 +4,7 @@ import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { InviteError, MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
 import { PanelLayout } from './layout';
-import { evaluateInterview, getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, type Problem } from '../../apis/panel';
+import { evaluateInterview, getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, updateRoomProblem, type Problem } from '../../apis/panel';
 import { useLiveKitRoom } from '../../hooks';
 import { livekitClient } from '../../utils/livekit';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -55,6 +55,7 @@ export const PanelPage = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [executionTime, setExecutionTime] = useState<number | null>(null);
   const [executionResult, setExecutionResult] = useState<'success' | 'failed' | null>(null);
+  const lastActiveProblemIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!inviteToken) {
@@ -162,6 +163,19 @@ export const PanelPage = () => {
     }
     loadProblem(selectedProblemId, selectedLanguage);
   }, [selectedProblemId]);
+
+  useEffect(() => {
+    if (!livekitData?.room_name || !selectedProblemId || !inviteToken) {
+      return;
+    }
+    if (lastActiveProblemIdRef.current === selectedProblemId) {
+      return;
+    }
+    lastActiveProblemIdRef.current = selectedProblemId;
+    updateRoomProblem(livekitData.room_name, selectedProblemId, inviteToken).catch((err) => {
+      console.error('Failed to update room metadata:', err);
+    });
+  }, [livekitData?.room_name, selectedProblemId, inviteToken]);
 
   useEffect(() => {
     if (livekitData || !inviteToken || !selectedProblemId || isJoiningRoom || hasJoinedRef.current) {

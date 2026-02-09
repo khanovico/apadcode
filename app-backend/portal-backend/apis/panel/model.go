@@ -66,6 +66,20 @@ type JoinRoomMetadata struct {
 	ScoringCriterias []string                 `json:"scoring_criterias,omitempty"`
 }
 
+type RoomActiveProblemMetadata struct {
+	JoinProblem
+	WorkspaceID      string                   `json:"workspace_id"`
+	InviteID         string                   `json:"invite_id"`
+	TestID           string                   `json:"test_id"`
+	ActiveProblemID  string                   `json:"active_problem_id"`
+	Problems         []JoinRoomProblemSummary `json:"problems,omitempty"`
+	ScoringCriterias []string                 `json:"scoring_criterias,omitempty"`
+}
+
+type UpdateRoomProblemRequest struct {
+	ProblemID string `json:"problem_id"`
+}
+
 type JoinResponse struct {
 	RoomName string `json:"room_name"`
 	Token    string `json:"token"`

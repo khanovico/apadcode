@@ -67,6 +67,29 @@ export const joinSession = async (problemId: string, token: string): Promise<Joi
   });
 };
 
+export const updateRoomProblem = async (roomName: string, problemId: string, token: string): Promise<void> => {
+  if (!token || !token.trim()) {
+    throw new Error('Missing invite token');
+  }
+  if (!roomName || !roomName.trim()) {
+    throw new Error('Missing room name');
+  }
+  if (!problemId || !problemId.trim()) {
+    throw new Error('Missing problem id');
+  }
+  await apiPost(
+    `${API_PREFIX}/room/${roomName}/problem`,
+    { problem_id: problemId },
+    {
+      baseUrl: panelBaseUrl,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+};
+
 export interface CandidateInviteDetails {
   inviteId: string;
   testId: string;

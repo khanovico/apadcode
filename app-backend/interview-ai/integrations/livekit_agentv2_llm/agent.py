@@ -90,8 +90,10 @@ class AgentV2Interviewer(Agent):
     async def _handle_message(self, text: str) -> AgentResponse:
         try:
             message = CandidateMessage(text=text)
+            context = self._current_context()
+            self.context = context
             return await self.orchestrator.handle_candidate_message(
-                context=self.context,
+                context=context,
                 session_id=self.identity.session_id,
                 workspace_id=self.identity.workspace_id,
                 message=message,
@@ -114,6 +116,16 @@ class AgentV2Interviewer(Agent):
             logger.exception("Failed to schedule speech")
             return False
         return True
+
+    def _current_context(self) -> RoomContext:
+        try:
+            room = self.session.room_io.room
+        except Exception:
+            return self.context
+        metadata = getattr(room, "metadata", None)
+        if not isinstance(metadata, str):
+            return self.context
+        return RoomContext(room_name=room.name, room_metadata=metadata)
 
     def _register_state_listener(self) -> None:
         if self._state_listener_registered:
