@@ -38,6 +38,7 @@ from agentv2.contracts.messages import (
     StageUpdate,
     stage_update_payload,
 )
+from agentv2.contracts.room_metadata import ActiveProblemDetails, ProblemSample
 
 __all__ = [
     "ActionType",
@@ -73,4 +74,6 @@ __all__ = [
     "stage_update_payload",
     "TimeBudget",
     "build_initial_interview_state",
+    "ActiveProblemDetails",
+    "ProblemSample",
 ]

@@ -8,7 +8,7 @@ contributors can understand the flow and extend it safely.
 ## What AgentV2 Does Today
 
 - Voice in via LiveKit STT.
-- Rule-based orchestration (no LLM in the core yet).
+- Rule-based orchestration with LLM wording via AgentV2 interviewer.
 - Voice out via LiveKit TTS.
 - Optional structured data payloads to the UI via LiveKit data channel.
 
