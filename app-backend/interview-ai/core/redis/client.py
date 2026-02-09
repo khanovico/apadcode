@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import logging
 import os
+import asyncio
 from dataclasses import dataclass
+from threading import Lock
 from typing import Iterable
 
 import redis as redis_sync
@@ -15,6 +17,10 @@ DEFAULT_PORT = 6379
 DEFAULT_DB = 0
 DEFAULT_TIMEOUT_SECONDS = 5.0
 WORKSPACE_PREFIX = "workspace"
+_shared_sync_client: redis_sync.Redis | None = None
+_shared_sync_lock = Lock()
+_shared_async_clients: dict[bool, RedisClient] = {}
+_shared_async_lock = asyncio.Lock()
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,3 +155,70 @@ def create_sync_client(
         raise ConnectionError("Failed to connect to Redis") from exc
     logger.info("Redis connected successfully")
     return client
+
+
+def get_shared_sync_client(
+    config: RedisConfig | None = None,
+    *,
+    decode_responses: bool = True,
+) -> redis_sync.Redis:
+    """
+    Return a process-wide shared sync Redis client.
+
+    This is intended for low-latency shared utilities (for example prompt
+    caching) where creating a new connection per call would be wasteful.
+    """
+    global _shared_sync_client
+    if _shared_sync_client is not None:
+        return _shared_sync_client
+    with _shared_sync_lock:
+        if _shared_sync_client is not None:
+            return _shared_sync_client
+        _shared_sync_client = create_sync_client(
+            config=config,
+            decode_responses=decode_responses,
+        )
+        return _shared_sync_client
+
+
+async def get_shared_async_client(
+    config: RedisConfig | None = None,
+    *,
+    decode_responses: bool = True,
+) -> redis_async.Redis:
+    """
+    Return a process-wide shared async Redis client.
+
+    Clients are keyed by `decode_responses` to avoid mixing string/bytes
+    decoding behavior across call sites with different expectations.
+    """
+    existing = _shared_async_clients.get(decode_responses)
+    if existing is not None:
+        return existing.client
+    async with _shared_async_lock:
+        existing = _shared_async_clients.get(decode_responses)
+        if existing is not None:
+            return existing.client
+        created = await RedisClient.create(
+            config=config,
+            decode_responses=decode_responses,
+        )
+        _shared_async_clients[decode_responses] = created
+        return created.client
+
+
+async def close_shared_async_clients() -> None:
+    """
+    Close and clear all process-wide shared async Redis clients.
+
+    This should be called when a worker process is shutting down, or when
+    no active sessions remain and the process wants to release resources.
+    """
+    async with _shared_async_lock:
+        entries = list(_shared_async_clients.values())
+        _shared_async_clients.clear()
+    for entry in entries:
+        try:
+            await entry.close()
+        except Exception:
+            logger.exception("Failed to close shared async Redis client")

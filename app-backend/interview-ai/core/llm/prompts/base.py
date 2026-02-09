@@ -23,7 +23,7 @@ class PromptProvider(Protocol):
     Implementations (LangSmith, local prompt files, etc.) should return a
     RenderedPrompt for a given prompt name and variable mapping.
     """
-    def render(self, *, prompt_name: str, variables: Mapping[str, str]) -> RenderedPrompt:
+    async def render(self, *, prompt_name: str, variables: Mapping[str, str]) -> RenderedPrompt:
         ...
 
 
@@ -69,7 +69,12 @@ class PromptSpec:
         return tuple(var.key for var in self.variables)
 
 
-def render_prompt(*, spec: PromptSpec, variables: PromptVariables, provider: PromptProvider) -> RenderedPrompt:
+async def render_prompt(
+    *,
+    spec: PromptSpec,
+    variables: PromptVariables,
+    provider: PromptProvider,
+) -> RenderedPrompt:
     """
     Render a prompt via the shared provider, validating required variables.
     """
@@ -77,4 +82,4 @@ def render_prompt(*, spec: PromptSpec, variables: PromptVariables, provider: Pro
     missing = [key for key in spec.required_keys() if key not in payload]
     if missing:
         raise ValueError(f"Missing prompt variables: {', '.join(missing)}")
-    return provider.render(prompt_name=spec.name, variables=payload)
+    return await provider.render(prompt_name=spec.name, variables=payload)

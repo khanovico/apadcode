@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Protocol
 
+import redis.asyncio as redis_async
 from livekit.agents import JobContext, WorkerOptions, cli
 
 from agentv2.bootstrap import build_redis_orchestrator
@@ -19,13 +20,15 @@ from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
  
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
 from core.rabbitmq.client import RabbitMQClient
-from core.redis import RedisClient
+from core.redis import close_shared_async_clients, get_shared_async_client
 
 logger = logging.getLogger(__name__)
 DEFAULT_PROBLEM_ID = "problem1"
 _rmq_client: RabbitMQClient | None = None
 _code_log_subscriber: CodeLogSubscriber | None = None
 _code_log_lock = Lock()
+_active_job_count = 0
+_active_job_lock = Lock()
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ async def accept_all_jobs(job_request: JobRequest) -> None:
 
 
 async def _handle_job(ctx: JobContext) -> None:
+    _mark_job_started()
     try:
         await ctx.connect()
         room = ctx.room
@@ -61,9 +65,9 @@ async def _handle_job(ctx: JobContext) -> None:
             return
 
         session = build_default_voice_session()
-        redis_client = await RedisClient.create(decode_responses=False)
-        state_store = RedisSessionStateStore(redis_client.client)
-        audit_store = RedisAuditLogStore(redis_client.client)
+        redis_client = await _get_redis_client()
+        state_store = RedisSessionStateStore(redis_client)
+        audit_store = RedisAuditLogStore(redis_client)
 
         await _ensure_initial_interview_state(
             state_store,
@@ -72,7 +76,7 @@ async def _handle_job(ctx: JobContext) -> None:
             room_name=room.name,
             room_metadata=room.metadata,
         )
-        orchestrator = build_redis_orchestrator(redis_client=redis_client.client)
+        orchestrator = build_redis_orchestrator(redis_client=redis_client)
         code_log_book = CodeLogBook()
         # Single RabbitMQ consumer per worker; sessions only register/unregister routing keys.
         code_log_subscriber = _get_code_log_subscriber()
@@ -111,15 +115,59 @@ async def _handle_job(ctx: JobContext) -> None:
                 await audit_store.delete(identity.workspace_id, identity.session_id)
             except Exception:
                 logger.exception("Failed to delete Redis interview state")
-            try:
-                await redis_client.close()
-            except Exception:
-                logger.exception("Failed to close Redis client")
-
         ctx.add_shutdown_callback(shutdown_handler)
         await asyncio.Event().wait()
     except Exception:
         logger.exception("LiveKit v2 LLM worker crashed")
+    finally:
+        if _mark_job_finished():
+            await _close_shared_redis_clients()
+
+
+def _mark_job_started() -> None:
+    """
+    Increment process-local active job count.
+
+    Each worker process can host multiple concurrent room jobs. We use this
+    count to keep shared Redis clients alive while at least one room job is
+    running in the process.
+    """
+    global _active_job_count
+    with _active_job_lock:
+        _active_job_count += 1
+
+
+def _mark_job_finished() -> bool:
+    """
+    Decrement process-local active job count.
+
+    Returns True only when this completion transitions the process from one
+    active job to zero active jobs. The caller can use that edge transition
+    to safely release shared, process-wide resources.
+    """
+    global _active_job_count
+    with _active_job_lock:
+        if _active_job_count <= 0:
+            logger.warning("Active job counter was already zero during job completion")
+            _active_job_count = 0
+            return False
+        _active_job_count -= 1
+        return _active_job_count == 0
+
+
+async def _close_shared_redis_clients() -> None:
+    """
+    Close process-wide shared async Redis clients when no jobs remain.
+
+    The prompt cache and interview state stores reuse the same shared async
+    clients. Closing them only when the last job ends avoids churn under
+    concurrent sessions while still releasing resources when the process goes
+    idle.
+    """
+    try:
+        await close_shared_async_clients()
+    except Exception:
+        logger.exception("Failed to close shared Redis clients")
 
 
 def _get_rmq_client() -> RabbitMQClient | None:
@@ -132,6 +180,17 @@ def _get_rmq_client() -> RabbitMQClient | None:
     except Exception:
         logger.exception("Failed to create RabbitMQ client")
         return None
+
+
+async def _get_redis_client() -> redis_async.Redis:
+    """
+    Return a shared async Redis client for this worker process.
+
+    All room sessions handled by this process reuse the same client, which
+    avoids repeated connection setup and keeps Redis usage efficient under
+    concurrent rooms.
+    """
+    return await get_shared_async_client(decode_responses=False)
 
 
 def _get_code_log_subscriber() -> CodeLogSubscriber | None:
