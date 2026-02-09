@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from dataclasses import dataclass
 from typing import Protocol
 
 from livekit.agents import JobContext, WorkerOptions, cli
@@ -18,6 +19,15 @@ from core.redis import RedisClient
 
 logger = logging.getLogger(__name__)
 DEFAULT_PROBLEM_ID = "problem1"
+
+
+@dataclass(frozen=True)
+class ParsedRoomMetadata:
+    active_problem_id: str | None
+    active_time_limit_minutes: int | None
+    scoring_criterias: tuple[str, ...]
+    problem_ids: tuple[str, ...]
+    problem_time_limits: dict[str, int]
 
 
 class JobRequest(Protocol):
@@ -94,29 +104,55 @@ async def _ensure_initial_interview_state(
     if existing is not None:
         return
 
-    problem_id, time_limit_minutes, scoring = _parse_room_metadata(room_metadata)
+    parsed = _parse_room_metadata(room_metadata)
+    problem_id = parsed.active_problem_id or DEFAULT_PROBLEM_ID
+    time_limit_minutes = parsed.active_time_limit_minutes
+    problem_ids = parsed.problem_ids or (problem_id,)
+    problem_time_limits = dict(parsed.problem_time_limits)
+    if problem_id not in problem_time_limits and time_limit_minutes is not None:
+        problem_time_limits[problem_id] = time_limit_minutes
     state = build_initial_interview_state(
         room_id=room_name,
-        problem_id=problem_id or DEFAULT_PROBLEM_ID,
+        problem_id=problem_id,
         time_limit_minutes=time_limit_minutes,
-        scoring_criterias=scoring,
+        scoring_criterias=parsed.scoring_criterias,
+        problem_ids=problem_ids,
+        problem_time_limits=problem_time_limits or None,
     )
     await state_store.save(workspace_id, session_id, state)
 
 
-def _parse_room_metadata(metadata: str | None) -> tuple[str | None, int | None, tuple[str, ...]]:
+def _parse_room_metadata(metadata: str | None) -> ParsedRoomMetadata:
     if not metadata:
-        return None, None, tuple()
+        return ParsedRoomMetadata(
+            active_problem_id=None,
+            active_time_limit_minutes=None,
+            scoring_criterias=tuple(),
+            problem_ids=tuple(),
+            problem_time_limits={},
+        )
     try:
         data = json.loads(metadata)
     except json.JSONDecodeError:
         logger.warning("Room metadata is not valid JSON")
-        return None, None, tuple()
+        return ParsedRoomMetadata(
+            active_problem_id=None,
+            active_time_limit_minutes=None,
+            scoring_criterias=tuple(),
+            problem_ids=tuple(),
+            problem_time_limits={},
+        )
     if not isinstance(data, dict):
         logger.warning("Room metadata is not a JSON object")
-        return None, None, tuple()
+        return ParsedRoomMetadata(
+            active_problem_id=None,
+            active_time_limit_minutes=None,
+            scoring_criterias=tuple(),
+            problem_ids=tuple(),
+            problem_time_limits={},
+        )
 
-    raw_problem_id = data.get("problem_id") or data.get("id")
+    raw_problem_id = data.get("active_problem_id") or data.get("problem_id") or data.get("id")
     problem_id = raw_problem_id.strip() if isinstance(raw_problem_id, str) and raw_problem_id.strip() else None
 
     raw_time_limit = data.get("timeLimitMinutes") or data.get("time_limit_minutes")
@@ -136,7 +172,42 @@ def _parse_room_metadata(metadata: str | None) -> tuple[str | None, int | None, 
             if isinstance(item, str) and item.strip():
                 scoring.append(item.strip())
 
-    return problem_id, time_limit_minutes, tuple(scoring)
+    problem_ids: list[str] = []
+    problem_time_limits: dict[str, int] = {}
+
+    raw_problem_ids = data.get("problem_ids")
+    if isinstance(raw_problem_ids, list):
+        for item in raw_problem_ids:
+            if isinstance(item, str) and item.strip():
+                problem_ids.append(item.strip())
+
+    raw_problems = data.get("problems")
+    if isinstance(raw_problems, list):
+        for item in raw_problems:
+            if not isinstance(item, dict):
+                continue
+            raw_id = item.get("id")
+            pid = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else None
+            if not pid:
+                continue
+            if pid not in problem_ids:
+                problem_ids.append(pid)
+            raw_limit = item.get("timeLimitMinutes") or item.get("time_limit_minutes")
+            if isinstance(raw_limit, (int, float)) and not isinstance(raw_limit, bool):
+                problem_time_limits[pid] = max(0, int(raw_limit))
+            elif isinstance(raw_limit, str) and raw_limit.strip():
+                try:
+                    problem_time_limits[pid] = max(0, int(raw_limit))
+                except ValueError:
+                    logger.warning("Invalid timeLimitMinutes value in problems metadata")
+
+    return ParsedRoomMetadata(
+        active_problem_id=problem_id,
+        active_time_limit_minutes=time_limit_minutes,
+        scoring_criterias=tuple(scoring),
+        problem_ids=tuple(problem_ids),
+        problem_time_limits=problem_time_limits,
+    )
 
 
 def start_worker() -> None:

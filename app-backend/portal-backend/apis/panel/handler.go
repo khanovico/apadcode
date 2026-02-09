@@ -112,30 +112,45 @@ func Join(w http.ResponseWriter, r *http.Request) {
 
 	scoringCriteria := resolveScoringCriteria(ctx, workspaceID, test)
 
-	p, err := problem.FindByID(ctx, problemID, workspaceID)
+	problems, err := problem.FindByIDs(ctx, test.ProblemIDs, workspaceID)
 	if err != nil {
-		log4v.WithError(err).WithField("problem_id", joinReq.ProblemID).Error("Problem not found")
-		httputil.RespondError(w, http.StatusNotFound, "Problem not found")
+		log4v.WithError(err).WithField("test_id", testID.Hex()).Error("Failed to load problems for test")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to load problems")
 		return
 	}
-	if p == nil {
+	lookup := make(map[primitive.ObjectID]problem.Problem, len(problems))
+	for _, item := range problems {
+		lookup[item.ID] = item
+	}
+
+	selected, ok := lookup[problemID]
+	if !ok {
 		httputil.RespondError(w, http.StatusNotFound, "Problem not found")
 		return
 	}
 
-	apiProblem := convertToJoinProblem(p)
-	metadata := struct {
-		JoinProblem
-		WorkspaceID string `json:"workspace_id"`
-		InviteID    string `json:"invite_id"`
-		TestID      string `json:"test_id"`
-		Scoring     []string `json:"scoring_criterias,omitempty"`
-	}{
+	problemSummaries := make([]JoinRoomProblemSummary, 0, len(test.ProblemIDs))
+	for _, id := range test.ProblemIDs {
+		p, found := lookup[id]
+		if !found {
+			log4v.WithField("problem_id", id.Hex()).Warn("Problem missing from test metadata")
+			continue
+		}
+		problemSummaries = append(problemSummaries, JoinRoomProblemSummary{
+			ID:               p.ID.Hex(),
+			TimeLimitMinutes: p.TimeLimit,
+		})
+	}
+
+	apiProblem := convertToJoinProblem(&selected)
+	metadata := JoinRoomMetadata{
 		JoinProblem: apiProblem,
 		WorkspaceID: workspaceID.Hex(),
 		InviteID:    inviteID.Hex(),
 		TestID:      testID.Hex(),
-		Scoring:     scoringCriteria,
+		ActiveProblemID:  problemID.Hex(),
+		Problems:         problemSummaries,
+		ScoringCriterias: scoringCriteria,
 	}
 	problemJSON, err := json.Marshal(metadata)
 	if err != nil {

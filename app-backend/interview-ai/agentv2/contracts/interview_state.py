@@ -201,21 +201,32 @@ def build_initial_interview_state(
     problem_id: str,
     time_limit_minutes: int | None,
     scoring_criterias: tuple[str, ...] = tuple(),
+    problem_ids: tuple[str, ...] | None = None,
+    problem_time_limits: dict[str, int] | None = None,
 ) -> InterviewState:
-    per_problem_sec = {
-        problem_id: max(0, time_limit_minutes or 0) * 60,
-    }
+    resolved_problem_ids = problem_ids or (problem_id,)
+    per_problem_sec: dict[str, int] = {}
+    if problem_time_limits:
+        for pid in resolved_problem_ids:
+            per_problem_sec[pid] = max(0, problem_time_limits.get(pid, 0)) * 60
+    else:
+        for pid in resolved_problem_ids:
+            if pid == problem_id:
+                per_problem_sec[pid] = max(0, time_limit_minutes or 0) * 60
+            else:
+                per_problem_sec[pid] = 0
     time_budget = TimeBudget(
         total_sec=sum(per_problem_sec.values()),
         per_problem_sec=per_problem_sec,
         wrap_up_sec=0,
     )
     logs = {
-        problem_id: ProblemLogGroup(
+        pid: ProblemLogGroup(
             time_elapsed_sec=0,
             last_active_stage=ProblemStage.PROBLEM_EXPLANATION,
             problem_logs=tuple(),
         )
+        for pid in resolved_problem_ids
     }
     return InterviewState(
         room_id=room_id,

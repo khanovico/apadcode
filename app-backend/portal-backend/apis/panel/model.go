@@ -51,6 +51,21 @@ type JoinProblem struct {
 	Samples          []JoinProblemSample `json:"samples"`
 }
 
+type JoinRoomProblemSummary struct {
+	ID               string `json:"id"`
+	TimeLimitMinutes int    `json:"timeLimitMinutes"`
+}
+
+type JoinRoomMetadata struct {
+	JoinProblem
+	WorkspaceID      string                   `json:"workspace_id"`
+	InviteID         string                   `json:"invite_id"`
+	TestID           string                   `json:"test_id"`
+	ActiveProblemID  string                   `json:"active_problem_id"`
+	Problems         []JoinRoomProblemSummary `json:"problems,omitempty"`
+	ScoringCriterias []string                 `json:"scoring_criterias,omitempty"`
+}
+
 type JoinResponse struct {
 	RoomName string `json:"room_name"`
 	Token    string `json:"token"`
