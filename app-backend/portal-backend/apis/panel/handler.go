@@ -17,6 +17,7 @@ import (
 
 	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/problem"
+	"github.com/apadlab/portal-backend/models/testconfig"
 	"github.com/apadlab/portal-backend/models/testtemplate"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
@@ -109,6 +110,8 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	scoringCriteria := resolveScoringCriteria(ctx, workspaceID, test)
+
 	p, err := problem.FindByID(ctx, problemID, workspaceID)
 	if err != nil {
 		log4v.WithError(err).WithField("problem_id", joinReq.ProblemID).Error("Problem not found")
@@ -126,11 +129,13 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		WorkspaceID string `json:"workspace_id"`
 		InviteID    string `json:"invite_id"`
 		TestID      string `json:"test_id"`
+		Scoring     []string `json:"scoring_criterias,omitempty"`
 	}{
 		JoinProblem: apiProblem,
 		WorkspaceID: workspaceID.Hex(),
 		InviteID:    inviteID.Hex(),
 		TestID:      testID.Hex(),
+		Scoring:     scoringCriteria,
 	}
 	problemJSON, err := json.Marshal(metadata)
 	if err != nil {
@@ -521,6 +526,50 @@ func convertToJoinProblem(p *problem.Problem) JoinProblem {
 		Tags:             p.Tags,
 		Samples:          samples,
 	}
+}
+
+func resolveScoringCriteria(
+	ctx context.Context,
+	workspaceID primitive.ObjectID,
+	test *testtemplate.TestTemplate,
+) []string {
+	if test == nil || len(test.ScoringCriteriaIDs) == 0 {
+		return nil
+	}
+	cfg, err := testconfig.FindByWorkspaceID(ctx, workspaceID)
+	if err != nil {
+		log4v.WithError(err).
+			WithField("workspace_id", workspaceID.Hex()).
+			Warn("Failed to load test config for scoring criteria")
+		return nil
+	}
+	if cfg == nil {
+		log4v.WithField("workspace_id", workspaceID.Hex()).
+			Warn("Test config not found for scoring criteria")
+		return nil
+	}
+	if len(cfg.ScoringCriteria) == 0 {
+		return nil
+	}
+
+	criteriaByID := make(map[primitive.ObjectID]string, len(cfg.ScoringCriteria))
+	for _, item := range cfg.ScoringCriteria {
+		if name := strings.TrimSpace(item.Name); name != "" {
+			criteriaByID[item.ID] = name
+		}
+	}
+
+	resolved := make([]string, 0, len(test.ScoringCriteriaIDs))
+	for _, id := range test.ScoringCriteriaIDs {
+		if name, ok := criteriaByID[id]; ok {
+			resolved = append(resolved, name)
+		}
+	}
+	if len(resolved) == 0 {
+		log4v.WithField("test_id", test.ID.Hex()).
+			Warn("No scoring criteria resolved for test")
+	}
+	return resolved
 }
 
 var roomNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{3,64}$`)
