@@ -4,11 +4,13 @@ from typing import Protocol
 
 from agentv2.contracts import (
     ApprovedAction,
+    ActiveProblemDetails,
     CandidateMessage,
     IntentResult,
     Proposal,
     InterviewState,
     AgentResponse,
+    ProblemStage,
 )
 
 
@@ -33,10 +35,20 @@ class PolicyEngine(Protocol):
 
 
 class Interviewer(Protocol):
-    def respond(
+    async def respond(
         self,
         message: CandidateMessage,
         state: InterviewState,
         approved_action: ApprovedAction,
+    ) -> AgentResponse:
+        ...
+
+    async def opening_response(
+        self,
+        *,
+        state: InterviewState,
+        stage: ProblemStage,
+        problem: ActiveProblemDetails | None,
+        default_opening_line: str,
     ) -> AgentResponse:
         ...

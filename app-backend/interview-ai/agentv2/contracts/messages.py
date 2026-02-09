@@ -43,7 +43,7 @@ class StageUpdate:
 class AgentResponse:
     """
     Response produced by the interviewer module.
-    The speak field is the primary output; the rest is telemetry and UI hints.
+    The speak field is the primary output that transports should speak.
     """
     speak: str
     log_summary: str

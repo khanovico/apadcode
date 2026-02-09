@@ -15,7 +15,7 @@ from agentv2.worker.identity import SessionIdentity
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GREETING = os.getenv("AGENT_GREETING", "Hello")
+DEFAULT_OPENING_LINE = os.getenv("AGENT_OPENING_LINE") or os.getenv("AGENT_GREETING", "Hello")
 DEFAULT_ALLOW_INTERRUPTIONS = os.getenv("AGENT_ALLOW_INTERRUPTIONS", "true").lower() == "true"
 
 
@@ -32,7 +32,7 @@ class AgentV2Interviewer(Agent):
         "orchestrator",
         "identity",
         "context",
-        "greeting",
+        "opening_line",
         "allow_interruptions",
         "_state_listener_registered",
         "_pending_response",
@@ -46,7 +46,7 @@ class AgentV2Interviewer(Agent):
         identity: SessionIdentity,
         context: RoomContext,
         code_log_book: CodeLogBook | None = None,
-        greeting: str | None = DEFAULT_GREETING,
+        opening_line: str | None = DEFAULT_OPENING_LINE,
         allow_interruptions: bool = DEFAULT_ALLOW_INTERRUPTIONS,
     ) -> None:
         super().__init__(
@@ -59,17 +59,19 @@ class AgentV2Interviewer(Agent):
         self.identity = identity
         self.context = context
         self.code_log_book = code_log_book or CodeLogBook()
-        self.greeting = greeting
+        self.opening_line = opening_line
         self.allow_interruptions = allow_interruptions
         self._state_listener_registered = False
         self._pending_response = False
 
     async def on_enter(self) -> None:
-        """Optionally greet once when the session starts."""
+        """Speak the opening response once when the session starts."""
         self._register_state_listener()
-        if not self.greeting:
+        if not self.opening_line:
             return
-        self._say(self.greeting, allow_interruptions=False)
+        response = await self._build_opening_response()
+        if response and response.speak.strip():
+            self._say(response.speak, allow_interruptions=False)
 
     async def on_user_turn_completed(
         self, turn_ctx: ChatContext, new_message: ChatMessage
@@ -109,6 +111,23 @@ class AgentV2Interviewer(Agent):
                 log_summary="orchestrator_error",
             )
 
+    async def _build_opening_response(self) -> AgentResponse | None:
+        try:
+            context = self._current_context()
+            self.context = context
+            return await self.orchestrator.handle_session_start(
+                context=context,
+                session_id=self.identity.session_id,
+                workspace_id=self.identity.workspace_id,
+                default_opening_line=self.opening_line or DEFAULT_OPENING_LINE,
+            )
+        except Exception:
+            logger.exception("Failed to build opening response")
+            return AgentResponse(
+                speak=self.opening_line or DEFAULT_OPENING_LINE,
+                log_summary="opening_default_line",
+            )
+
     def _say(self, text: str, *, allow_interruptions: bool) -> bool:
         say = getattr(self.session, "say", None)
         if not callable(say):
@@ -120,6 +139,7 @@ class AgentV2Interviewer(Agent):
             logger.exception("Failed to schedule speech")
             return False
         return True
+
 
     def _current_context(self) -> RoomContext:
         try:

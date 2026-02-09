@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from agentv2.contracts import (
+    ActiveProblemDetails,
     AgentResponse,
     AuditInputs,
     AuditLogEntry,
@@ -111,7 +112,7 @@ class Orchestrator:
         intent = self.intent_classifier.classify(message, state)
         proposal = self.proposer.propose(message, state, intent)
         approved_action = self.policy_engine.approve(state, proposal)
-        response = self.interviewer.respond(message, state, approved_action)
+        response = await self.interviewer.respond(message, state, approved_action)
 
         updated_state = self._update_state(
             state=state,
@@ -127,7 +128,7 @@ class Orchestrator:
             inputs=AuditInputs(
                 candidate_message=message.text,
                 intent=intent,
-                active_stage=self._active_stage(state),
+                active_stage=self.active_problem_stage(state),
                 active_problem_id=state.active_problem_id,
             ),
             proposal=proposal,
@@ -138,6 +139,38 @@ class Orchestrator:
         await self.state_store.save(workspace_id, session_id, updated_state)
         await self.audit_store.append(audit_entry)
         return response
+
+    async def handle_session_start(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        default_opening_line: str,
+    ) -> AgentResponse:
+        """
+        Produce the opening response for a session.
+
+        This is invoked before the first candidate turn so the agent can:
+        - read the current InterviewState,
+        - inspect the active problem stage,
+        - use room metadata to introduce the problem when appropriate.
+        """
+        state = await self.state_store.get(workspace_id, session_id)
+        if state is None:
+            state = build_initial_interview_state(
+                room_id=context.room_name,
+                problem_id=self.default_problem_id,
+                time_limit_minutes=None,
+            )
+        stage = self.active_problem_stage(state)
+        problem = ActiveProblemDetails.from_room_metadata(context.room_metadata)
+        return await self.interviewer.opening_response(
+            state=state,
+            stage=stage,
+            problem=problem,
+            default_opening_line=default_opening_line,
+        )
 
     def _update_state(
         self,
@@ -153,7 +186,13 @@ class Orchestrator:
         return replace(state, time_elapsed_sec=elapsed_sec)
 
     @staticmethod
-    def _active_stage(state: InterviewState) -> ProblemStage:
+    def active_problem_stage(state: InterviewState) -> ProblemStage:
+        """
+        Return the current ProblemStage for the active problem.
+
+        Defaults to PROBLEM_EXPLANATION when the log entry is missing, which
+        is a safe fallback for legacy or partially-populated states.
+        """
         active_log = state.logs.get(state.active_problem_id)
         if active_log is None:
             return ProblemStage.PROBLEM_EXPLANATION
