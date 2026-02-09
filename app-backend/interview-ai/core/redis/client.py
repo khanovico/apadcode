@@ -5,7 +5,7 @@ import os
 import asyncio
 from dataclasses import dataclass
 from threading import Lock
-from typing import Iterable
+from typing import Iterable, Protocol
 
 import redis as redis_sync
 import redis.asyncio as redis_async
@@ -21,6 +21,30 @@ _shared_sync_client: redis_sync.Redis | None = None
 _shared_sync_lock = Lock()
 _shared_async_clients: dict[bool, RedisClient] = {}
 _shared_async_lock = asyncio.Lock()
+
+
+class AsyncRedisClient(Protocol):
+    """
+    Wrapper-level async Redis interface used across Interview AI modules.
+
+    Why this interface exists:
+    - Keeps third-party Redis types contained inside `core.redis`.
+    - Lets higher-level modules depend on a stable contract instead of vendor
+      implementation details.
+    - Simplifies testing by allowing lightweight fakes that implement this
+      protocol.
+
+    Method scope:
+    - Only includes operations currently needed by storage/prompt layers.
+    - Additional operations should be added intentionally as usage grows.
+    """
+
+    async def get(self, name: str) -> bytes | str | None: ...
+    async def set(self, name: str, value: object, ex: int | None = None) -> object: ...
+    async def delete(self, *names: str) -> int: ...
+    async def rpush(self, name: str, *values: object) -> int: ...
+    async def expire(self, name: str, time: int) -> bool: ...
+    async def aclose(self) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,11 +114,11 @@ class RedisClient:
     """
     Async Redis client with environment-backed configuration.
     """
-    def __init__(self, client: redis_async.Redis):
+    def __init__(self, client: AsyncRedisClient):
         self._client = client
 
     @property
-    def client(self) -> redis_async.Redis:
+    def client(self) -> AsyncRedisClient:
         if self._client is None:
             raise ConnectionError("Redis client is not initialized")
         return self._client
@@ -185,7 +209,7 @@ async def get_shared_async_client(
     config: RedisConfig | None = None,
     *,
     decode_responses: bool = True,
-) -> redis_async.Redis:
+) -> AsyncRedisClient:
     """
     Return a process-wide shared async Redis client.
 

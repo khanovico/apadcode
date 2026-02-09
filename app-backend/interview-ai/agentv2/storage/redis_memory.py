@@ -4,11 +4,9 @@ import json
 import pickle
 from dataclasses import dataclass
 
-import redis.asyncio as redis_async
-
 from agentv2.contracts import AuditLogEntry, InterviewState
 from agentv2.ports import AuditLogStore, SessionStateStore
-from core.redis import workspace_key
+from core.redis import AsyncRedisClient, workspace_key
 
 SESSION_STATE_PREFIX = "interview_state"
 AUDIT_LOG_PREFIX = "audit_log"
@@ -17,7 +15,7 @@ DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24
 
 @dataclass(slots=True)
 class RedisSessionStateStore(SessionStateStore):
-    client: redis_async.Redis
+    client: AsyncRedisClient
     key_prefix: str = SESSION_STATE_PREFIX
     ttl_seconds: int | None = DEFAULT_SESSION_TTL_SECONDS
 
@@ -43,7 +41,7 @@ class RedisSessionStateStore(SessionStateStore):
 
 @dataclass(slots=True)
 class RedisAuditLogStore(AuditLogStore):
-    client: redis_async.Redis
+    client: AsyncRedisClient
     key_prefix: str = AUDIT_LOG_PREFIX
     ttl_seconds: int | None = DEFAULT_SESSION_TTL_SECONDS
 

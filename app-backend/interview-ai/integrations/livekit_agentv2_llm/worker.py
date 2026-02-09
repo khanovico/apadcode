@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import Protocol
 
-import redis.asyncio as redis_async
 from livekit.agents import JobContext, WorkerOptions, cli
 
 from agentv2.bootstrap import build_redis_orchestrator
@@ -20,7 +19,11 @@ from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
  
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
 from core.rabbitmq.client import RabbitMQClient
-from core.redis import close_shared_async_clients, get_shared_async_client
+from core.redis import (
+    AsyncRedisClient,
+    close_shared_async_clients,
+    get_shared_async_client,
+)
 
 logger = logging.getLogger(__name__)
 DEFAULT_PROBLEM_ID = "problem1"
@@ -182,7 +185,7 @@ def _get_rmq_client() -> RabbitMQClient | None:
         return None
 
 
-async def _get_redis_client() -> redis_async.Redis:
+async def _get_redis_client() -> AsyncRedisClient:
     """
     Return a shared async Redis client for this worker process.
 

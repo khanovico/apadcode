@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import redis.asyncio as redis_async
-
 from agentv2.classifier import SimpleIntentClassifier
 from agentv2.interviewer import LLMInterviewer, TemplateInterviewer
 from core.llm import OpenAITextGenerator
 from core.llm.prompts import LangSmithPromptProvider
+from core.redis import AsyncRedisClient
 from agentv2.orchestrator import Orchestrator
 from agentv2.policy import DefaultPolicyEngine
 from agentv2.proposer import StaticDecisionProposer
@@ -55,7 +54,7 @@ def build_default_orchestrator(factory: OrchestratorFactory | None = None) -> Or
 def build_redis_orchestrator(
     *,
     factory: OrchestratorFactory | None = None,
-    redis_client: redis_async.Redis | None = None,
+    redis_client: AsyncRedisClient | None = None,
 ) -> Orchestrator:
     factory = factory or OrchestratorFactory()
     if redis_client is None:

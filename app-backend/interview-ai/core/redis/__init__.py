@@ -1,4 +1,5 @@
 from .client import (
+    AsyncRedisClient,
     RedisClient,
     RedisConfig,
     build_key,
@@ -10,6 +11,7 @@ from .client import (
 )
 
 __all__ = [
+    "AsyncRedisClient",
     "RedisClient",
     "RedisConfig",
     "build_key",
