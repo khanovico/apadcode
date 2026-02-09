@@ -16,6 +16,9 @@ class InMemorySessionStateStore(SessionStateStore):
     async def save(self, workspace_id: str, session_id: str, state: InterviewState) -> None:
         self._states[self._key(workspace_id, session_id)] = state
 
+    async def delete(self, workspace_id: str, session_id: str) -> None:
+        self._states.pop(self._key(workspace_id, session_id), None)
+
     @staticmethod
     def _key(workspace_id: str, session_id: str) -> str:
         return f"{workspace_id}:{session_id}"
@@ -27,3 +30,10 @@ class InMemoryAuditLogStore(AuditLogStore):
 
     async def append(self, entry: AuditLogEntry) -> None:
         self._entries.append(entry)
+
+    async def delete(self, workspace_id: str, session_id: str) -> None:
+        self._entries = [
+            entry
+            for entry in self._entries
+            if not (entry.workspace_id == workspace_id and entry.session_id == session_id)
+        ]

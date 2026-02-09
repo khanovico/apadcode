@@ -11,7 +11,7 @@ from livekit.agents import JobContext, WorkerOptions, cli
 from agentv2.bootstrap import build_redis_orchestrator
 from agentv2.contracts import build_initial_interview_state
 from agentv2.contracts.context import RoomContext
-from agentv2.storage import RedisSessionStateStore
+from agentv2.storage import RedisAuditLogStore, RedisSessionStateStore
 from integrations.livekit_agentv2.identity import RoomMetadataIdentityResolver
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
@@ -55,9 +55,11 @@ async def _handle_job(ctx: JobContext) -> None:
 
         session = build_default_voice_session()
         redis_client = await RedisClient.create(decode_responses=False)
+        state_store = RedisSessionStateStore(redis_client.client)
+        audit_store = RedisAuditLogStore(redis_client.client)
 
         await _ensure_initial_interview_state(
-            redis_client.client,
+            state_store,
             workspace_id=identity.workspace_id,
             session_id=identity.session_id,
             room_name=room.name,
@@ -81,6 +83,11 @@ async def _handle_job(ctx: JobContext) -> None:
             except Exception:
                 logger.exception("Failed to close AgentSession")
             try:
+                await state_store.delete(identity.workspace_id, identity.session_id)
+                await audit_store.delete(identity.workspace_id, identity.session_id)
+            except Exception:
+                logger.exception("Failed to delete Redis interview state")
+            try:
                 await redis_client.close()
             except Exception:
                 logger.exception("Failed to close Redis client")
@@ -92,14 +99,13 @@ async def _handle_job(ctx: JobContext) -> None:
 
 
 async def _ensure_initial_interview_state(
-    redis_client,
+    state_store: RedisSessionStateStore,
     *,
     workspace_id: str,
     session_id: str,
     room_name: str,
     room_metadata: str | None,
 ) -> None:
-    state_store = RedisSessionStateStore(redis_client)
     existing = await state_store.get(workspace_id, session_id)
     if existing is not None:
         return
