@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import base64
 import logging
 import os
+import pickle
 from dataclasses import dataclass, field
 from typing import Mapping, Sequence
 
+from core.env_parser import EnvParser
 from core.llm.prompts.base import PromptProvider, RenderedPrompt
+from core.redis import AsyncRedisClient, get_shared_async_client
 
 logger = logging.getLogger(__name__)
+PROMPT_CACHE_TTL_SECONDS = EnvParser.int("AGENTV2_PROMPT_CACHE_TTL_SECONDS", 300)
+PROMPT_CACHE_KEY_PREFIX = "prompts"
 
 
 @dataclass(slots=True)
@@ -33,12 +39,18 @@ class LangSmithPromptProvider(PromptProvider):
     Error behavior:
     - Raises `RuntimeError` when LangSmith package or API key is missing.
     - Raises `ValueError` when a prompt shape cannot be normalized.
+
+    Cache behavior:
+    - Uses Redis as a shared per-worker prompt cache.
+    - Cache key format is `prompts:{prompt_name}`.
+    - On cache miss, pulls from LangSmith, stores in Redis with TTL, then renders.
+    - On cache failure, falls back to direct LangSmith pull (no hard failure).
     """
     # Lazily initialized LangSmith client. Kept as object to avoid importing
     # LangSmith types at module import time.
     _client: object = field(default=None, init=False, repr=False)
 
-    def render(self, *, prompt_name: str, variables: Mapping[str, str]) -> RenderedPrompt:
+    async def render(self, *, prompt_name: str, variables: Mapping[str, str]) -> RenderedPrompt:
         """
         Pull and render a prompt from LangSmith.
 
@@ -54,7 +66,10 @@ class LangSmithPromptProvider(PromptProvider):
         2. Render prompt with provided variables.
         3. Normalize output into `RenderedPrompt`.
         """
-        prompt = self._pull_prompt(prompt_name)
+        prompt = await self._get_cached_prompt(prompt_name)
+        if prompt is None:
+            prompt = self._pull_prompt(prompt_name)
+            await self._set_cached_prompt(prompt_name, prompt)
         return self._render_prompt(prompt, variables)
 
     def _pull_prompt(self, prompt_name: str) -> object:
@@ -80,6 +95,72 @@ class LangSmithPromptProvider(PromptProvider):
         except Exception as exc:
             logger.exception("Failed to pull LangSmith prompt: %s", prompt_name)
             raise RuntimeError(f"Failed to pull LangSmith prompt: {prompt_name}") from exc
+
+    async def _get_cached_prompt(self, prompt_name: str) -> object | None:
+        """
+        Load a cached prompt object from Redis.
+
+        Cache payload format:
+        - base64-encoded pickle bytes of the pulled prompt object.
+
+        If cache lookup or deserialization fails, returns None so the caller
+        can fetch directly from LangSmith.
+        """
+        client = await self._get_prompt_cache_client()
+        if client is None:
+            return None
+        try:
+            payload = await client.get(self._cache_key(prompt_name))
+            if payload is None:
+                return None
+            if not isinstance(payload, str):
+                return None
+            return pickle.loads(base64.b64decode(payload.encode("ascii")))
+        except Exception:
+            logger.exception("Failed to read cached prompt: %s", prompt_name)
+            return None
+
+    async def _set_cached_prompt(self, prompt_name: str, prompt: object) -> None:
+        """
+        Store a pulled prompt object in Redis with TTL.
+
+        Serialization uses pickle for broad compatibility with LangSmith
+        prompt object types. Failures are logged but do not interrupt flow.
+        """
+        client = await self._get_prompt_cache_client()
+        if client is None:
+            return
+        try:
+            encoded = base64.b64encode(pickle.dumps(prompt)).decode("ascii")
+            await client.set(
+                self._cache_key(prompt_name),
+                encoded,
+                ex=PROMPT_CACHE_TTL_SECONDS,
+            )
+        except Exception:
+            logger.exception("Failed to cache prompt: %s", prompt_name)
+
+    @staticmethod
+    def _cache_key(prompt_name: str) -> str:
+        """Build namespaced Redis key for cached prompt objects (`prompts:{name}`)."""
+        key = prompt_name.strip()
+        if not key:
+            raise ValueError("prompt_name cannot be empty")
+        return f"{PROMPT_CACHE_KEY_PREFIX}:{key}"
+
+    @staticmethod
+    async def _get_prompt_cache_client() -> AsyncRedisClient | None:
+        """
+        Return a shared async Redis client for prompt caching.
+
+        This is process-global and lazily initialized once so every session
+        handled by the same worker process reuses the same Redis connection.
+        """
+        try:
+            return await get_shared_async_client(decode_responses=True)
+        except Exception:
+            logger.exception("Failed to initialize Redis prompt cache client")
+            return None
 
     def _render_prompt(self, prompt: object, variables: Mapping[str, str]) -> RenderedPrompt:
         """
