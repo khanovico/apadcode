@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+import logging
+import os
+from dataclasses import dataclass, field
+from typing import Mapping, Sequence
+
+from core.llm.prompts.base import PromptProvider, RenderedPrompt
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class LangSmithPromptProvider(PromptProvider):
+    """
+    Prompt provider backed by the LangSmith prompt registry.
+
+    Role in the AgentV2 pipeline:
+    - Fetches a named prompt from LangSmith.
+    - Applies runtime variables to render that prompt.
+    - Normalizes the rendered output into `RenderedPrompt(system, user)`.
+
+    Why this provider exists:
+    - Keeps prompt storage/versioning outside the codebase.
+    - Gives a single integration point for all prompt rendering.
+    - Prevents LangSmith-specific logic from leaking into interviewer code.
+
+    Supported prompt shapes after render:
+    - Raw string -> treated as user prompt with empty system prompt.
+    - Mapping with keys `system` + `user` (or `prompt` as user fallback).
+    - Mapping with `messages` list where each item contains `role` + `content`.
+
+    Error behavior:
+    - Raises `RuntimeError` when LangSmith package or API key is missing.
+    - Raises `ValueError` when a prompt shape cannot be normalized.
+    """
+    # Lazily initialized LangSmith client. Kept as object to avoid importing
+    # LangSmith types at module import time.
+    _client: object = field(default=None, init=False, repr=False)
+
+    def render(self, *, prompt_name: str, variables: Mapping[str, str]) -> RenderedPrompt:
+        """
+        Pull and render a prompt from LangSmith.
+
+        Args:
+        - prompt_name: LangSmith prompt identifier (e.g. `agentv2-action`).
+        - variables: runtime variables injected into the prompt template.
+
+        Returns:
+        - `RenderedPrompt` with normalized `system` and `user` text.
+
+        Lifecycle:
+        1. Pull prompt definition from registry.
+        2. Render prompt with provided variables.
+        3. Normalize output into `RenderedPrompt`.
+        """
+        prompt = self._pull_prompt(prompt_name)
+        return self._render_prompt(prompt, variables)
+
+    def _pull_prompt(self, prompt_name: str) -> object:
+        """
+        Fetch a prompt definition from LangSmith registry.
+
+        This method performs lazy setup of the LangSmith client and validates
+        that an API key is present before any network call is attempted.
+        """
+        try:
+            from langsmith import Client
+        except Exception as exc:
+            raise RuntimeError("LangSmith is not installed") from exc
+            
+        api_key = os.getenv("LANGCHAIN_API_KEY") or os.getenv("LANGSMITH_API_KEY")
+        if not api_key:
+            raise RuntimeError("LangSmith API key is missing")
+        if self._client is None:
+            self._client = Client()
+
+        try:
+            return self._client.pull_prompt(prompt_name)
+        except Exception as exc:
+            logger.exception("Failed to pull LangSmith prompt: %s", prompt_name)
+            raise RuntimeError(f"Failed to pull LangSmith prompt: {prompt_name}") from exc
+
+    def _render_prompt(self, prompt: object, variables: Mapping[str, str]) -> RenderedPrompt:
+        """
+        Render a pulled prompt object with runtime variables.
+
+        Supported strategy:
+        - If object has `format(...)`, call it with variables.
+        - Else if object exposes `messages`, parse messages directly.
+        - Otherwise raise `ValueError`.
+        """
+        if hasattr(prompt, "format"):
+            rendered = prompt.format(**variables)
+            return self._normalize_rendered(rendered)
+        if hasattr(prompt, "messages"):
+            messages = getattr(prompt, "messages")
+            return self._from_messages(messages)
+        raise ValueError("Unsupported LangSmith prompt format")
+
+    def _normalize_rendered(self, rendered: object) -> RenderedPrompt:
+        """
+        Normalize rendered prompt output into `RenderedPrompt`.
+
+        Accepted inputs:
+        - `str`: interpreted as user text with empty system prompt.
+        - `Mapping`: supports:
+          - `system` + `user` keys, or
+          - `system` + `prompt` keys, or
+          - `messages` list for role/content extraction.
+        """
+        if isinstance(rendered, str):
+            return RenderedPrompt(system="", user=rendered)
+        if isinstance(rendered, Mapping):
+            system = rendered.get("system")
+            user = rendered.get("user") or rendered.get("prompt")
+            if isinstance(system, str) and isinstance(user, str):
+                return RenderedPrompt(system=system, user=user)
+            messages = rendered.get("messages")
+            return self._from_messages(messages)
+        raise ValueError("Rendered prompt is not usable")
+
+    def _from_messages(self, messages: object) -> RenderedPrompt:
+        """
+        Build `RenderedPrompt` from a message list.
+
+        Expected list item shape:
+        - Mapping with `role` and `content` string fields.
+
+        Extraction rules:
+        - Last seen `system` content becomes system prompt.
+        - Last seen `user` content becomes user prompt.
+        - Non-matching entries are ignored.
+        - User content is required; system content is optional.
+        """
+        if not isinstance(messages, Sequence):
+            raise ValueError("Prompt messages must be a list")
+        system = ""
+        user = ""
+        for item in messages:
+            if not isinstance(item, Mapping):
+                continue
+            role = item.get("role")
+            content = item.get("content")
+            if not isinstance(role, str) or not isinstance(content, str):
+                continue
+            if role == "system":
+                system = content
+            elif role == "user":
+                user = content
+        if not user:
+            raise ValueError("Prompt messages missing user content")
+        return RenderedPrompt(system=system, user=user)

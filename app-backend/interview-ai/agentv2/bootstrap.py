@@ -7,6 +7,7 @@ import redis.asyncio as redis_async
 from agentv2.classifier import SimpleIntentClassifier
 from agentv2.interviewer import LLMInterviewer, TemplateInterviewer
 from core.llm import OpenAITextGenerator
+from core.llm.prompts import LangSmithPromptProvider
 from agentv2.orchestrator import Orchestrator
 from agentv2.policy import DefaultPolicyEngine
 from agentv2.proposer import StaticDecisionProposer
@@ -24,7 +25,12 @@ class OrchestratorFactory:
     intent_classifier: SimpleIntentClassifier = field(default_factory=SimpleIntentClassifier)
     proposer: StaticDecisionProposer = field(default_factory=StaticDecisionProposer)
     policy_engine: DefaultPolicyEngine = field(default_factory=DefaultPolicyEngine)
-    interviewer: TemplateInterviewer = field(default_factory=lambda: LLMInterviewer(OpenAITextGenerator()))
+    interviewer: TemplateInterviewer = field(
+        default_factory=lambda: LLMInterviewer(
+            generator=OpenAITextGenerator(),
+            prompt_provider=LangSmithPromptProvider(),
+        )
+    )
 
     def build(self, *, state_store: SessionStateStore, audit_store: AuditLogStore) -> Orchestrator:
         return Orchestrator(
@@ -35,6 +41,7 @@ class OrchestratorFactory:
             policy_engine=self.policy_engine,
             interviewer=self.interviewer,
         )
+
 
 
 def build_default_orchestrator(factory: OrchestratorFactory | None = None) -> Orchestrator:

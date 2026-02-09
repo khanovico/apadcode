@@ -208,11 +208,37 @@ Required environment:
 - `OPENAI_API_KEY`
 
 Optional settings:
-- `AGENT_GREETING` (default: "Hello")
+- `AGENT_OPENING_LINE` (default: "Hello")
+- `AGENT_GREETING` (legacy fallback for opening line)
 - `AGENT_VOICE` (default: "marin")
 - `AGENT_MIN_TRANSCRIPT_GAP_SEC` (default: 0)
 - `AGENT_MIN_TRANSCRIPT_CHARS` (default: 1)
 - `AGENT_READY_TIMEOUT_SEC` (default: 8)
+- `AGENT_LLM_MODEL` (default: "gpt-4o")
+- `AGENT_LLM_TEMPERATURE` (default: 0.2)
+- `AGENT_LLM_MAX_TOKENS` (default: 220)
+
+LangSmith setup (for prompt registry + tracing):
+```
+LANGCHAIN_TRACING_V2=true
+LANGCHAIN_API_KEY=...
+LANGCHAIN_PROJECT=apad-agentv2
+LANGCHAIN_ENDPOINT=https://api.smith.langchain.com
+```
+
+LangSmith prompt expectations:
+- Prompt names are defined in `agentv2/interviewer/llm_interviewer/prompts.py`.
+- `agentv2-action` prompt variables:
+  - `action`
+  - `candidate_message`
+  - `active_problem_id`
+- `agentv2-opening` prompt variables:
+  - `fallback`
+  - `stage`
+  - `active_problem_id`
+
+Prompts should return either a system/user pair or a messages list so
+`LangSmithPromptProvider` can extract the system and user prompts.
 
 ---
 
