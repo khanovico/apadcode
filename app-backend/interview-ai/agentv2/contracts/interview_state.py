@@ -3,7 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from agentv2.contracts.enums import InterviewLogAction, ProblemStage
-from agentv2.contracts.json_types import JsonObject
+from agentv2.contracts.json_types import (
+    JsonObject,
+    require_float,
+    require_int,
+    require_json_object,
+    require_list,
+    require_str,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +26,20 @@ class TimeBudget:
             "wrap_up_sec": self.wrap_up_sec,
         }
 
+    @staticmethod
+    def from_json(data: object) -> "TimeBudget":
+        obj = require_json_object(data, "time_budget")
+        per_problem_raw = require_json_object(obj.get("per_problem_sec"), "per_problem_sec")
+        per_problem = {
+            require_str(key, "per_problem_key"): require_int(value, "per_problem_value")
+            for key, value in per_problem_raw.items()
+        }
+        return TimeBudget(
+            total_sec=require_int(obj.get("total_sec"), "total_sec"),
+            per_problem_sec=per_problem,
+            wrap_up_sec=require_int(obj.get("wrap_up_sec"), "wrap_up_sec"),
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class CriteriaEvaluationEntry:
@@ -32,6 +53,15 @@ class CriteriaEvaluationEntry:
             "score": self.score,
             "reason": self.reason,
         }
+
+    @staticmethod
+    def from_json(data: object) -> "CriteriaEvaluationEntry":
+        obj = require_json_object(data, "criteria_evaluation")
+        return CriteriaEvaluationEntry(
+            reference_log=require_str(obj.get("reference_log"), "reference_log"),
+            score=require_float(obj.get("score"), "score"),
+            reason=require_str(obj.get("reason"), "reason"),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +79,19 @@ class ProblemLogEntry:
             "action": self.action.value,
         }
 
+    @staticmethod
+    def from_json(data: object) -> "ProblemLogEntry":
+        obj = require_json_object(data, "problem_log")
+        timestamp = require_str(obj.get("timestamp_utc"), "timestamp_utc")
+        if timestamp.endswith("Z"):
+            timestamp = timestamp.replace("Z", "+00:00")
+        return ProblemLogEntry(
+            log_id=require_str(obj.get("log_id"), "log_id"),
+            timestamp_utc=datetime.fromisoformat(timestamp),
+            reasoning=require_str(obj.get("reasoning"), "reasoning"),
+            action=InterviewLogAction(require_str(obj.get("action"), "action")),
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class ProblemLogGroup:
@@ -62,6 +105,16 @@ class ProblemLogGroup:
             "last_active_stage": self.last_active_stage.value,
             "problem_logs": [entry.to_json() for entry in self.problem_logs],
         }
+
+    @staticmethod
+    def from_json(data: object) -> "ProblemLogGroup":
+        obj = require_json_object(data, "problem_log_group")
+        logs_raw = require_list(obj.get("problem_logs"), "problem_logs")
+        return ProblemLogGroup(
+            time_elapsed_sec=require_int(obj.get("time_elapsed_sec"), "time_elapsed_sec"),
+            last_active_stage=ProblemStage(require_str(obj.get("last_active_stage"), "last_active_stage")),
+            problem_logs=tuple(ProblemLogEntry.from_json(entry) for entry in logs_raw),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +148,51 @@ class InterviewState:
         if self.time_elapsed_sec is not None:
             data["time_elapsed_sec"] = self.time_elapsed_sec
         return data
+
+    @staticmethod
+    def from_json(data: object) -> "InterviewState":
+        obj = require_json_object(data, "interview_state")
+        time_started = require_str(obj.get("time_started_utc"), "time_started_utc")
+        if time_started.endswith("Z"):
+            time_started = time_started.replace("Z", "+00:00")
+        criteria_raw = require_list(obj.get("scoring_criterias"), "scoring_criterias")
+        evaluations_raw = require_json_object(obj.get("global_criteria_evaluations"), "global_criteria_evaluations")
+        logs_raw = require_json_object(obj.get("logs"), "logs")
+        return InterviewState(
+            room_id=require_str(obj.get("room_id"), "room_id"),
+            time_started_utc=datetime.fromisoformat(time_started),
+            time_budget=TimeBudget.from_json(obj.get("time_budget")),
+            scoring_criterias=tuple(require_str(item, "scoring_criteria") for item in criteria_raw),
+            global_criteria_evaluations={
+                require_str(key, "criteria_key"): tuple(
+                    CriteriaEvaluationEntry.from_json(entry)
+                    for entry in require_list(value, "criteria_entries")
+                )
+                for key, value in evaluations_raw.items()
+            },
+            active_problem_id=require_str(obj.get("active_problem_id"), "active_problem_id"),
+            logs={
+                require_str(key, "log_key"): ProblemLogGroup.from_json(value)
+                for key, value in logs_raw.items()
+            },
+            time_ended_utc=_parse_optional_datetime(obj.get("time_ended_utc"), "time_ended_utc"),
+            time_elapsed_sec=_optional_int(obj.get("time_elapsed_sec"), "time_elapsed_sec"),
+        )
+
+
+def _optional_int(value: object, name: str) -> int | None:
+    if value is None:
+        return None
+    return require_int(value, name)
+
+
+def _parse_optional_datetime(value: object, name: str) -> datetime | None:
+    if value is None:
+        return None
+    text = require_str(value, name)
+    if text.endswith("Z"):
+        text = text.replace("Z", "+00:00")
+    return datetime.fromisoformat(text)
 
 
 def build_initial_interview_state(

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import pickle
 from dataclasses import dataclass
 
@@ -9,7 +10,7 @@ from agentv2.contracts import AuditLogEntry, InterviewState
 from agentv2.ports import AuditLogStore, SessionStateStore
 from core.redis import workspace_key
 
-SESSION_STATE_PREFIX = "session_state"
+SESSION_STATE_PREFIX = "interview_state"
 AUDIT_LOG_PREFIX = "audit_log"
 
 
@@ -23,11 +24,11 @@ class RedisSessionStateStore(SessionStateStore):
         payload = await self.client.get(key)
         if payload is None:
             return None
-        return pickle.loads(payload)
+        return InterviewState.from_json(json.loads(payload))
 
     async def save(self, workspace_id: str, session_id: str, state: InterviewState) -> None:
         key = workspace_key(workspace_id, self.key_prefix, session_id)
-        payload = pickle.dumps(state)
+        payload = json.dumps(state.to_json())
         await self.client.set(key, payload)
 
 
