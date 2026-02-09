@@ -281,7 +281,13 @@ export const PanelPage = () => {
     const startTime = performance.now();
 
     try {
-      const response = await runCode(code, selectedLanguage, inviteToken);
+      if (!selectedProblemId) {
+        setTerminalError('No problem selected');
+        setTerminalOutput('');
+        setExecutionResult('failed');
+        return;
+      }
+      const response = await runCode(code, selectedLanguage, selectedProblemId, inviteToken);
       const endTime = performance.now();
       const elapsed = endTime - startTime;
 

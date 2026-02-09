@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
 	"github.com/livekit/protocol/livekit"
+	amqp "github.com/rabbitmq/amqp091-go"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
 	"github.com/apadlab/portal-backend/models/candidateinvite"
@@ -24,6 +25,7 @@ import (
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
+	"github.com/apadlab/portal-backend/pkg/rmq"
 	"github.com/apadlab/portal-backend/utils"
 )
 
@@ -523,6 +525,10 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "Code is required")
 		return
 	}
+	if req.ProblemID == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "problem_id is required")
+		return
+	}
 
 	if len(req.Code) > 8000 {
 		httputil.RespondError(w, http.StatusBadRequest, "Code is too long")
@@ -531,6 +537,43 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 
 	if req.Language == "" {
 		req.Language = "python"
+	}
+
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
+		return
+	}
+	testID, err := primitive.ObjectIDFromHex(inviteCtx.TestID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid test id")
+		return
+	}
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
+		return
+	}
+	problemID, err := primitive.ObjectIDFromHex(req.ProblemID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problem_id format")
+		return
+	}
+
+	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("Failed to fetch test for run code")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch test")
+		return
+	}
+	if test == nil || !containsProblemID(test.ProblemIDs, problemID) {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
 	}
 
 	hasDangerous, keyword := utils.ContainsDangerousKeyword(req.Code)
@@ -544,6 +587,7 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	startTime := time.Now()
 	var cmd *exec.Cmd
 	var output []byte
 	var execErr error
@@ -563,6 +607,20 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		exitError, ok := execErr.(*exec.ExitError)
 		if ok && exitError.ExitCode() != 0 {
 			log4v.WithError(execErr).WithField("language", req.Language).Debug("Code execution failed")
+			execDurationMs := float64(time.Since(startTime).Milliseconds())
+			publishCodeRunEvent(ctx, codeRunEvent{
+				WorkspaceID:      workspaceID.Hex(),
+				SessionID:        inviteID.Hex(),
+				TestID:           testID.Hex(),
+				ProblemID:        problemID.Hex(),
+				Language:         req.Language,
+				Code:             req.Code,
+				Success:          false,
+				Output:           "",
+				Error:            outputStr,
+				ExecutionTimeMs:  execDurationMs,
+				TimestampUTC:     time.Now().UTC().Format(time.RFC3339),
+			})
 			httputil.RespondJSON(w, http.StatusOK, RunCodeResponse{
 				Success: false,
 				Output:  "",
@@ -580,6 +638,20 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log4v.WithField("language", req.Language).Debug("Code executed successfully")
+	execDurationMs := float64(time.Since(startTime).Milliseconds())
+	publishCodeRunEvent(ctx, codeRunEvent{
+		WorkspaceID:      workspaceID.Hex(),
+		SessionID:        inviteID.Hex(),
+		TestID:           testID.Hex(),
+		ProblemID:        problemID.Hex(),
+		Language:         req.Language,
+		Code:             req.Code,
+		Success:          true,
+		Output:           outputStr,
+		Error:            "",
+		ExecutionTimeMs:  execDurationMs,
+		TimestampUTC:     time.Now().UTC().Format(time.RFC3339),
+	})
 	httputil.RespondJSON(w, http.StatusOK, RunCodeResponse{
 		Success: true,
 		Output:  outputStr,
@@ -611,6 +683,62 @@ func convertToJoinProblem(p *problem.Problem) JoinProblem {
 }
 
 var errProblemNotFound = errors.New("problem not found")
+
+const codeRunExchange = "portal.code_runs"
+
+type codeRunEvent struct {
+	WorkspaceID     string  `json:"workspace_id"`
+	SessionID       string  `json:"session_id"`
+	TestID          string  `json:"test_id"`
+	ProblemID       string  `json:"problem_id"`
+	Language        string  `json:"language"`
+	Code            string  `json:"code"`
+	Success         bool    `json:"success"`
+	Output          string  `json:"output"`
+	Error           string  `json:"error"`
+	ExecutionTimeMs float64 `json:"execution_time_ms"`
+	TimestampUTC    string  `json:"timestamp_utc"`
+}
+
+func publishCodeRunEvent(ctx context.Context, event codeRunEvent) {
+	if !rmq.IsConnected() {
+		return
+	}
+	body, err := json.Marshal(event)
+	if err != nil {
+		log4v.WithError(err).Error("Failed to marshal code run event")
+		return
+	}
+	routingKey := fmt.Sprintf("workspace.%s.session.%s", event.WorkspaceID, event.SessionID)
+	ch, err := rmq.GetChannel()
+	if err != nil {
+		log4v.WithError(err).Error("Failed to open RMQ channel for code run event")
+		return
+	}
+	defer rmq.CloseChannel(ch)
+
+	if err := rmq.DeclareExchange(ch, codeRunExchange, "topic", true, false, false, false, nil); err != nil {
+		log4v.WithError(err).Error("Failed to declare code run exchange")
+		return
+	}
+
+	err = ch.PublishWithContext(
+		ctx,
+		codeRunExchange,
+		routingKey,
+		false,
+		false,
+		amqp.Publishing{
+			ContentType:  "application/json",
+			DeliveryMode: amqp.Persistent,
+			Timestamp:    time.Now(),
+			Body:         body,
+		},
+	)
+	if err != nil {
+		log4v.WithError(err).Error("Failed to publish code run event")
+	}
+}
 
 func buildJoinRoomMetadata(
 	ctx context.Context,

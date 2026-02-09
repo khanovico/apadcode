@@ -155,9 +155,9 @@ const TestAISettingsSection = ({
         ) : null}
       </div>
       <div className="field">
-        <span>Interviewer access</span>
+        <span>Candidate access</span>
         <Checkbox
-          label="Allow interviewer to view results"
+          label="Allow candidate to view results"
           checked={allowInterviewerResults}
           onChange={(event) => onAllowInterviewerResultsChange(event.target.checked)}
           disabled={isReadOnly}

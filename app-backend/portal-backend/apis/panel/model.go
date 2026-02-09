@@ -19,8 +19,9 @@ type EvaluationQueuedResponse struct {
 }
 
 type RunCodeRequest struct {
-	Code     string `json:"code"`
-	Language string `json:"language"`
+	Code      string `json:"code"`
+	Language  string `json:"language"`
+	ProblemID string `json:"problem_id"`
 }
 
 type RunCodeResponse struct {
