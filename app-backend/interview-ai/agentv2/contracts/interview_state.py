@@ -223,7 +223,7 @@ def build_initial_interview_state(
     logs = {
         pid: ProblemLogGroup(
             time_elapsed_sec=0,
-            last_active_stage=ProblemStage.PROBLEM_EXPLANATION,
+            last_active_stage=ProblemStage.NOT_YET_STARTED,
             problem_logs=tuple(),
         )
         for pid in resolved_problem_ids

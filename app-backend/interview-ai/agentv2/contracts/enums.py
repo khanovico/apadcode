@@ -17,6 +17,7 @@ class ProblemStage(str, Enum):
     Stage within a single problem.
     Helps align prompts and evaluation with candidate progress.
     """
+    NOT_YET_STARTED = "NOT_YET_STARTED"
     PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
     CLARIFICATION = "CLARIFICATION"
     DESIGN = "DESIGN"
