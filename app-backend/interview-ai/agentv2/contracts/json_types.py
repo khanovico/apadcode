@@ -47,6 +47,12 @@ def require_list(value: object, name: str) -> list[JsonValue]:
     return value
 
 
+def require_bool(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"{name} must be a boolean")
+    return value
+
+
 def require_str_any(data: Mapping[str, JsonValue], *keys: str) -> str:
     """Return the first present string among keys or raise."""
     for key in keys:

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from agentv2.contracts.enums import AgentState, EventType, GlobalStage, ProblemStage, SpeakerRole
-from agentv2.contracts.json_types import JsonObject
+from agentv2.contracts.json_types import JsonObject, optional_str, require_bool, require_float, require_str
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +75,57 @@ class CandidateMessagePayload:
 
 
 @dataclass(frozen=True, slots=True)
+class CandidateCodeLogPayload:
+    """
+    Wire payload for candidate code execution logs.
+    """
+    problem_id: str
+    language: str
+    code: str
+    success: bool
+    output: str | None = None
+    error: str | None = None
+    timestamp_utc: datetime | None = None
+    execution_time_ms: float | None = None
+
+    def to_json(self) -> JsonObject:
+        return {
+            "problem_id": self.problem_id,
+            "language": self.language,
+            "code": self.code,
+            "success": self.success,
+            "output": self.output,
+            "error": self.error,
+            "timestamp_utc": self._format_timestamp(self.timestamp_utc),
+            "execution_time_ms": self.execution_time_ms,
+        }
+
+    @staticmethod
+    def from_json(data: JsonObject) -> "CandidateCodeLogPayload":
+        timestamp = optional_str(data.get("timestamp_utc"), "timestamp_utc")
+        execution_time_ms = data.get("execution_time_ms")
+        return CandidateCodeLogPayload(
+            problem_id=require_str(data.get("problem_id"), "problem_id"),
+            language=require_str(data.get("language"), "language"),
+            code=require_str(data.get("code"), "code"),
+            success=require_bool(data.get("success"), "success"),
+            output=optional_str(data.get("output"), "output"),
+            error=optional_str(data.get("error"), "error"),
+            timestamp_utc=_parse_optional_datetime(timestamp, "timestamp_utc"),
+            execution_time_ms=_parse_optional_float(execution_time_ms, "execution_time_ms"),
+        )
+
+    @staticmethod
+    def _format_timestamp(value: datetime | None) -> str | None:
+        if value is None:
+            return None
+        text = value.isoformat()
+        if text.endswith("+00:00"):
+            return text.replace("+00:00", "Z")
+        return text
+
+
+@dataclass(frozen=True, slots=True)
 class EventEnvelope:
     """
     Typed event wrapper used by transports.
@@ -99,6 +150,23 @@ class EventEnvelope:
             event_type=EventType.AGENT_STATE,
             payload=AgentStatePayload(state=state).to_json(),
         )
+
+def _parse_optional_datetime(value: str | None, name: str) -> datetime | None:
+    if value is None:
+        return None
+    try:
+        text = value
+        if text.endswith("Z"):
+            text = text.replace("Z", "+00:00")
+        return datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"{name} must be ISO datetime") from exc
+
+
+def _parse_optional_float(value: object, name: str) -> float | None:
+    if value is None:
+        return None
+    return require_float(value, name)
 
 
 def stage_update_payload(stage_update: StageUpdate | None) -> JsonObject | None:

@@ -29,6 +29,7 @@ from agentv2.contracts.json_types import JsonObject, JsonValue
 from agentv2.contracts.messages import (
     AgentResponse,
     agent_response_payload,
+    CandidateCodeLogPayload,
     CandidateMessage,
     CandidateMessagePayload,
     ChatTurn,
@@ -48,6 +49,7 @@ __all__ = [
     "AuditInputs",
     "AuditLogEntry",
     "RoomContext",
+    "CandidateCodeLogPayload",
     "CandidateMessage",
     "CandidateMessagePayload",
     "ChatTurn",

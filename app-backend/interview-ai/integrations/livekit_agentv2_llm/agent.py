@@ -9,6 +9,7 @@ from livekit.agents import Agent, ChatContext, ChatMessage
 
 from agentv2.contracts import AgentResponse, AgentState, CandidateMessage, EventEnvelope
 from agentv2.contracts.context import RoomContext
+from agentv2.interviewer import CodeLogBook
 from agentv2.orchestrator import Orchestrator
 from agentv2.worker.identity import SessionIdentity
 
@@ -35,6 +36,7 @@ class AgentV2Interviewer(Agent):
         "allow_interruptions",
         "_state_listener_registered",
         "_pending_response",
+        "code_log_book",
     )
 
     def __init__(
@@ -43,6 +45,7 @@ class AgentV2Interviewer(Agent):
         orchestrator: Orchestrator,
         identity: SessionIdentity,
         context: RoomContext,
+        code_log_book: CodeLogBook | None = None,
         greeting: str | None = DEFAULT_GREETING,
         allow_interruptions: bool = DEFAULT_ALLOW_INTERRUPTIONS,
     ) -> None:
@@ -55,6 +58,7 @@ class AgentV2Interviewer(Agent):
         self.orchestrator = orchestrator
         self.identity = identity
         self.context = context
+        self.code_log_book = code_log_book or CodeLogBook()
         self.greeting = greeting
         self.allow_interruptions = allow_interruptions
         self._state_listener_registered = False

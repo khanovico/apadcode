@@ -3355,6 +3355,9 @@ const docTemplate = `{
                 },
                 "language": {
                     "type": "string"
+                },
+                "problem_id": {
+                    "type": "string"
                 }
             }
         },

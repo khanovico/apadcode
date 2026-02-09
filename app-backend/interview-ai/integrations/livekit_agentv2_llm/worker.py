@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
+from threading import Lock
 from typing import Protocol
 
 from livekit.agents import JobContext, WorkerOptions, cli
@@ -13,12 +14,18 @@ from agentv2.contracts import build_initial_interview_state
 from agentv2.contracts.context import RoomContext
 from agentv2.storage import RedisAuditLogStore, RedisSessionStateStore
 from integrations.livekit_agentv2.identity import RoomMetadataIdentityResolver
+from agentv2.interviewer import CodeLogBook, CodeLogSubscriber
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
+ 
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
+from core.rabbitmq.client import RabbitMQClient
 from core.redis import RedisClient
 
 logger = logging.getLogger(__name__)
 DEFAULT_PROBLEM_ID = "problem1"
+_rmq_client: RabbitMQClient | None = None
+_code_log_subscriber: CodeLogSubscriber | None = None
+_code_log_lock = Lock()
 
 
 @dataclass(frozen=True)
@@ -66,10 +73,22 @@ async def _handle_job(ctx: JobContext) -> None:
             room_metadata=room.metadata,
         )
         orchestrator = build_redis_orchestrator(redis_client=redis_client.client)
+        code_log_book = CodeLogBook()
+        # Single RabbitMQ consumer per worker; sessions only register/unregister routing keys.
+        code_log_subscriber = _get_code_log_subscriber()
+        if code_log_subscriber is not None:
+            code_log_subscriber.register_session(
+                workspace_id=identity.workspace_id,
+                session_id=identity.session_id,
+                code_log_book=code_log_book,
+            )
+        else:
+            logger.warning("RabbitMQ unavailable; code log subscriber disabled")
         agent = AgentV2Interviewer(
             orchestrator=orchestrator,
             identity=identity,
             context=context,
+            code_log_book=code_log_book,
         )
 
         await session.start(agent=agent, room=room)
@@ -82,6 +101,11 @@ async def _handle_job(ctx: JobContext) -> None:
                     await close()
             except Exception:
                 logger.exception("Failed to close AgentSession")
+            if code_log_subscriber is not None:
+                try:
+                    code_log_subscriber.unregister_session(identity.session_id)
+                except Exception:
+                    logger.exception("Failed to unregister code log subscriber")
             try:
                 await state_store.delete(identity.workspace_id, identity.session_id)
                 await audit_store.delete(identity.workspace_id, identity.session_id)
@@ -96,6 +120,31 @@ async def _handle_job(ctx: JobContext) -> None:
         await asyncio.Event().wait()
     except Exception:
         logger.exception("LiveKit v2 LLM worker crashed")
+
+
+def _get_rmq_client() -> RabbitMQClient | None:
+    global _rmq_client
+    if _rmq_client is not None and _rmq_client.is_connected():
+        return _rmq_client
+    try:
+        _rmq_client = RabbitMQClient.create()
+        return _rmq_client
+    except Exception:
+        logger.exception("Failed to create RabbitMQ client")
+        return None
+
+
+def _get_code_log_subscriber() -> CodeLogSubscriber | None:
+    rmq_client = _get_rmq_client()
+    if rmq_client is None:
+        return None
+    global _code_log_subscriber
+    with _code_log_lock:
+        if _code_log_subscriber is None:
+            _code_log_subscriber = CodeLogSubscriber()
+        subscriber = _code_log_subscriber
+    subscriber.start(rmq_client)
+    return subscriber
 
 
 async def _ensure_initial_interview_state(
