@@ -24,6 +24,16 @@ def is_langsmith_enabled() -> bool:
     return False
 
 
+def _apply_runtime_defaults() -> None:
+    """
+    Apply minimal LangSmith runtime defaults for worker safety.
+
+    Setting daemon mode prevents non-daemon tracing helper threads from
+    blocking process teardown in short-lived LiveKit job workers.
+    """
+    os.environ.setdefault("LANGSMITH_USE_DAEMON", "true")
+
+
 def traceable(*, name: str) -> Callable[[F], F]:
     """
     Wrap a function with LangSmith tracing when available.
@@ -35,6 +45,7 @@ def traceable(*, name: str) -> Callable[[F], F]:
         def _noop(func: F) -> F:
             return func
         return _noop
+    _apply_runtime_defaults()
     try:
         from langsmith import traceable as langsmith_traceable
     except Exception:
@@ -54,6 +65,7 @@ def wrap_openai_client(client: object) -> object:
     """
     if not is_langsmith_enabled():
         return client
+    _apply_runtime_defaults()
     try:
         from langsmith.wrappers import wrap_openai
     except Exception:
