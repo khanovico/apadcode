@@ -18,7 +18,6 @@ from agentv2.interviewer import CodeLogBook, CodeLogSubscriber
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
  
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
-from core.llm import shutdown_langsmith_tracing
 from core.rabbitmq.client import RabbitMQClient
 from core.redis import (
     AsyncRedisClient,
@@ -172,10 +171,6 @@ async def _close_shared_redis_clients() -> None:
         await close_shared_async_clients()
     except Exception:
         logger.exception("Failed to close shared Redis clients")
-    try:
-        shutdown_langsmith_tracing()
-    except Exception:
-        logger.exception("Failed to shutdown LangSmith tracing")
 
 
 def _get_rmq_client() -> RabbitMQClient | None:
