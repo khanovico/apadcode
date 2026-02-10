@@ -47,9 +47,15 @@ class IntentLabel(str, Enum):
 
 class ActionType(str, Enum):
     """
-    Actions that the interviewer can take in response to intent.
-    Policy may override or gate these actions.
+    Canonical action labels used across decision flow and persisted interview logs.
+
+    This enum is the single source of truth for action semantics in AgentV2:
+    - Proposed/approved actions in orchestrator decision pipeline.
+    - Response/action labeling in interviewer logic.
+    - Action values stored in interview state logs.
     """
+    PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
+    CLARIFICATION = "CLARIFICATION"
     ASK_CLARIFYING_QUESTION = "ASK_CLARIFYING_QUESTION"
     ASK_FOR_APPROACH_SUMMARY = "ASK_FOR_APPROACH_SUMMARY"
     ASK_COMPLEXITY = "ASK_COMPLEXITY"
@@ -65,6 +71,10 @@ class ActionType(str, Enum):
     SWITCH_ACTIVE_PROBLEM = "SWITCH_ACTIVE_PROBLEM"
     MOVE_TO_WRAP_UP = "MOVE_TO_WRAP_UP"
     END_INTERVIEW = "END_INTERVIEW"
+    HELP_LEVEL_1 = "HELP_LEVEL_1"
+    HELP_LEVEL_2 = "HELP_LEVEL_2"
+    HELP_LEVEL_3 = "HELP_LEVEL_3"
+    IN_DEPTH = "IN_DEPTH"
 
 
 class RubricStatus(str, Enum):
@@ -108,16 +118,3 @@ class EventType(str, Enum):
     CANDIDATE_MESSAGE = "candidate_message"
     AGENT_RESPONSE = "agent_response"
     AGENT_STATE = "agent_state"
-
-
-class InterviewLogAction(str, Enum):
-    """
-    Action labels stored in interview logs.
-    This level shows which kind of action the candidate took at each turn.
-    """
-    PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
-    CLARIFICATION = "CLARIFICATION"
-    HELP_LEVEL_1 = "HELP_LEVEL_1"
-    HELP_LEVEL_2 = "HELP_LEVEL_2"
-    HELP_LEVEL_3 = "HELP_LEVEL_3"
-    IN_DEPTH = "IN_DEPTH"

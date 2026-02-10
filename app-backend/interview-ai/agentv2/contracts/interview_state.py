@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from agentv2.contracts.enums import InterviewLogAction, ProblemStage
+from agentv2.contracts.enums import ActionType, ProblemStage
 from agentv2.contracts.json_types import (
     JsonObject,
     require_float,
@@ -69,7 +69,7 @@ class ProblemLogEntry:
     log_id: str
     timestamp_utc: datetime
     reasoning: str
-    action: InterviewLogAction
+    action: ActionType
 
     def to_json(self) -> JsonObject:
         return {
@@ -89,7 +89,7 @@ class ProblemLogEntry:
             log_id=require_str(obj.get("log_id"), "log_id"),
             timestamp_utc=datetime.fromisoformat(timestamp),
             reasoning=require_str(obj.get("reasoning"), "reasoning"),
-            action=InterviewLogAction(require_str(obj.get("action"), "action")),
+            action=ActionType(require_str(obj.get("action"), "action")),
         )
 
 
