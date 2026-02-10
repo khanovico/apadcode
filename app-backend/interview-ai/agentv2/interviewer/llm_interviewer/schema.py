@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from agentv2.contracts import ActionType, ProblemStage
+
+
+class LLMCriteriaEvaluationModel(BaseModel):
+    """
+    Pydantic schema for one criterion evaluation block from LLM output.
+
+    This mirrors the target contract:
+    - `evaluated` always required.
+    - `score` and `reason` required only when evaluated=True.
+    """
+
+    evaluated: bool = Field(
+        description=(
+            "Whether this turn produced a meaningful evaluation signal for this "
+            "criterion."
+        )
+    )
+    score: float | None = Field(
+        default=None,
+        description=(
+            "Evaluation score for this criterion on this turn. Required when "
+            "evaluated=true."
+        ),
+    )
+    reason: str | None = Field(
+        default=None,
+        description=(
+            "Evidence explaining why this score was assigned. Required when "
+            "evaluated=true."
+        ),
+    )
+    model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def validate_dependencies(self) -> "LLMCriteriaEvaluationModel":
+        if self.evaluated and self.score is None:
+            raise ValueError("score is required when evaluated=true")
+        if self.evaluated and (self.reason is None or not self.reason.strip()):
+            raise ValueError("reason is required when evaluated=true")
+        return self
+
+
+class LLMInterviewerStructuredOutputModel(BaseModel):
+    """
+    Strict schema for LLM interviewer output across AgentV2 turns.
+
+    This is passed directly into OpenAI `chat.completions.parse(...)` as the
+    required response format so output validation happens at API boundary.
+    """
+
+    reasoning: str = Field(
+        min_length=1,
+        description=(
+            "Internal decision rationale for this turn. Explain why the chosen "
+            "action is appropriate given the current stage, candidate input, and "
+            "problem context."
+        ),
+    )
+    action: ActionType = Field(
+        description=(
+            "Action label selected for this turn. Must align with stage rules "
+            "and available action taxonomy."
+        )
+    )
+    criteria_evaluation: dict[str, LLMCriteriaEvaluationModel] = Field(
+        description=(
+            "Per-criterion evaluation map keyed by scoring criterion name. "
+            "Include all provided criteria keys every turn."
+        )
+    )
+    should_speak_confidence: float = Field(
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Confidence that the agent should speak the proposed script now "
+            "(0.0 to 1.0)."
+        ),
+    )
+    speak_script: str = Field(
+        min_length=1,
+        description=(
+            "Natural language utterance to speak to the candidate for this turn."
+        ),
+    )
+    next_stage_proposal: ProblemStage = Field(
+        description=(
+            "Proposed next problem stage after this turn based on current "
+            "interaction and progression."
+        )
+    )
+    model_config = ConfigDict(extra="forbid")

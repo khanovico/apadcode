@@ -7,7 +7,13 @@ from typing import Mapping, Sequence
 from openai import AsyncOpenAI
 
 from core.env_parser import EnvParser
-from core.llm.base import LLMEmptyContentError, TextGenerator
+from core.llm.base import (
+    LLMEmptyContentError,
+    LLMStructuredOutputError,
+    StructuredModelT,
+    StructuredTextGenerator,
+    TextGenerator,
+)
 from core.llm.langsmith import traceable, wrap_openai_client
 
 logger = logging.getLogger(__name__)
@@ -29,7 +35,7 @@ class OpenAIModelRequestProfile:
 
 
 @dataclass(slots=True)
-class OpenAITextGenerator(TextGenerator):
+class OpenAITextGenerator(TextGenerator, StructuredTextGenerator):
     """
     OpenAI Chat Completions-backed text generator.
 
@@ -83,6 +89,38 @@ class OpenAITextGenerator(TextGenerator):
                 f"LLM returned empty content ({diagnostics})"
             )
         raise RuntimeError("LLM generation retry loop failed unexpectedly")
+
+    @traceable(name="agentv2.llm.generate_structured")
+    async def generate_structured(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: type[StructuredModelT],
+    ) -> StructuredModelT:
+        """
+        Generate strict typed output via OpenAI parse API.
+
+        This uses `chat.completions.parse(...)` so schema enforcement happens
+        at the model API boundary not ad-hoc text parsing.
+        """
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        request_kwargs = self._build_request_kwargs(messages)
+        request_kwargs["response_format"] = response_model
+        response = await self.client.chat.completions.parse(**request_kwargs)
+        if not response.choices:
+            raise RuntimeError("LLM returned no choices")
+        message = response.choices[0].message
+        parsed = getattr(message, "parsed", None)
+        if isinstance(parsed, response_model):
+            return parsed
+        refusal = getattr(message, "refusal", None)
+        raise LLMStructuredOutputError(
+            f"LLM did not return parsed structured output; refusal={refusal}"
+        )
 
     def _build_request_kwargs(self, messages: list[dict[str, str]]) -> dict[str, object]:
         """

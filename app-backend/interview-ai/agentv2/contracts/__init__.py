@@ -16,7 +16,7 @@ from agentv2.contracts.enums import (
     RubricStatus,
     SpeakerRole,
 )
-from agentv2.contracts.interview_state import (
+from agentv2.contracts.interview.state import (
     CriteriaEvaluationEntry,
     InterviewState,
     ProblemLogEntry,
@@ -24,10 +24,17 @@ from agentv2.contracts.interview_state import (
     TimeBudget,
     build_initial_interview_state,
 )
+from agentv2.contracts.interview.guidance import (
+    ACTION_DESCRIPTIONS,
+    STAGE_DESCRIPTIONS,
+    STAGE_ALLOWED_ACTIONS,
+    allowed_actions_for_stage,
+)
 from agentv2.contracts.json_types import JsonObject, JsonValue
 from agentv2.contracts.messages import (
     AgentResponse,
     agent_response_payload,
+    CriteriaEvaluation,
     CandidateCodeLogPayload,
     CandidateMessage,
     CandidateMessagePayload,
@@ -35,6 +42,7 @@ from agentv2.contracts.messages import (
     AgentStatePayload,
     EventEnvelope,
     StageUpdate,
+    StructuredAgentOutput,
     stage_update_payload,
 )
 from agentv2.contracts.room_metadata import ActiveProblemDetails, ProblemSample
@@ -44,6 +52,7 @@ __all__ = [
     "ApprovedAction",
     "AgentResponse",
     "agent_response_payload",
+    "CriteriaEvaluation",
     "AgentState",
     "AgentStatePayload",
     "AuditInputs",
@@ -58,6 +67,7 @@ __all__ = [
     "EventType",
     "GlobalStage",
     "InterviewState",
+    "ACTION_DESCRIPTIONS",
     "IntentLabel",
     "IntentResult",
     "JsonObject",
@@ -65,13 +75,17 @@ __all__ = [
     "ProblemLogEntry",
     "ProblemLogGroup",
     "ProblemStage",
+    "STAGE_ALLOWED_ACTIONS",
+    "STAGE_DESCRIPTIONS",
     "Proposal",
     "RubricStatus",
     "SpeakerRole",
     "StageUpdate",
+    "StructuredAgentOutput",
     "stage_update_payload",
     "TimeBudget",
     "build_initial_interview_state",
+    "allowed_actions_for_stage",
     "ActiveProblemDetails",
     "ProblemSample",
 ]
