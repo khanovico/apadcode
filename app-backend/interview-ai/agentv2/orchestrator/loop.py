@@ -98,26 +98,97 @@ class Orchestrator:
         workspace_id: str,
         message: CandidateMessage,
     ) -> AgentResponse:
-        """Process one candidate utterance and return the agent response."""
-        _ = context
-        now = self.clock.now_utc()
-        state = await self.state_store.get(workspace_id, session_id)
-        if state is None:
-            state = build_initial_interview_state(
-                room_id=context.room_name,
-                problem_id=self.default_problem_id,
-                time_limit_minutes=None,
+        """
+        Process one candidate utterance.
+
+        Thin wrapper over the unified core pipeline.
+        """
+        return await self._run_turn_core(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=message,
+            default_opening_line=None,
+        )
+
+    async def handle_session_start(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        default_opening_line: str,
+    ) -> AgentResponse:
+        """
+        Produce the initial session response.
+
+        Thin wrapper over the unified core pipeline.
+        """
+        return await self._run_turn_core(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=None,
+            default_opening_line=default_opening_line,
+        )
+
+    async def _run_turn_core(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        candidate_message: CandidateMessage | None,
+        default_opening_line: str | None,
+    ) -> AgentResponse:
+        """
+        Unified core for both session-start and candidate-message paths.
+
+        Behavior:
+        - Always load/initialize state from one place.
+        - Route opening/candidate behavior through one interviewer API.
+        - Persist and audit only when processing a real candidate message.
+        """
+        state = await self._load_or_init_state(
+            context=context,
+            workspace_id=workspace_id,
+            session_id=session_id,
+        )
+        problem = ActiveProblemDetails.from_room_metadata(context.room_metadata)
+
+        if candidate_message is None:
+            return await self.interviewer.respond(
+                state=state,
+                candidate_message=None,
+                approved_action=None,
+                active_problem=problem,
+                default_opening_line=default_opening_line,
             )
 
-        intent = self.intent_classifier.classify(message, state)
-        proposal = self.proposer.propose(message, state, intent)
+        now = self.clock.now_utc()
+
+        ###### TODO:
+        ## Update the logic of state_update of InterviewState (log) and AuditLog.
+        #################
+
+        intent = self.intent_classifier.classify(candidate_message, state)
+        proposal = self.proposer.propose(candidate_message, state, intent)
         approved_action = self.policy_engine.approve(state, proposal)
-        response = await self.interviewer.respond(message, state, approved_action)
+
+        #################
+
+        response = await self.interviewer.respond(
+            state=state,
+            candidate_message=candidate_message,
+            approved_action=approved_action,
+            active_problem=problem,
+            default_opening_line=default_opening_line,
+        )
 
         updated_state = self._update_state(
             state=state,
             now=now,
-            candidate_message=message.text,
+            candidate_message=candidate_message.text,
             agent_message=response.speak,
         )
 
@@ -126,7 +197,7 @@ class Orchestrator:
             workspace_id=workspace_id,
             timestamp_utc=now,
             inputs=AuditInputs(
-                candidate_message=message.text,
+                candidate_message=candidate_message.text,
                 intent=intent,
                 active_stage=self.active_problem_stage(state),
                 active_problem_id=state.active_problem_id,
@@ -140,36 +211,23 @@ class Orchestrator:
         await self.audit_store.append(audit_entry)
         return response
 
-    async def handle_session_start(
+    async def _load_or_init_state(
         self,
         *,
         context: RoomContext,
-        session_id: str,
         workspace_id: str,
-        default_opening_line: str,
-    ) -> AgentResponse:
+        session_id: str,
+    ) -> InterviewState:
         """
-        Produce the opening response for a session.
-
-        This is invoked before the first candidate turn so the agent can:
-        - read the current InterviewState,
-        - inspect the active problem stage,
-        - use room metadata to introduce the problem when appropriate.
+        Load InterviewState from storage, or create initial state.
         """
         state = await self.state_store.get(workspace_id, session_id)
-        if state is None:
-            state = build_initial_interview_state(
-                room_id=context.room_name,
-                problem_id=self.default_problem_id,
-                time_limit_minutes=None,
-            )
-        stage = self.active_problem_stage(state)
-        problem = ActiveProblemDetails.from_room_metadata(context.room_metadata)
-        return await self.interviewer.opening_response(
-            state=state,
-            stage=stage,
-            problem=problem,
-            default_opening_line=default_opening_line,
+        if state is not None:
+            return state
+        return build_initial_interview_state(
+            room_id=context.room_name,
+            problem_id=self.default_problem_id,
+            time_limit_minutes=None,
         )
 
     def _update_state(
@@ -190,10 +248,10 @@ class Orchestrator:
         """
         Return the current ProblemStage for the active problem.
 
-        Defaults to PROBLEM_EXPLANATION when the log entry is missing, which
-        is a safe fallback for legacy or partially-populated states.
+        Defaults to NOT_YET_STARTED when the log entry is missing, which
+        matches the initial InterviewState contract for a fresh problem turn.
         """
         active_log = state.logs.get(state.active_problem_id)
         if active_log is None:
-            return ProblemStage.PROBLEM_EXPLANATION
+            return ProblemStage.NOT_YET_STARTED
         return active_log.last_active_stage

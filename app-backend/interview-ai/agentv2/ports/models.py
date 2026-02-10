@@ -10,7 +10,6 @@ from agentv2.contracts import (
     Proposal,
     InterviewState,
     AgentResponse,
-    ProblemStage,
 )
 
 
@@ -37,18 +36,11 @@ class PolicyEngine(Protocol):
 class Interviewer(Protocol):
     async def respond(
         self,
-        message: CandidateMessage,
-        state: InterviewState,
-        approved_action: ApprovedAction,
-    ) -> AgentResponse:
-        ...
-
-    async def opening_response(
-        self,
         *,
         state: InterviewState,
-        stage: ProblemStage,
-        problem: ActiveProblemDetails | None,
-        default_opening_line: str,
+        candidate_message: CandidateMessage | None,
+        approved_action: ApprovedAction | None,
+        active_problem: ActiveProblemDetails | None = None,
+        default_opening_line: str | None = None,
     ) -> AgentResponse:
         ...
