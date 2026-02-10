@@ -72,6 +72,68 @@ class LangSmithPromptProvider(PromptProvider):
             await self._set_cached_prompt(prompt_name, prompt)
         return self._render_prompt(prompt, variables)
 
+    async def read_cached_prompt(self, prompt_name: str) -> object | None:
+        """
+        Read cached prompt object from Redis without touching LangSmith.
+
+        This is a reusable administrative/helper entrypoint used by commands
+        and API handlers that need cache introspection behavior.
+        """
+        return await self._get_cached_prompt(prompt_name)
+
+    def pull_prompt(self, prompt_name: str) -> object:
+        """
+        Pull prompt directly from LangSmith without writing to cache.
+
+        This is intentionally separate from `render(...)` so operational flows
+        can inspect prompt contents without mutating Redis state.
+        """
+        return self._pull_prompt(prompt_name)
+
+    @staticmethod
+    def cache_key(prompt_name: str) -> str:
+        """
+        Return the canonical Redis cache key for a prompt name.
+        """
+        return LangSmithPromptProvider._cache_key(prompt_name)
+
+    @staticmethod
+    async def list_cached_prompt_keys() -> list[str]:
+        """
+        List all prompt cache keys stored in Redis (`prompts:*`).
+        """
+        client = await LangSmithPromptProvider._get_prompt_cache_client()
+        if client is None:
+            return []
+
+        keys: list[str] = []
+        cursor = 0
+        pattern = f"{PROMPT_CACHE_KEY_PREFIX}:*"
+        while True:
+            cursor, batch = await client.scan(cursor=cursor, match=pattern, count=500)
+            for item in batch:
+                if isinstance(item, bytes):
+                    keys.append(item.decode("utf-8"))
+                elif isinstance(item, str):
+                    keys.append(item)
+            if cursor == 0:
+                break
+        return keys
+
+    @staticmethod
+    async def delete_cached_prompt_keys(keys: Sequence[str]) -> int:
+        """
+        Delete provided prompt cache keys and return deleted count.
+        """
+        normalized = [key.strip() for key in keys if key.strip()]
+        if not normalized:
+            return 0
+        client = await LangSmithPromptProvider._get_prompt_cache_client()
+        if client is None:
+            return 0
+        deleted = await client.delete(*normalized)
+        return int(deleted)
+
     def _pull_prompt(self, prompt_name: str) -> object:
         """
         Fetch a prompt definition from LangSmith registry.

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import logging
 
 from agentv2.classifier import SimpleIntentClassifier
 from agentv2.interviewer import LLMInterviewer, TemplateInterviewer
@@ -18,6 +19,8 @@ from agentv2.storage import (
     RedisSessionStateStore,
 )
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True, slots=True)
 class OrchestratorFactory:
@@ -32,6 +35,13 @@ class OrchestratorFactory:
     )
 
     def build(self, *, state_store: SessionStateStore, audit_store: AuditLogStore) -> Orchestrator:
+        interviewer_type, provider, model = _interviewer_runtime_info(self.interviewer)
+        logger.info(
+            "Building orchestrator interviewer=%s provider=%s model=%s",
+            interviewer_type,
+            provider,
+            model,
+        )
         return Orchestrator(
             state_store=state_store,
             audit_store=audit_store,
@@ -63,3 +73,27 @@ def build_redis_orchestrator(
         state_store=RedisSessionStateStore(redis_client),
         audit_store=RedisAuditLogStore(redis_client),
     )
+
+
+def default_interviewer_runtime_info() -> tuple[str, str, str]:
+    """
+    Return interviewer runtime metadata for startup diagnostics.
+
+    This uses the default orchestrator factory wiring, so logs at worker boot
+    reflect what a new session will use unless an explicit custom factory is
+    injected.
+    """
+    factory = OrchestratorFactory()
+    return _interviewer_runtime_info(factory.interviewer)
+
+
+def _interviewer_runtime_info(interviewer: TemplateInterviewer) -> tuple[str, str, str]:
+    interviewer_type = type(interviewer).__name__
+    generator = getattr(interviewer, "generator", None)
+    if generator is None:
+        return interviewer_type, "none", "none"
+    provider = getattr(generator, "provider", None)
+    model = getattr(generator, "model", None)
+    provider_name = provider.strip() if isinstance(provider, str) and provider.strip() else type(generator).__name__
+    model_name = model.strip() if isinstance(model, str) and model.strip() else "unknown"
+    return interviewer_type, provider_name, model_name

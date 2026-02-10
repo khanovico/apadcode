@@ -9,7 +9,7 @@ from typing import Protocol
 
 from livekit.agents import JobContext, WorkerOptions, cli
 
-from agentv2.bootstrap import build_redis_orchestrator
+from agentv2.bootstrap import build_redis_orchestrator, default_interviewer_runtime_info
 from agentv2.contracts import build_initial_interview_state
 from agentv2.contracts.context import RoomContext
 from agentv2.storage import RedisAuditLogStore, RedisSessionStateStore
@@ -18,6 +18,7 @@ from agentv2.interviewer import CodeLogBook, CodeLogSubscriber
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
  
 from integrations.livekit_agentv2_llm.session import build_default_voice_session
+from core.llm import shutdown_langsmith_tracing
 from core.rabbitmq.client import RabbitMQClient
 from core.redis import (
     AsyncRedisClient,
@@ -171,6 +172,10 @@ async def _close_shared_redis_clients() -> None:
         await close_shared_async_clients()
     except Exception:
         logger.exception("Failed to close shared Redis clients")
+    try:
+        shutdown_langsmith_tracing()
+    except Exception:
+        logger.exception("Failed to shutdown LangSmith tracing")
 
 
 def _get_rmq_client() -> RabbitMQClient | None:
@@ -328,6 +333,13 @@ def _parse_room_metadata(metadata: str | None) -> ParsedRoomMetadata:
 
 
 def start_worker() -> None:
+    interviewer_type, provider, model = default_interviewer_runtime_info()
+    logger.info(
+        "Starting AgentV2 worker interviewer=%s provider=%s model=%s",
+        interviewer_type,
+        provider,
+        model,
+    )
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=_handle_job,
