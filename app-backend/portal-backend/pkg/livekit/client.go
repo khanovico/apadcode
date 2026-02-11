@@ -88,3 +88,23 @@ func DeleteRoom(ctx context.Context, roomName string) error {
 	log4v.WithField("room", roomName).Info("LiveKit room deleted successfully")
 	return nil
 }
+
+func UpdateRoomMetadata(ctx context.Context, roomName string, metadata string) error {
+	roomService := GetRoomService()
+	if roomService == nil {
+		log4v.Error("LiveKit room service not initialized")
+		return nil
+	}
+
+	_, err := roomService.UpdateRoomMetadata(ctx, &livekit.UpdateRoomMetadataRequest{
+		Room:     roomName,
+		Metadata: metadata,
+	})
+	if err != nil {
+		log4v.WithError(err).WithField("room", roomName).Error("Failed to update LiveKit room metadata")
+		return err
+	}
+
+	log4v.WithField("room", roomName).Info("LiveKit room metadata updated successfully")
+	return nil
+}

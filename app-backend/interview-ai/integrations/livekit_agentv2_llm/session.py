@@ -9,7 +9,7 @@ DEFAULT_VOICE = os.getenv("AGENT_VOICE") or os.getenv("GREETER_VOICE", "marin")
 
 
 def build_default_voice_session() -> AgentSession:
-    """Create the default voice session (STT + TTS + VAD) without LLM."""
+    """Create the default voice session (STT + TTS + VAD)."""
     vad = silero.VAD.load()
     return AgentSession(
         stt=openai.STT(),

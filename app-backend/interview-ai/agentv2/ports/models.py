@@ -4,39 +4,47 @@ from typing import Protocol
 
 from agentv2.contracts import (
     ApprovedAction,
+    ActiveProblemDetails,
     CandidateMessage,
+    ChatTurn,
     IntentResult,
     Proposal,
-    SessionState,
+    InterviewState,
     AgentResponse,
+    ProblemStage,
 )
 
 
 class IntentClassifier(Protocol):
-    def classify(self, message: CandidateMessage, state: SessionState) -> IntentResult:
+    def classify(self, message: CandidateMessage | None, state: InterviewState) -> IntentResult:
         ...
 
 
 class DecisionProposer(Protocol):
     def propose(
         self,
-        message: CandidateMessage,
-        state: SessionState,
+        message: CandidateMessage | None,
+        state: InterviewState,
         intent: IntentResult,
     ) -> Proposal:
         ...
 
 
 class PolicyEngine(Protocol):
-    def approve(self, state: SessionState, proposal: Proposal) -> ApprovedAction:
+    def approve(self, state: InterviewState, proposal: Proposal) -> ApprovedAction:
         ...
 
 
 class Interviewer(Protocol):
-    def respond(
+    async def respond(
         self,
-        message: CandidateMessage,
-        state: SessionState,
-        approved_action: ApprovedAction,
+        *,
+        state: InterviewState,
+        current_stage: ProblemStage | None,
+        chat_history: tuple[ChatTurn, ...] | None,
+        candidate_message: CandidateMessage | None,
+        approved_action: ApprovedAction | None,
+        active_problem: ActiveProblemDetails | None = None,
+        default_opening_line: str | None = None,
     ) -> AgentResponse:
         ...

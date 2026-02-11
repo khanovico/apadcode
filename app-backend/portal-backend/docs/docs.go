@@ -887,6 +887,78 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/panel/room/{roomName}/problem": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Panel"
+                ],
+                "summary": "Update the active problem metadata for a LiveKit room",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Room name",
+                        "name": "roomName",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Active problem update",
+                        "name": "payload",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/panel.UpdateRoomProblemRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/panel/run": {
             "post": {
                 "security": [
@@ -3283,6 +3355,9 @@ const docTemplate = `{
                 },
                 "language": {
                     "type": "string"
+                },
+                "problem_id": {
+                    "type": "string"
                 }
             }
         },
@@ -3297,6 +3372,14 @@ const docTemplate = `{
                 },
                 "success": {
                     "type": "boolean"
+                }
+            }
+        },
+        "panel.UpdateRoomProblemRequest": {
+            "type": "object",
+            "properties": {
+                "problem_id": {
+                    "type": "string"
                 }
             }
         },

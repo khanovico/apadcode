@@ -3,20 +3,30 @@ from __future__ import annotations
 """Control loop for a single interview session."""
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timezone
+import logging
+from uuid import uuid4
 
 from agentv2.contracts import (
+    ActionType,
+    ActiveProblemDetails,
     AgentResponse,
+    ApprovedAction,
     AuditInputs,
     AuditLogEntry,
+    build_initial_interview_state,
     CandidateMessage,
     ChatTurn,
-    SessionDefaults,
-    SessionState,
+    InterviewState,
+    ProblemLogEntry,
+    ProblemLogGroup,
+    ProblemStage,
     SpeakerRole,
+    StructuredAgentOutput,
 )
 from agentv2.ports import (
     AuditLogStore,
+    ChatHistoryStore,
     Clock,
     DecisionProposer,
     IntentClassifier,
@@ -27,6 +37,8 @@ from agentv2.ports import (
 )
 from agentv2.contracts.context import RoomContext
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(slots=True)
 class Orchestrator:
@@ -34,25 +46,27 @@ class Orchestrator:
     Decision pipeline for a single interview session turn.
 
     Role in AgentV2:
-    - Loads or initializes session state for (workspace_id, session_id).
+    - Loads or initializes interview state for (workspace_id, session_id).
     - Classifies intent from the candidate message.
     - Proposes the next action based on state + intent.
     - Applies policy rules to approve/adjust the action.
     - Produces the agent response and updates state + audit log.
 
     Structure:
-    - Pure, synchronous pipeline that returns a single AgentResponse.
+    - Async pipeline that returns a single AgentResponse.
     - Ports are injected for storage, classification, policy, and response.
     - State is the single source of truth; audit logs are append-only.
 
     Orchestrator flow (single message):
         CandidateMessage
+            -> chat_history_store.get_recent(...)
             -> intent_classifier.classify(...)
             -> proposer.propose(...)
             -> policy_engine.approve(...)
             -> interviewer.respond(...)
             -> state_store.save(...)
             -> audit_store.append(...)
+            -> chat_history_store.append(...)
             -> return AgentResponse
 
     *session_id* and *workspace_id* are the primary correlation IDs for the
@@ -62,10 +76,12 @@ class Orchestrator:
     *response* is the final agent response to be published back to the transport.
 
     Parameters:
-    - *state_store*: SessionStateStore - loads and persists SessionState by
+    - *state_store*: SessionStateStore - loads and persists InterviewState by
       (workspace_id, session_id); the single source of truth for state.
     - *audit_store*: AuditLogStore - append-only log of each decision, intent,
       proposal, and response for later review and debugging.
+    - *chat_history_store*: ChatHistoryStore - persistent recent dialogue store
+      used for literal candidate/agent conversation context in prompt generation.
     - *intent_classifier*: IntentClassifier - converts the latest candidate
       message into an intent label that drives downstream decisions.
     - *proposer*: DecisionProposer - proposes the next action based on state,
@@ -76,57 +92,131 @@ class Orchestrator:
       AgentResponse (spoken text + log summary + optional stage update).
     - *clock*: Clock - time source for timestamps and elapsed time; injectable
       for deterministic tests.
-    - *max_chat_turns*: int - cap on stored chat turns to keep memory bounded;
-      older turns are discarded as new ones arrive.
     - *default_problem_id*: str - fallback problem ID when initializing a new
-      SessionState with no active problem.
-    - *session_defaults*: SessionDefaults - default settings for new sessions
-      (stages, timers, and other baseline config).
+      InterviewState with no active problem.
+    - *chat_history_limit*: int - number of recent turns fetched from
+      chat-history storage for each interviewer generation call.
 
     Returns:
     - *AgentResponse* - the final agent response to be published back to the transport.
     """
     state_store: SessionStateStore
     audit_store: AuditLogStore
+    chat_history_store: ChatHistoryStore
     intent_classifier: IntentClassifier
     proposer: DecisionProposer
     policy_engine: PolicyEngine
     interviewer: Interviewer
     clock: Clock = field(default_factory=SystemClock)
-    max_chat_turns: int = 8
     default_problem_id: str = "problem1"
-    session_defaults: SessionDefaults = field(default_factory=SessionDefaults)
+    chat_history_limit: int = 12
 
-    def handle_candidate_message(
+    async def handle_candidate_message(
         self,
         context: RoomContext,
         session_id: str,
         workspace_id: str,
         message: CandidateMessage,
     ) -> AgentResponse:
-        """Process one candidate utterance and return the agent response."""
-        _ = context
-        now = self.clock.now_utc()
-        state = self.state_store.get(workspace_id, session_id)
-        if state is None:
-            state = SessionState.initial(
-                session_id,
-                workspace_id=workspace_id,
-                default_problem_id=self.default_problem_id,
-                now_utc=now,
-                defaults=self.session_defaults,
-            )
+        """
+        Process one candidate utterance.
 
-        intent = self.intent_classifier.classify(message, state)
-        proposal = self.proposer.propose(message, state, intent)
+        Thin wrapper over the unified core pipeline.
+        """
+        return await self._run_turn_core(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=message,
+            default_opening_line=None,
+        )
+
+    async def handle_session_start(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        default_opening_line: str,
+    ) -> AgentResponse:
+        """
+        Produce the initial session response.
+
+        Thin wrapper over the unified core pipeline.
+        """
+        return await self._run_turn_core(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=None,
+            default_opening_line=default_opening_line,
+        )
+
+    async def _run_turn_core(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        candidate_message: CandidateMessage | None,
+        default_opening_line: str | None,
+    ) -> AgentResponse:
+        """
+        Unified core for both session-start and candidate-message paths.
+
+        Behavior:
+        - Always load/initialize state from one place.
+        - Route opening/candidate behavior through one interviewer API.
+        - Persist and audit only when processing a real candidate message.
+        """
+        state = await self._load_or_init_state(
+            context=context,
+            workspace_id=workspace_id,
+            session_id=session_id,
+        )
+        problem = ActiveProblemDetails.from_room_metadata(context.room_metadata)
+
+        now = self.clock.now_utc()
+        current_stage = self.active_problem_stage(state)
+        candidate_text = candidate_message.text if candidate_message is not None else ""
+        chat_history = await self.chat_history_store.get_recent(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            limit=self.chat_history_limit,
+        )
+
+        ###### TODO:
+        ## Update the logic of state_update of InterviewState (log) and AuditLog.
+        #################
+
+        intent = self.intent_classifier.classify(candidate_message, state)
+        proposal = self.proposer.propose(candidate_message, state, intent)
         approved_action = self.policy_engine.approve(state, proposal)
-        response = self.interviewer.respond(message, state, approved_action)
+
+        #################
+
+        response = await self.interviewer.respond(
+            state=state,
+            current_stage=current_stage,
+            chat_history=chat_history,
+            candidate_message=candidate_message,
+            approved_action=approved_action,
+            active_problem=problem,
+            default_opening_line=default_opening_line,
+        )
 
         updated_state = self._update_state(
             state=state,
             now=now,
-            candidate_message=message.text,
-            agent_message=response.speak,
+            response=response,
+            approved_action=approved_action,
+        )
+        self._log_state_switch_status(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            previous_state=state,
+            updated_state=updated_state,
+            has_candidate_message=candidate_message is not None,
         )
 
         audit_entry = AuditLogEntry(
@@ -134,9 +224,9 @@ class Orchestrator:
             workspace_id=workspace_id,
             timestamp_utc=now,
             inputs=AuditInputs(
-                candidate_message=message.text,
+                candidate_message=candidate_text,
                 intent=intent,
-                active_stage=state.active_stage,
+                active_stage=self.active_problem_stage(state),
                 active_problem_id=state.active_problem_id,
             ),
             proposal=proposal,
@@ -144,30 +234,255 @@ class Orchestrator:
             response_summary=response.log_summary,
         )
 
-        self.state_store.save(updated_state)
-        self.audit_store.append(audit_entry)
+        await self.state_store.save(workspace_id, session_id, updated_state)
+        await self.audit_store.append(audit_entry)
+        await self._append_chat_turns(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            now=now,
+            candidate_message=candidate_message,
+            response=response,
+        )
         return response
+
+    def _log_state_switch_status(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        previous_state: InterviewState,
+        updated_state: InterviewState,
+        has_candidate_message: bool,
+    ) -> None:
+        """
+        Emit one concise per-turn log for state switching verification.
+
+        This log is intentionally narrow: only active problem/stage before and
+        after the turn plus whether a switch happened.
+        """
+        prev_problem_id = previous_state.active_problem_id
+        prev_stage = self.active_problem_stage(previous_state)
+        next_problem_id = updated_state.active_problem_id
+        next_stage = self.active_problem_stage(updated_state)
+        problem_switched = prev_problem_id != next_problem_id
+        stage_switched = prev_stage != next_stage
+        turn_kind = "candidate_turn" if has_candidate_message else "system_turn"
+
+        logger.info(
+            (
+                "State switch status kind=%s workspace=%s session=%s "
+                "problem=%s->%s stage=%s->%s "
+                "problem_switched=%s stage_switched=%s"
+            ),
+            turn_kind,
+            workspace_id,
+            session_id,
+            prev_problem_id,
+            next_problem_id,
+            prev_stage.value,
+            next_stage.value,
+            problem_switched,
+            stage_switched,
+        )
+
+    async def _load_or_init_state(
+        self,
+        *,
+        context: RoomContext,
+        workspace_id: str,
+        session_id: str,
+    ) -> InterviewState:
+        """
+        Load InterviewState from storage, or create initial state.
+        """
+        state = await self.state_store.get(workspace_id, session_id)
+        if state is not None:
+            return state
+        return build_initial_interview_state(
+            room_id=context.room_name,
+            problem_id=self.default_problem_id,
+            time_limit_minutes=None,
+        )
 
     def _update_state(
         self,
         *,
-        state: SessionState,
+        state: InterviewState,
         now: datetime,
-        candidate_message: str,
-        agent_message: str,
-    ) -> SessionState:
-        """Append chat turns and update elapsed time."""
-        candidate_turn = ChatTurn(
-            speaker=SpeakerRole.CANDIDATE,
-            text=candidate_message,
-            timestamp_utc=now,
+        response: AgentResponse,
+        approved_action: ApprovedAction,
+    ) -> InterviewState:
+        """
+        Persist turn outcome back into InterviewState.
+
+        Mapping strategy:
+        - `AgentResponse.stage_update` drives active problem and stage progression.
+        - `AgentResponse.system_hints.agent_output` (structured output) drives
+          reasoning/action when available.
+        - Policy-approved action is the deterministic fallback action source.
+        - A new `ProblemLogEntry` is appended for the active problem every turn.
+        - Per-problem and total elapsed times are incremented consistently.
+        - Global criteria evaluations are intentionally left untouched for now.
+        """
+        elapsed_sec = int((now - state.time_started_utc).total_seconds())
+        previous_elapsed = state.time_elapsed_sec or 0
+        elapsed_delta = max(0, elapsed_sec - previous_elapsed)
+
+        structured_output = self._extract_structured_output(response)
+        active_problem_id = (
+            response.stage_update.active_problem_id
+            if response.stage_update is not None
+            else state.active_problem_id
         )
-        agent_turn = ChatTurn(
-            speaker=SpeakerRole.AGENT,
-            text=agent_message,
-            timestamp_utc=now,
+
+        logs = dict(state.logs)
+        active_log = logs.get(active_problem_id)
+        if active_log is None:
+            active_log = ProblemLogGroup(
+                time_elapsed_sec=0,
+                last_active_stage=ProblemStage.NOT_YET_STARTED,
+                problem_logs=tuple(),
+            )
+
+        next_stage = self._resolve_next_stage(
+            response=response,
+            structured_output=structured_output,
+            default_stage=active_log.last_active_stage,
         )
-        updated = state.append_chat_turn(candidate_turn, max_turns=self.max_chat_turns)
-        updated = updated.append_chat_turn(agent_turn, max_turns=self.max_chat_turns)
-        elapsed_sec = int((now - updated.time_started_utc).total_seconds())
-        return replace(updated, time_elapsed_sec=elapsed_sec)
+        action = (
+            structured_output.action
+            if structured_output is not None
+            else approved_action.approved_action
+        )
+        reasoning = (
+            structured_output.reasoning
+            if structured_output is not None
+            else response.log_summary
+        )
+        log_entry = ProblemLogEntry(
+            log_id=uuid4().hex,
+            timestamp_utc=now,
+            reasoning=reasoning,
+            action=action,
+        )
+        logs[active_problem_id] = ProblemLogGroup(
+            time_elapsed_sec=active_log.time_elapsed_sec + elapsed_delta,
+            last_active_stage=next_stage,
+            problem_logs=(*active_log.problem_logs, log_entry),
+        )
+
+        ended_utc = state.time_ended_utc
+        if action == ActionType.END_INTERVIEW:
+            ended_utc = now
+
+        return replace(
+            state,
+            active_problem_id=active_problem_id,
+            logs=logs,
+            time_elapsed_sec=elapsed_sec,
+            time_ended_utc=ended_utc,
+        )
+
+    @staticmethod
+    def _extract_structured_output(response: AgentResponse) -> StructuredAgentOutput | None:
+        """
+        Parse structured output from response hints when available.
+
+        The interviewer attaches the canonical payload at:
+        `response.system_hints["agent_output"]`.
+        """
+        if response.system_hints is None:
+            return None
+        raw = response.system_hints.get("agent_output")
+        if raw is None:
+            return None
+        try:
+            return StructuredAgentOutput.from_json(raw)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _resolve_next_stage(
+        *,
+        response: AgentResponse,
+        structured_output: StructuredAgentOutput | None,
+        default_stage: ProblemStage,
+    ) -> ProblemStage:
+        """
+        Resolve the stage to persist for the active problem.
+
+        Priority:
+        1. `response.stage_update.problem_stage` (transport-facing contract).
+        2. structured output `next_stage_proposal`.
+        3. previously persisted stage.
+        """
+        if response.stage_update is not None:
+            return response.stage_update.problem_stage
+        if structured_output is not None:
+            return structured_output.next_stage_proposal
+        return default_stage
+
+    @staticmethod
+    def active_problem_stage(state: InterviewState) -> ProblemStage:
+        """
+        Return the current ProblemStage for the active problem.
+
+        Defaults to NOT_YET_STARTED when the log entry is missing, which
+        matches the initial InterviewState contract for a fresh problem turn.
+        """
+        active_log = state.logs.get(state.active_problem_id)
+        if active_log is None:
+            return ProblemStage.NOT_YET_STARTED
+        return active_log.last_active_stage
+
+    async def _append_chat_turns(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        now: datetime,
+        candidate_message: CandidateMessage | None,
+        response: AgentResponse,
+    ) -> None:
+        """
+        Persist candidate/agent chat turns for prompt-time conversational context.
+
+        This store is intentionally separate from InterviewState logs:
+        - InterviewState logs capture reasoning/action trail.
+        - Chat history captures literal dialogue continuity.
+        """
+        try:
+            if candidate_message is not None and candidate_message.text.strip():
+                await self.chat_history_store.append(
+                    workspace_id=workspace_id,
+                    session_id=session_id,
+                    turn=ChatTurn(
+                        speaker=SpeakerRole.CANDIDATE,
+                        text=candidate_message.text.strip(),
+                        timestamp_utc=self._normalize_timestamp(candidate_message.timestamp_utc, now),
+                    ),
+                )
+            if response.speak.strip():
+                await self.chat_history_store.append(
+                    workspace_id=workspace_id,
+                    session_id=session_id,
+                    turn=ChatTurn(
+                        speaker=SpeakerRole.AGENT,
+                        text=response.speak.strip(),
+                        timestamp_utc=now.astimezone(timezone.utc),
+                    ),
+                )
+        except Exception:
+            logger.exception(
+                "Failed to persist chat turns workspace=%s session=%s",
+                workspace_id,
+                session_id,
+            )
+
+    @staticmethod
+    def _normalize_timestamp(value: datetime | None, fallback: datetime) -> datetime:
+        if value is None:
+            return fallback.astimezone(timezone.utc)
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)

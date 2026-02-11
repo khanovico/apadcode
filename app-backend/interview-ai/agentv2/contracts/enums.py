@@ -17,6 +17,7 @@ class ProblemStage(str, Enum):
     Stage within a single problem.
     Helps align prompts and evaluation with candidate progress.
     """
+    NOT_YET_STARTED = "NOT_YET_STARTED"
     PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
     CLARIFICATION = "CLARIFICATION"
     DESIGN = "DESIGN"
@@ -46,9 +47,15 @@ class IntentLabel(str, Enum):
 
 class ActionType(str, Enum):
     """
-    Actions that the interviewer can take in response to intent.
-    Policy may override or gate these actions.
+    Canonical action labels used across decision flow and persisted interview logs.
+
+    This enum is the single source of truth for action semantics in AgentV2:
+    - Proposed/approved actions in orchestrator decision pipeline.
+    - Response/action labeling in interviewer logic.
+    - Action values stored in interview state logs.
     """
+    PROBLEM_EXPLANATION = "PROBLEM_EXPLANATION"
+    CLARIFICATION = "CLARIFICATION"
     ASK_CLARIFYING_QUESTION = "ASK_CLARIFYING_QUESTION"
     ASK_FOR_APPROACH_SUMMARY = "ASK_FOR_APPROACH_SUMMARY"
     ASK_COMPLEXITY = "ASK_COMPLEXITY"
@@ -64,6 +71,10 @@ class ActionType(str, Enum):
     SWITCH_ACTIVE_PROBLEM = "SWITCH_ACTIVE_PROBLEM"
     MOVE_TO_WRAP_UP = "MOVE_TO_WRAP_UP"
     END_INTERVIEW = "END_INTERVIEW"
+    HELP_LEVEL_1 = "HELP_LEVEL_1"
+    HELP_LEVEL_2 = "HELP_LEVEL_2"
+    HELP_LEVEL_3 = "HELP_LEVEL_3"
+    IN_DEPTH = "IN_DEPTH"
 
 
 class RubricStatus(str, Enum):

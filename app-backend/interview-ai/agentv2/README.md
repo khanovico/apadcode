@@ -8,7 +8,7 @@ contributors can understand the flow and extend it safely.
 ## What AgentV2 Does Today
 
 - Voice in via LiveKit STT.
-- Rule-based orchestration (no LLM in the core yet).
+- Rule-based orchestration with LLM wording via AgentV2 interviewer.
 - Voice out via LiveKit TTS.
 - Optional structured data payloads to the UI via LiveKit data channel.
 
@@ -133,7 +133,7 @@ Resolved from room metadata in: `integrations/livekit_agentv2/identity.py`
 {
   speak: "...",
   log_summary: "...",
-  stage_update: { global_stage, problem_stage, active_problem_id } | null,
+  stage_update: { problem_stage, active_problem_id } | null,
   system_hints: { ... } | null
 }
 ```
@@ -208,11 +208,54 @@ Required environment:
 - `OPENAI_API_KEY`
 
 Optional settings:
-- `AGENT_GREETING` (default: "Hello")
+- `AGENT_OPENING_LINE` (default: "Hello")
+- `AGENT_GREETING` (legacy fallback for opening line)
 - `AGENT_VOICE` (default: "marin")
 - `AGENT_MIN_TRANSCRIPT_GAP_SEC` (default: 0)
 - `AGENT_MIN_TRANSCRIPT_CHARS` (default: 1)
 - `AGENT_READY_TIMEOUT_SEC` (default: 8)
+- `AGENT_LLM_MODEL` (default: "gpt-4o")
+- `AGENT_LLM_TEMPERATURE` (default: 0.2)
+- `AGENT_LLM_MAX_TOKENS` (default: 220)
+
+LangSmith setup (for prompt registry + tracing):
+```
+LANGCHAIN_TRACING_V2=true
+LANGCHAIN_API_KEY=...
+LANGCHAIN_PROJECT=apad-agentv2
+LANGCHAIN_ENDPOINT=https://api.smith.langchain.com
+```
+
+LangSmith prompt expectations:
+- Prompt names are defined in `agentv2/interviewer/llm_interviewer/prompts.py`.
+- `agentv2-global` variables:
+  - none
+- `agentv2-stage-not-yet-started` variables:
+  - none
+- `agentv2-stage-problem-clarification` variables:
+  - none
+- `agentv2-stage-design` variables:
+  - none
+- `agentv2-stage-execution-loop` variables:
+  - none
+- `agentv2-stage-finished` variables:
+  - none
+- `agentv2-user-template` variables:
+  - `stage`
+  - `candidate_message`
+  - `chat_history`
+  - `problem_history`
+- `agentv2-output-contract` variables:
+  - `scoring_criteria_keys`
+  - `current_stage`
+  - `current_stage_description`
+  - `current_stage_transition_policy`
+  - `allowed_actions_for_stage`
+  - `stage_transition_catalog`
+  - `stage_catalog`
+
+Prompts should return either a system/user pair or a messages list so
+`LangSmithPromptProvider` can extract the system and user prompts.
 
 ---
 

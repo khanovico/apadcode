@@ -9,10 +9,13 @@ dependencies = [
     "dependency-injector>=4.41.0",
     "ably>=2.0.0",
     "boto3>=1.34.0",
+    "langsmith>=0.1.0",
+    "langchain-core>=0.3.0",
     "livekit>=0.11.0",
     "livekit-agents>=0.8.0",
     "livekit-protocol>=0.11.0",
     "livekit-plugins-openai>=0.8.0",
     "livekit-plugins-silero>=0.8.0",
     "pymongo>=4.6.0",
+    "redis>=5.0.0",
 ]
