@@ -156,13 +156,6 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator, StructuredStre
         request_kwargs = self._build_request_kwargs(messages)
         request_kwargs["response_format"] = response_model
 
-        call_id = uuid.uuid4().hex[:10]
-        logger.info(
-            "LLM structured stream started model=%s response_model=%s call_id=%s",
-            self.model,
-            response_model.__name__,
-            call_id,
-        )
         accumulated_text = ""
         saw_first_delta = False
         async with self.client.chat.completions.stream(**request_kwargs) as stream:
@@ -174,11 +167,6 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator, StructuredStre
                     continue
                 if not saw_first_delta:
                     saw_first_delta = True
-                    logger.info(
-                        "LLM structured stream first_delta model=%s call_id=%s",
-                        self.model,
-                        call_id,
-                    )
                 accumulated_text += delta
                 yield StructuredStreamDelta(text=delta)
 
@@ -201,16 +189,6 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator, StructuredStre
             if fallback_text:
                 final_text = fallback_text
 
-        logger.info(
-            (
-                "LLM structured stream completed model=%s response_model=%s "
-                "full_text_len=%s call_id=%s"
-            ),
-            self.model,
-            response_model.__name__,
-            len(final_text),
-            call_id,
-        )
         yield StructuredStreamFinal(parsed=parsed, full_text=final_text)
 
     def _build_request_kwargs(self, messages: list[dict[str, str]]) -> dict[str, object]:
