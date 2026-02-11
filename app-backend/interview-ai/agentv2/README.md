@@ -231,15 +231,15 @@ LangSmith prompt expectations:
 - `agentv2-global` variables:
   - none
 - `agentv2-stage-not-yet-started` variables:
-  - `stage`
+  - none
 - `agentv2-stage-problem-clarification` variables:
-  - `stage`
+  - none
 - `agentv2-stage-design` variables:
-  - `stage`
+  - none
 - `agentv2-stage-execution-loop` variables:
-  - `stage`
+  - none
 - `agentv2-stage-finished` variables:
-  - `stage`
+  - none
 - `agentv2-user-template` variables:
   - `stage`
   - `candidate_message`
@@ -249,7 +249,9 @@ LangSmith prompt expectations:
   - `scoring_criteria_keys`
   - `current_stage`
   - `current_stage_description`
+  - `current_stage_transition_policy`
   - `allowed_actions_for_stage`
+  - `stage_transition_catalog`
   - `stage_catalog`
 
 Prompts should return either a system/user pair or a messages list so

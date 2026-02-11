@@ -10,6 +10,7 @@ from agentv2.contracts.interview.guidance import (
     ACTION_DESCRIPTIONS,
     STAGE_DESCRIPTIONS,
     STAGE_ALLOWED_ACTIONS,
+    STAGE_TRANSITION_POLICIES,
     allowed_actions_for_stage,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "ACTION_DESCRIPTIONS",
     "STAGE_DESCRIPTIONS",
     "STAGE_ALLOWED_ACTIONS",
+    "STAGE_TRANSITION_POLICIES",
     "allowed_actions_for_stage",
 ]

@@ -13,6 +13,7 @@ from agentv2.contracts.enums import ProblemStage
 from agentv2.contracts.interview.guidance import (
     ACTION_DESCRIPTIONS,
     STAGE_DESCRIPTIONS,
+    STAGE_TRANSITION_POLICIES,
     allowed_actions_for_stage,
 )
 from core.llm.prompts import PromptProvider, PromptValue, PromptVariables, render_prompt
@@ -21,6 +22,11 @@ from agentv2.interviewer.llm_interviewer.prompts import OUTPUT_CONTRACT_PROMPT
 STAGE_CATALOG_LINES = "\n".join(
     f"- {value.value}: {description}"
     for value, description in STAGE_DESCRIPTIONS.items()
+)
+
+STAGE_TRANSITION_CATALOG_LINES = "\n".join(
+    f"- {value.value}: {description}"
+    for value, description in STAGE_TRANSITION_POLICIES.items()
 )
 
 async def render_structured_output_contract(
@@ -56,7 +62,15 @@ async def render_structured_output_contract(
                     key="current_stage_description",
                     value=STAGE_DESCRIPTIONS[stage],
                 ),
+                PromptValue(
+                    key="current_stage_transition_policy",
+                    value=STAGE_TRANSITION_POLICIES[stage],
+                ),
                 PromptValue(key="allowed_actions_for_stage", value=allowed_action_lines),
+                PromptValue(
+                    key="stage_transition_catalog",
+                    value=STAGE_TRANSITION_CATALOG_LINES,
+                ),
                 PromptValue(key="stage_catalog", value=STAGE_CATALOG_LINES),
             )
         ),

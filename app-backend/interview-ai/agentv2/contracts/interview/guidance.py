@@ -125,6 +125,44 @@ STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
 }
 
 
+STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
+    ProblemStage.NOT_YET_STARTED: (
+        "One-time bootstrap stage. Explain the problem, then move to "
+        "CLARIFICATION."
+    ),
+    ProblemStage.PROBLEM_EXPLANATION: (
+        "Stay for additional explanation when needed, or move to "
+        "CLARIFICATION when candidate starts asking requirement questions."
+    ),
+    ProblemStage.CLARIFICATION: (
+        "Stay while ambiguity remains; move to DESIGN once requirements and "
+        "constraints are clearly understood."
+    ),
+    ProblemStage.DESIGN: (
+        "Stay while approach/tradeoffs are incomplete; move to CODING once "
+        "candidate has a coherent plan."
+    ),
+    ProblemStage.CODING: (
+        "Stay during active implementation. Move to DEBUGGING for correctness "
+        "issues, or move to OPTIMIZATION after baseline correctness."
+    ),
+    ProblemStage.DEBUGGING: (
+        "Stay while isolating/fixing failures. Move back to CODING for "
+        "implementation updates, or to OPTIMIZATION when root cause indicates "
+        "structural/performance refinement."
+    ),
+    ProblemStage.OPTIMIZATION: (
+        "Stay while meaningful improvements remain. Move to CODING when "
+        "candidate needs to implement agreed optimization changes, or to "
+        "FINISHED when practical optimization closure is reached."
+    ),
+    ProblemStage.FINISHED: (
+        "Stay for final validation and wrap-up checks. Propose interview end "
+        "when no meaningful technical follow-up remains."
+    ),
+}
+
+
 def allowed_actions_for_stage(stage: ProblemStage) -> tuple[ActionType, ...]:
     """
     Return stage-allowed actions from the typed guidance table.

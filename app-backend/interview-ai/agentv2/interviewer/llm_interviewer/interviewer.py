@@ -5,13 +5,11 @@ import logging
 from datetime import timezone
 
 from agentv2.contracts import (
-    ActionType,
     ActiveProblemDetails,
     ApprovedAction,
     AgentResponse,
     CandidateMessage,
     ChatTurn,
-    GlobalStage,
     ProblemLogGroup,
     InterviewState,
     ProblemStage,
@@ -29,13 +27,19 @@ from core.llm import (
 from core.llm.prompts import (
     PromptProvider,
     RenderedPrompt,
+    PromptSpec,
     PromptValue,
     PromptVariables,
     render_prompt,
 )
 from agentv2.interviewer.llm_interviewer.prompts import (
-    ACTION_PROMPT,
-    OPENING_PROMPT,
+    GLOBAL_PROMPT,
+    STAGE_DESIGN_PROMPT,
+    STAGE_EXECUTION_LOOP_PROMPT,
+    STAGE_FINISHED_PROMPT,
+    STAGE_NOT_YET_STARTED_PROMPT,
+    STAGE_PROBLEM_CLARIFICATION_PROMPT,
+    UNIFIED_USER_PROMPT,
 )
 from agentv2.interviewer.llm_interviewer.output_contract import render_structured_output_contract
 from agentv2.interviewer.llm_interviewer.schema import LLMInterviewerStructuredOutputModel
@@ -124,12 +128,12 @@ class LLMInterviewer(TemplateInterviewer):
         """
         Unified response generation path driven by InterviewState.
 
-        Routing rule:
-        - If active stage is `NOT_YET_STARTED`, use opening-style prompt flow.
-        - Otherwise use action-style prompt flow with approved action binding.
-
-        This keeps generation logic centralized while preserving current
-        external protocol methods.
+        Internally this delegates stage-aware prompt composition to
+        `_select_prompt_render`, which builds a layered prompt from:
+        - global prompt,
+        - stage-group prompt,
+        - output contract,
+        - unified user payload prompt.
         """
         try:
             rendered = await self._select_prompt_render(
@@ -151,7 +155,6 @@ class LLMInterviewer(TemplateInterviewer):
                     state=state,
                     structured=structured,
                     active_problem=active_problem,
-                    is_opening_turn=(candidate_message is None),
                 ),
                 system_hints={"agent_output": structured.to_json()},
             )
@@ -193,40 +196,136 @@ class LLMInterviewer(TemplateInterviewer):
         """
         Select prompt + variables based on InterviewState.
 
-        The approved action is currently not injected into prompt variables.
-        We keep it in the method signature for future policy-aware prompting.
+        Prompt composition structure:
+        - global prompt (stable interviewer behavior),
+        - stage-group prompt (current stage policy),
+        - output contract text (strict JSON + enum constraints),
+        - unified user prompt (turn payload: latest message + histories).
         """
         _ = approved_action #### Dummy approved_action for *NOW*
 
-        if stage == ProblemStage.NOT_YET_STARTED:
-            rendered = await render_prompt(
-                spec=OPENING_PROMPT,
-                variables=await self._opening_prompt_variables(
-                    state=state,
-                    stage=stage,
-                ),
-                provider=self.prompt_provider,
-            )
-
-        ###### TODO:
-        ## Implement more prompt proxying logic according to the Stage types.
-        #################
-        else:
-            rendered = await render_prompt(
-                spec=ACTION_PROMPT,
-                variables=await self._action_prompt_variables(
-                    state=state,
-                    stage=stage,
-                    candidate_message=candidate_message or "",
-                    chat_history=chat_history,
-                ),
-                provider=self.prompt_provider,
-            )
-
+        output_contract = await render_structured_output_contract(
+            provider=self.prompt_provider,
+            scoring_criteria=state.scoring_criterias,
+            stage=stage,
+        )
+        global_render = await render_prompt(
+            spec=GLOBAL_PROMPT,
+            variables=PromptVariables(values=tuple()),
+            provider=self.prompt_provider,
+        )
+        stage_render = await render_prompt(
+            spec=self._stage_prompt_spec(stage),
+            variables=PromptVariables(values=tuple()),
+            provider=self.prompt_provider,
+        )
+        user_render = await render_prompt(
+            spec=UNIFIED_USER_PROMPT,
+            variables=self._unified_user_prompt_variables(
+                state=state,
+                stage=stage,
+                candidate_message=candidate_message or "",
+                chat_history=chat_history,
+            ),
+            provider=self.prompt_provider,
+        )
+        composed = self._compose_rendered_prompt(
+            global_render=global_render,
+            stage_render=stage_render,
+            user_render=user_render,
+            output_contract=output_contract,
+        )
         return self._prepend_problem_context(
-            rendered=rendered,
+            rendered=composed,
             problem_context=self._build_problem_context(active_problem),
         )
+
+    @staticmethod
+    def _stage_prompt_spec(stage: ProblemStage) -> PromptSpec:
+        """
+        Return stage-group prompt spec for the current problem stage.
+
+        Grouping follows product behavior:
+        - one-time bootstrap: NOT_YET_STARTED,
+        - clarification group: PROBLEM_EXPLANATION, CLARIFICATION,
+        - design group: DESIGN,
+        - adaptive execution loop: CODING, DEBUGGING, OPTIMIZATION,
+        - finalization group: FINISHED.
+        """
+        if stage == ProblemStage.NOT_YET_STARTED:
+            return STAGE_NOT_YET_STARTED_PROMPT
+        if stage in (ProblemStage.PROBLEM_EXPLANATION, ProblemStage.CLARIFICATION):
+            return STAGE_PROBLEM_CLARIFICATION_PROMPT
+        if stage == ProblemStage.DESIGN:
+            return STAGE_DESIGN_PROMPT
+        if stage in (ProblemStage.CODING, ProblemStage.DEBUGGING, ProblemStage.OPTIMIZATION):
+            return STAGE_EXECUTION_LOOP_PROMPT
+        return STAGE_FINISHED_PROMPT
+
+    def _unified_user_prompt_variables(
+        self,
+        *,
+        state: InterviewState,
+        stage: ProblemStage,
+        candidate_message: str,
+        chat_history: tuple[ChatTurn, ...],
+    ) -> PromptVariables:
+        """
+        Build user payload variables shared across all stage-group prompts.
+        """
+        problem_history = self._build_problem_history(state)
+        recent_chat_history = self._build_chat_history(chat_history)
+        return PromptVariables(
+            values=(
+                PromptValue(key="stage", value=stage.value),
+                PromptValue(key="candidate_message", value=candidate_message),
+                PromptValue(key="chat_history", value=recent_chat_history),
+                PromptValue(key="problem_history", value=problem_history),
+            )
+        )
+
+    @staticmethod
+    def _compose_rendered_prompt(
+        *,
+        global_render: RenderedPrompt,
+        stage_render: RenderedPrompt,
+        user_render: RenderedPrompt,
+        output_contract: str,
+    ) -> RenderedPrompt:
+        """
+        Compose the final rendered prompt from layered prompt artifacts.
+
+        System prompt:
+        - global behavior,
+        - stage behavior,
+        - strict output contract.
+
+        User prompt:
+        - current turn payload with message + histories.
+        """
+        system_sections = [
+            LLMInterviewer._rendered_to_text(global_render),
+            LLMInterviewer._rendered_to_text(stage_render),
+            output_contract.strip(),
+        ]
+        system_text = "\n\n".join(section for section in system_sections if section)
+        user_text = LLMInterviewer._rendered_to_text(user_render)
+        return RenderedPrompt(system=system_text, user=user_text)
+
+    @staticmethod
+    def _rendered_to_text(rendered: RenderedPrompt) -> str:
+        """
+        Normalize rendered prompt into one text block.
+
+        LangSmith templates may place content in either system or user blocks.
+        We preserve both in deterministic order to avoid silent instruction loss.
+        """
+        chunks: list[str] = []
+        if rendered.system.strip():
+            chunks.append(rendered.system.strip())
+        if rendered.user.strip():
+            chunks.append(rendered.user.strip())
+        return "\n\n".join(chunks)
 
     @staticmethod
     def _structured_generator(generator: TextGenerator) -> StructuredTextGenerator:
@@ -263,68 +362,6 @@ class LLMInterviewer(TemplateInterviewer):
         )
 
         return output
-
-    async def _opening_prompt_variables(
-        self,
-        *,
-        state: InterviewState,
-        stage: ProblemStage,
-    ) -> PromptVariables:
-        """
-        Build prompt variables for opening prompt rendering.
-
-        `output_contract` itself is rendered from a dedicated LangSmith prompt,
-        so contract wording is versioned remotely while enum/criteria values
-        remain injected from typed runtime data.
-        """
-        output_contract = await render_structured_output_contract(
-            provider=self.prompt_provider,
-            scoring_criteria=state.scoring_criterias,
-            stage=stage,
-        )
-        return PromptVariables(
-            values=(
-                PromptValue(
-                    key="stage",
-                    value=stage.value,
-                ),
-                PromptValue(
-                    key="output_contract",
-                    value=output_contract,
-                ),
-            )
-        )
-
-    async def _action_prompt_variables(
-        self,
-        *,
-        state: InterviewState,
-        stage: ProblemStage,
-        candidate_message: str,
-        chat_history: tuple[ChatTurn, ...],
-    ) -> PromptVariables:
-        """
-        Build prompt variables for action-turn structured generation.
-        """
-        output_contract = await render_structured_output_contract(
-            provider=self.prompt_provider,
-            scoring_criteria=state.scoring_criterias,
-            stage=stage,
-        )
-        problem_history = self._build_problem_history(state)
-        recent_chat_history = self._build_chat_history(chat_history)
-        return PromptVariables(
-            values=(
-                PromptValue(key="stage", value=stage.value),
-                PromptValue(key="candidate_message", value=candidate_message),
-                PromptValue(key="chat_history", value=recent_chat_history),
-                PromptValue(key="problem_history", value=problem_history),
-                PromptValue(
-                    key="output_contract",
-                    value=output_contract,
-                ),
-            )
-        )
 
     @staticmethod
     def _build_chat_history(chat_history: tuple[ChatTurn, ...]) -> str:
@@ -495,7 +532,6 @@ class LLMInterviewer(TemplateInterviewer):
         state: InterviewState,
         structured: StructuredAgentOutput,
         active_problem: ActiveProblemDetails | None,
-        is_opening_turn: bool,
     ) -> StageUpdate:
         """
         Build StageUpdate from successful structured output.
