@@ -4,16 +4,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+import logging
+from uuid import uuid4
 
 from agentv2.contracts import (
+    ActionType,
     ActiveProblemDetails,
     AgentResponse,
+    ApprovedAction,
     AuditInputs,
     AuditLogEntry,
     build_initial_interview_state,
     CandidateMessage,
     InterviewState,
+    ProblemLogEntry,
+    ProblemLogGroup,
     ProblemStage,
+    StructuredAgentOutput,
 )
 from agentv2.ports import (
     AuditLogStore,
@@ -26,6 +33,8 @@ from agentv2.ports import (
     SystemClock,
 )
 from agentv2.contracts.context import RoomContext
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -156,16 +165,9 @@ class Orchestrator:
         )
         problem = ActiveProblemDetails.from_room_metadata(context.room_metadata)
 
-        if candidate_message is None:
-            return await self.interviewer.respond(
-                state=state,
-                candidate_message=None,
-                approved_action=None,
-                active_problem=problem,
-                default_opening_line=default_opening_line,
-            )
-
         now = self.clock.now_utc()
+        current_stage = self.active_problem_stage(state)
+        candidate_text = candidate_message.text if candidate_message is not None else ""
 
         ###### TODO:
         ## Update the logic of state_update of InterviewState (log) and AuditLog.
@@ -179,6 +181,7 @@ class Orchestrator:
 
         response = await self.interviewer.respond(
             state=state,
+            current_stage=current_stage,
             candidate_message=candidate_message,
             approved_action=approved_action,
             active_problem=problem,
@@ -188,8 +191,8 @@ class Orchestrator:
         updated_state = self._update_state(
             state=state,
             now=now,
-            candidate_message=candidate_message.text,
-            agent_message=response.speak,
+            response=response,
+            approved_action=approved_action,
         )
 
         audit_entry = AuditLogEntry(
@@ -197,7 +200,7 @@ class Orchestrator:
             workspace_id=workspace_id,
             timestamp_utc=now,
             inputs=AuditInputs(
-                candidate_message=candidate_message.text,
+                candidate_message=candidate_text,
                 intent=intent,
                 active_stage=self.active_problem_stage(state),
                 active_problem_id=state.active_problem_id,
@@ -235,13 +238,118 @@ class Orchestrator:
         *,
         state: InterviewState,
         now: datetime,
-        candidate_message: str,
-        agent_message: str,
+        response: AgentResponse,
+        approved_action: ApprovedAction,
     ) -> InterviewState:
-        """Update elapsed time for the interview state."""
-        _ = (candidate_message, agent_message)
+        """
+        Persist turn outcome back into InterviewState.
+
+        Mapping strategy:
+        - `AgentResponse.stage_update` drives active problem and stage progression.
+        - `AgentResponse.system_hints.agent_output` (structured output) drives
+          reasoning/action when available.
+        - Policy-approved action is the deterministic fallback action source.
+        - A new `ProblemLogEntry` is appended for the active problem every turn.
+        - Per-problem and total elapsed times are incremented consistently.
+        - Global criteria evaluations are intentionally left untouched for now.
+        """
         elapsed_sec = int((now - state.time_started_utc).total_seconds())
-        return replace(state, time_elapsed_sec=elapsed_sec)
+        previous_elapsed = state.time_elapsed_sec or 0
+        elapsed_delta = max(0, elapsed_sec - previous_elapsed)
+
+        structured_output = self._extract_structured_output(response)
+        active_problem_id = (
+            response.stage_update.active_problem_id
+            if response.stage_update is not None
+            else state.active_problem_id
+        )
+
+        logs = dict(state.logs)
+        active_log = logs.get(active_problem_id)
+        if active_log is None:
+            active_log = ProblemLogGroup(
+                time_elapsed_sec=0,
+                last_active_stage=ProblemStage.NOT_YET_STARTED,
+                problem_logs=tuple(),
+            )
+
+        next_stage = self._resolve_next_stage(
+            response=response,
+            structured_output=structured_output,
+            default_stage=active_log.last_active_stage,
+        )
+        action = (
+            structured_output.action
+            if structured_output is not None
+            else approved_action.approved_action
+        )
+        reasoning = (
+            structured_output.reasoning
+            if structured_output is not None
+            else response.log_summary
+        )
+        log_entry = ProblemLogEntry(
+            log_id=uuid4().hex,
+            timestamp_utc=now,
+            reasoning=reasoning,
+            action=action,
+        )
+        logs[active_problem_id] = ProblemLogGroup(
+            time_elapsed_sec=active_log.time_elapsed_sec + elapsed_delta,
+            last_active_stage=next_stage,
+            problem_logs=(*active_log.problem_logs, log_entry),
+        )
+
+        ended_utc = state.time_ended_utc
+        if action == ActionType.END_INTERVIEW:
+            ended_utc = now
+
+        return replace(
+            state,
+            active_problem_id=active_problem_id,
+            logs=logs,
+            time_elapsed_sec=elapsed_sec,
+            time_ended_utc=ended_utc,
+        )
+
+    @staticmethod
+    def _extract_structured_output(response: AgentResponse) -> StructuredAgentOutput | None:
+        """
+        Parse structured output from response hints when available.
+
+        The interviewer attaches the canonical payload at:
+        `response.system_hints["agent_output"]`.
+        """
+        if response.system_hints is None:
+            return None
+        raw = response.system_hints.get("agent_output")
+        if raw is None:
+            return None
+        try:
+            return StructuredAgentOutput.from_json(raw)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _resolve_next_stage(
+        *,
+        response: AgentResponse,
+        structured_output: StructuredAgentOutput | None,
+        default_stage: ProblemStage,
+    ) -> ProblemStage:
+        """
+        Resolve the stage to persist for the active problem.
+
+        Priority:
+        1. `response.stage_update.problem_stage` (transport-facing contract).
+        2. structured output `next_stage_proposal`.
+        3. previously persisted stage.
+        """
+        if response.stage_update is not None:
+            return response.stage_update.problem_stage
+        if structured_output is not None:
+            return structured_output.next_stage_proposal
+        return default_stage
 
     @staticmethod
     def active_problem_stage(state: InterviewState) -> ProblemStage:
