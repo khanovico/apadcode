@@ -16,7 +16,7 @@ from agentv2.contracts import (
 class StaticDecisionProposer:
     def propose(
         self,
-        message: CandidateMessage,
+        message: CandidateMessage | None,
         state: InterviewState,
         intent: IntentResult,
     ) -> Proposal:

@@ -8,6 +8,7 @@ from agentv2.contracts import (
     AgentResponse,
     ApprovedAction,
     CandidateMessage,
+    ProblemLogGroup,
     InterviewState,
     ProblemStage,
 )
@@ -17,48 +18,48 @@ from agentv2.contracts import (
 class TemplateInterviewer:
     async def respond(
         self,
-        message: CandidateMessage,
+        *,
         state: InterviewState,
-        approved_action: ApprovedAction,
+        current_stage: ProblemStage | None,
+        candidate_message: CandidateMessage | None,
+        approved_action: ApprovedAction | None,
+        active_problem: ActiveProblemDetails | None = None,
+        default_opening_line: str | None = None,
     ) -> AgentResponse:
-        _ = (message, state)
+        """
+        Build a deterministic response from interview state + optional turn input. 
+        This is used as fallback for downstream interviewers.
+
+        This single method handles both:
+        - Session start / problem-intro turns (candidate_message=None).
+        - Regular candidate-message turns (candidate_message provided).
+        """
+        _ = candidate_message
+        stage = current_stage if current_stage is not None else self._current_stage(state)
+        if stage == ProblemStage.NOT_YET_STARTED:
+            if active_problem is not None:
+                return AgentResponse(
+                    speak=self._compose_problem_intro(active_problem),
+                    log_summary="opening_problem_intro",
+                )
+            if default_opening_line and default_opening_line.strip():
+                return AgentResponse(
+                    speak=default_opening_line.strip(),
+                    log_summary="opening_default_line",
+                )
+            return AgentResponse(
+                speak="Hello.",
+                log_summary="opening_default_line",
+            )
+        if approved_action is None:
+            return AgentResponse(
+                speak="Okay, keep going.",
+                log_summary="action=none",
+            )
         speak = self._response_for_action(approved_action.approved_action)
         return AgentResponse(
             speak=speak,
             log_summary=f"action={approved_action.approved_action.value}",
-        )
-
-    async def opening_response(
-        self,
-        *,
-        state: InterviewState,
-        stage: ProblemStage,
-        problem: ActiveProblemDetails | None,
-        default_opening_line: str,
-    ) -> AgentResponse:
-        """
-        Build the opening response for a session.
-
-        Inputs:
-        - *state*: current InterviewState (used for active problem id).
-        - *stage*: active problem stage, derived by the orchestrator.
-        - *problem*: parsed active problem details from room metadata.
-        - *default_opening_line*: fallback line when no structured intro is needed.
-
-        Behavior:
-        - If the active problem has not started and metadata is available,
-          produce a concise problem intro + clarification prompt.
-        - Otherwise, return the provided default greeting.
-        """
-        _ = state
-        if stage != ProblemStage.NOT_YET_STARTED or problem is None:
-            return AgentResponse(
-                speak=default_opening_line,
-                log_summary="opening_default_line",
-            )
-        return AgentResponse(
-            speak=self._compose_problem_intro(problem),
-            log_summary="opening_problem_intro",
         )
 
     @staticmethod
@@ -107,3 +108,10 @@ class TemplateInterviewer:
         if len(cleaned) <= limit:
             return cleaned
         return f"{cleaned[: limit - 3].rstrip()}..."
+
+    @staticmethod
+    def _current_stage(state: InterviewState) -> ProblemStage:
+        active_log: ProblemLogGroup | None = state.logs.get(state.active_problem_id)
+        if active_log is None:
+            return ProblemStage.NOT_YET_STARTED
+        return active_log.last_active_stage

@@ -14,30 +14,17 @@ from core.llm.prompts import PromptSpec, PromptVariable
 
 # Opening prompt used once when the session starts.
 # Purpose:
-# - Turn deterministic opening text into a natural spoken opening.
-# - Keep generation anchored to current stage/problem context.
+# - Turn state + active problem context into a natural spoken opening.
+# - Keep generation anchored to current stage and active problem context.
 # - Require JSON-only output that can be validated against contracts.
 OPENING_PROMPT = PromptSpec(
     name="agentv2-opening",
     variables=(
         PromptVariable(
-            key="fallback",
-            description=(
-                "Deterministic opening line to use when model cannot produce "
-                "a valid structured response."
-            ),
-        ),
-        PromptVariable(
             key="stage",
             description=(
-                "Current active problem stage, used to align opening tone and "
-                "the next_stage_proposal."
-            ),
-        ),
-        PromptVariable(
-            key="active_problem_id",
-            description=(
-                "Problem ID currently active in the interview session."
+                "Current active problem stage, used to align output action "
+                "and next_stage_proposal."
             ),
         ),
         PromptVariable(
@@ -52,37 +39,26 @@ OPENING_PROMPT = PromptSpec(
 
 # Action prompt used for every candidate turn after session start.
 # Purpose:
-# - Convert approved action + latest candidate message into structured output.
-# - Keep action selection consistent with policy-approved action.
+# - Convert latest candidate message + active problem context into structured output.
+# - Let model choose action using stage + history + output contract guidance.
 # - Produce JSON payload using the same strict output contract.
 ACTION_PROMPT = PromptSpec(
     name="agentv2-action",
     variables=(
         PromptVariable(
-            key="fallback",
-            description=(
-                "Deterministic response line to use if model cannot produce "
-                "a valid structured response."
-            ),
-        ),
-        PromptVariable(
             key="stage",
             description="Current active problem stage.",
         ),
         PromptVariable(
-            key="active_problem_id",
-            description="Current active problem id in this session.",
-        ),
-        PromptVariable(
-            key="approved_action",
-            description=(
-                "Policy-approved action for this turn. Model must return the "
-                "same action value unless explicit escalation is necessary."
-            ),
-        ),
-        PromptVariable(
             key="candidate_message",
             description="Latest candidate utterance text.",
+        ),
+        PromptVariable(
+            key="problem_history",
+            description=(
+                "Recent reasoning/action history for the currently active "
+                "problem from InterviewState logs."
+            ),
         ),
         PromptVariable(
             key="output_contract",

@@ -10,18 +10,19 @@ from agentv2.contracts import (
     Proposal,
     InterviewState,
     AgentResponse,
+    ProblemStage,
 )
 
 
 class IntentClassifier(Protocol):
-    def classify(self, message: CandidateMessage, state: InterviewState) -> IntentResult:
+    def classify(self, message: CandidateMessage | None, state: InterviewState) -> IntentResult:
         ...
 
 
 class DecisionProposer(Protocol):
     def propose(
         self,
-        message: CandidateMessage,
+        message: CandidateMessage | None,
         state: InterviewState,
         intent: IntentResult,
     ) -> Proposal:
@@ -38,6 +39,7 @@ class Interviewer(Protocol):
         self,
         *,
         state: InterviewState,
+        current_stage: ProblemStage | None,
         candidate_message: CandidateMessage | None,
         approved_action: ApprovedAction | None,
         active_problem: ActiveProblemDetails | None = None,

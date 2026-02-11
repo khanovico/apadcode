@@ -9,10 +9,10 @@ while domain semantics remain in
 `agentv2.contracts.interview.guidance`.
 """
 
-from agentv2.contracts import (
+from agentv2.contracts.enums import ProblemStage
+from agentv2.contracts.interview.guidance import (
     ACTION_DESCRIPTIONS,
     STAGE_DESCRIPTIONS,
-    ProblemStage,
     allowed_actions_for_stage,
 )
 from core.llm.prompts import PromptProvider, PromptValue, PromptVariables, render_prompt

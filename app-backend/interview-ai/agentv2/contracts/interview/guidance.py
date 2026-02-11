@@ -72,7 +72,7 @@ ACTION_DESCRIPTIONS: dict[ActionType, str] = {
 
 STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
     ProblemStage.NOT_YET_STARTED: (
-        ActionType.PROBLEM_EXPLANATION
+        ActionType.PROBLEM_EXPLANATION,
     ),
     ProblemStage.PROBLEM_EXPLANATION: (
         ActionType.PROBLEM_EXPLANATION,
@@ -127,8 +127,9 @@ STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
 
 def allowed_actions_for_stage(stage: ProblemStage) -> tuple[ActionType, ...]:
     """
-    Return action set allowed for a given stage.
+    Return stage-allowed actions from the typed guidance table.
 
-    If stage mapping is missing (defensive fallback), return full action enum.
+    Consistency is owned at definition level (`STAGE_ALLOWED_ACTIONS` type and
+    enum-based constants), not via runtime coercion or guard branches.
     """
-    return STAGE_ALLOWED_ACTIONS.get(stage, tuple(ActionType))
+    return STAGE_ALLOWED_ACTIONS[stage]

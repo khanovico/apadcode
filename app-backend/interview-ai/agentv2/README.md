@@ -133,7 +133,7 @@ Resolved from room metadata in: `integrations/livekit_agentv2/identity.py`
 {
   speak: "...",
   log_summary: "...",
-  stage_update: { global_stage, problem_stage, active_problem_id } | null,
+  stage_update: { problem_stage, active_problem_id } | null,
   system_hints: { ... } | null
 }
 ```

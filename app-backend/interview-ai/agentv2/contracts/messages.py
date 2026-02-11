@@ -6,7 +6,7 @@ from datetime import datetime
 from json import JSONDecodeError
 from typing import Mapping
 
-from agentv2.contracts.enums import ActionType, AgentState, EventType, GlobalStage, ProblemStage, SpeakerRole
+from agentv2.contracts.enums import ActionType, AgentState, EventType, ProblemStage, SpeakerRole
 from agentv2.contracts.json_types import JsonObject, optional_str, require_bool, require_float, require_json_object, require_str
 
 
@@ -35,9 +35,8 @@ class ChatTurn:
 class StageUpdate:
     """
     Structured stage information for UI hints.
-    Includes the global stage, problem stage, and active problem id.
+    Includes problem stage and active problem id for turn-level UI sync.
     """
-    global_stage: GlobalStage
     problem_stage: ProblemStage
     active_problem_id: str
 
@@ -294,7 +293,6 @@ def stage_update_payload(stage_update: StageUpdate | None) -> JsonObject | None:
     if stage_update is None:
         return None
     return {
-        "global_stage": stage_update.global_stage.value,
         "problem_stage": stage_update.problem_stage.value,
         "active_problem_id": stage_update.active_problem_id,
     }

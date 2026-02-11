@@ -45,6 +45,24 @@ class LLMCriteriaEvaluationModel(BaseModel):
         return self
 
 
+class LLMCriteriaEvaluationEntryModel(LLMCriteriaEvaluationModel):
+    """
+    One criteria-evaluation entry for structured LLM output.
+
+    OpenAI structured output is more reliable with explicit arrays of objects
+    than dynamic map keys (`dict[str, ...]`). We therefore model rubric
+    evaluation as a list where each item carries its criterion name.
+    """
+
+    criterion: str = Field(
+        min_length=1,
+        description=(
+            "Scoring criterion key this evaluation refers to. Must match one of "
+            "the configured scoring criteria."
+        ),
+    )
+
+
 class LLMInterviewerStructuredOutputModel(BaseModel):
     """
     Strict schema for LLM interviewer output across AgentV2 turns.
@@ -67,10 +85,12 @@ class LLMInterviewerStructuredOutputModel(BaseModel):
             "and available action taxonomy."
         )
     )
-    criteria_evaluation: dict[str, LLMCriteriaEvaluationModel] = Field(
+    criteria_evaluation: list[LLMCriteriaEvaluationEntryModel] = Field(
+        default_factory=list,
         description=(
-            "Per-criterion evaluation map keyed by scoring criterion name. "
-            "Include all provided criteria keys every turn."
+            "Per-criterion evaluation entries. Include only criteria that can "
+            "be evaluated from current turn context. Each entry's `criterion` "
+            "must be one of the configured scoring criteria."
         )
     )
     should_speak_confidence: float = Field(

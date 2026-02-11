@@ -70,7 +70,14 @@ class LangSmithPromptProvider(PromptProvider):
         if prompt is None:
             prompt = self._pull_prompt(prompt_name)
             await self._set_cached_prompt(prompt_name, prompt)
-        return self._render_prompt(prompt, variables)
+        try:
+            return self._render_prompt(prompt, variables)
+        except KeyError as exc:
+            missing = exc.args[0] if exc.args else "unknown"
+            raise ValueError(
+                f"LangSmith prompt '{prompt_name}' requires missing variable "
+                f"'{missing}'. Provided keys: {sorted(variables.keys())}"
+            ) from exc
 
     async def read_cached_prompt(self, prompt_name: str) -> object | None:
         """
