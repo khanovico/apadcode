@@ -211,6 +211,13 @@ class Orchestrator:
             response=response,
             approved_action=approved_action,
         )
+        self._log_state_switch_status(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            previous_state=state,
+            updated_state=updated_state,
+            has_candidate_message=candidate_message is not None,
+        )
 
         audit_entry = AuditLogEntry(
             session_id=session_id,
@@ -237,6 +244,46 @@ class Orchestrator:
             response=response,
         )
         return response
+
+    def _log_state_switch_status(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        previous_state: InterviewState,
+        updated_state: InterviewState,
+        has_candidate_message: bool,
+    ) -> None:
+        """
+        Emit one concise per-turn log for state switching verification.
+
+        This log is intentionally narrow: only active problem/stage before and
+        after the turn plus whether a switch happened.
+        """
+        prev_problem_id = previous_state.active_problem_id
+        prev_stage = self.active_problem_stage(previous_state)
+        next_problem_id = updated_state.active_problem_id
+        next_stage = self.active_problem_stage(updated_state)
+        problem_switched = prev_problem_id != next_problem_id
+        stage_switched = prev_stage != next_stage
+        turn_kind = "candidate_turn" if has_candidate_message else "system_turn"
+
+        logger.info(
+            (
+                "State switch status kind=%s workspace=%s session=%s "
+                "problem=%s->%s stage=%s->%s "
+                "problem_switched=%s stage_switched=%s"
+            ),
+            turn_kind,
+            workspace_id,
+            session_id,
+            prev_problem_id,
+            next_problem_id,
+            prev_stage.value,
+            next_stage.value,
+            problem_switched,
+            stage_switched,
+        )
 
     async def _load_or_init_state(
         self,
