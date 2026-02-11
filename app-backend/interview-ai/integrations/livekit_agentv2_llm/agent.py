@@ -12,6 +12,7 @@ from agentv2.contracts.context import RoomContext
 from agentv2.interviewer import CodeLogBook
 from agentv2.orchestrator import Orchestrator
 from agentv2.worker.identity import SessionIdentity
+from integrations.livekit_agentv2_llm.turn_coordinator import TurnCoordinator
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ class AgentV2Interviewer(Agent):
         "allow_interruptions",
         "_state_listener_registered",
         "_pending_response",
+        "turn_coordinator",
         "code_log_book",
     )
 
@@ -63,13 +65,20 @@ class AgentV2Interviewer(Agent):
         self.allow_interruptions = allow_interruptions
         self._state_listener_registered = False
         self._pending_response = False
+        self.turn_coordinator = TurnCoordinator(
+            workspace_id=self.identity.workspace_id,
+            session_id=self.identity.session_id,
+        )
 
     async def on_enter(self) -> None:
         """Speak the opening response once when the session starts."""
         self._register_state_listener()
         if not self.opening_line:
             return
-        response = await self._build_opening_response()
+        response = await self.turn_coordinator.run_serial(
+            operation_name="opening_turn",
+            handler=self._build_opening_response,
+        )
         if response and response.speak.strip():
             self._say(response.speak, allow_interruptions=False)
 
@@ -84,7 +93,14 @@ class AgentV2Interviewer(Agent):
             return
         self._pending_response = True
         self._publish_state(AgentState.THINKING)
-        response = await self._handle_message(text)
+
+        async def _run_candidate_turn() -> AgentResponse:
+            return await self._handle_message(text)
+
+        response = await self.turn_coordinator.run_serial(
+            operation_name="candidate_turn",
+            handler=_run_candidate_turn,
+        )
         if not response.speak.strip():
             self._pending_response = False
             self._publish_state(AgentState.LISTENING)
@@ -113,6 +129,7 @@ class AgentV2Interviewer(Agent):
 
     async def _build_opening_response(self) -> AgentResponse | None:
         try:
+            self._publish_state(AgentState.THINKING)
             context = self._current_context()
             self.context = context
             return await self.orchestrator.handle_session_start(
