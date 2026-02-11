@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import time
 
 from livekit.agents import Agent, ChatContext, ChatMessage
 
@@ -17,7 +19,61 @@ from integrations.livekit_agentv2_llm.turn_coordinator import TurnCoordinator
 logger = logging.getLogger(__name__)
 
 DEFAULT_OPENING_LINE = os.getenv("AGENT_OPENING_LINE") or os.getenv("AGENT_GREETING", "Hello")
-DEFAULT_ALLOW_INTERRUPTIONS = os.getenv("AGENT_ALLOW_INTERRUPTIONS", "true").lower() == "true"
+
+
+def _resolve_final_transcript_debounce_seconds() -> float:
+    """
+    Resolve the short post-final-transcript debounce window.
+
+    This debounce is intentionally small and bounded so it coalesces bursty
+    finalized transcript fragments without introducing a fixed wait-based
+    turn gate. LiveKit final user turn callbacks (VAD/STT-driven) remain the
+    primary trigger; debounce only smooths near-simultaneous fragments.
+    """
+    raw = (os.getenv("AGENT_FINAL_TRANSCRIPT_DEBOUNCE_MS") or "300").strip()
+    try:
+        debounce_ms = int(raw)
+    except ValueError:
+        logger.warning(
+            "Invalid AGENT_FINAL_TRANSCRIPT_DEBOUNCE_MS=%s; using default 300ms",
+            raw,
+        )
+        debounce_ms = 300
+    clamped = max(250, min(400, debounce_ms))
+    if clamped != debounce_ms:
+        logger.warning(
+            "Clamped AGENT_FINAL_TRANSCRIPT_DEBOUNCE_MS from %s to %s (allowed range 250-400ms)",
+            debounce_ms,
+            clamped,
+        )
+    return clamped / 1000.0
+
+
+def _resolve_transcript_dedupe_window_seconds() -> float:
+    """
+    Resolve dedupe TTL window for normalized finalized transcript fragments.
+
+    This window suppresses repeated identical finalized fragments emitted by STT
+    within a short interval, reducing redundant cancellation/restart cycles and
+    LLM calls without delaying normal turns.
+    """
+    raw = (os.getenv("AGENT_TRANSCRIPT_DEDUPE_WINDOW_MS") or "1500").strip()
+    try:
+        dedupe_ms = int(raw)
+    except ValueError:
+        logger.warning(
+            "Invalid AGENT_TRANSCRIPT_DEDUPE_WINDOW_MS=%s; using default 1500ms",
+            raw,
+        )
+        dedupe_ms = 1500
+    clamped = max(1000, min(2000, dedupe_ms))
+    if clamped != dedupe_ms:
+        logger.warning(
+            "Clamped AGENT_TRANSCRIPT_DEDUPE_WINDOW_MS from %s to %s (allowed range 1000-2000ms)",
+            dedupe_ms,
+            clamped,
+        )
+    return clamped / 1000.0
 
 
 class AgentV2Interviewer(Agent):
@@ -38,6 +94,15 @@ class AgentV2Interviewer(Agent):
         "_state_listener_registered",
         "_pending_response",
         "turn_coordinator",
+        "_input_revision",
+        "_latest_candidate_text",
+        "_candidate_turn_task",
+        "_pending_candidate_text",
+        "_candidate_fragment_buffer",
+        "_candidate_debounce_task",
+        "_final_transcript_debounce_seconds",
+        "_transcript_dedupe_window_seconds",
+        "_recent_transcript_hashes",
         "code_log_book",
     )
 
@@ -49,7 +114,7 @@ class AgentV2Interviewer(Agent):
         context: RoomContext,
         code_log_book: CodeLogBook | None = None,
         opening_line: str | None = DEFAULT_OPENING_LINE,
-        allow_interruptions: bool = DEFAULT_ALLOW_INTERRUPTIONS,
+        allow_interruptions: bool = True,
     ) -> None:
         super().__init__(
             instructions=(
@@ -69,56 +134,223 @@ class AgentV2Interviewer(Agent):
             workspace_id=self.identity.workspace_id,
             session_id=self.identity.session_id,
         )
+        # Monotonic revision for candidate input stream in this room.
+        # Every finalized user turn increments this revision so we can reject
+        # stale generation results deterministically.
+        self._input_revision = 0
+        self._latest_candidate_text: str | None = None
+        self._candidate_turn_task: asyncio.Task[None] | None = None
+        # Candidate text waiting to be answered. This buffer survives canceled
+        # generations and is cleared only when a response is successfully
+        # scheduled for speech.
+        self._pending_candidate_text: str | None = None
+        self._candidate_fragment_buffer: str | None = None
+        self._candidate_debounce_task: asyncio.Task[None] | None = None
+        self._final_transcript_debounce_seconds = _resolve_final_transcript_debounce_seconds()
+        self._transcript_dedupe_window_seconds = _resolve_transcript_dedupe_window_seconds()
+        self._recent_transcript_hashes: dict[str, float] = {}
 
     async def on_enter(self) -> None:
         """Speak the opening response once when the session starts."""
         self._register_state_listener()
         if not self.opening_line:
             return
-        response = await self.turn_coordinator.run_serial(
-            operation_name="opening_turn",
-            handler=self._build_opening_response,
-        )
-        if response and response.speak.strip():
-            self._say(response.speak, allow_interruptions=False)
+        try:
+            response = await self.turn_coordinator.run_turn(
+                operation_name="opening_turn",
+                handler=self._build_opening_response,
+            )
+        except asyncio.CancelledError:
+            return
+        if response and response.speak.strip() and self._say(
+            response.speak,
+            allow_interruptions=self.allow_interruptions,
+        ):
+            try:
+                await self.orchestrator.append_chat_turns_after_publish(
+                    workspace_id=self.identity.workspace_id,
+                    session_id=self.identity.session_id,
+                    candidate_message=None,
+                    response=response,
+                )
+            except Exception:
+                logger.exception("Failed to persist opening turn after speech schedule")
 
     async def on_user_turn_completed(
         self, turn_ctx: ChatContext, new_message: ChatMessage
     ) -> None:
-        """Handle a finalized user turn and speak the orchestrator response."""
+        """
+        Handle a finalized user turn with latest-wins interruption behavior.
+
+        Design:
+        - Use LiveKit finalized user turn callback as the primary trigger.
+        - Coalesce rapid finalized fragments using a short debounce window.
+        - Keep only one pending candidate text slot (`_latest_candidate_text`).
+        - If a generation is currently in-flight, cancel it so compute budget is
+          redirected to the newest user utterance.
+        - Drive execution from one background loop task so repeated callbacks
+          do not create overlapping turn runners in this room.
+        """
         _ = turn_ctx
         text = new_message.text_content or ""
         text = text.strip()
         if not text:
             return
+        if self._is_duplicate_finalized_transcript_fragment(text):
+            return
+        # Revision is advanced on each finalized callback so any older in-flight
+        # generation becomes stale immediately.
+        self._input_revision += 1
+        revision = self._input_revision
+        merged = (
+            f"{self._candidate_fragment_buffer} {text}".strip()
+            if self._candidate_fragment_buffer
+            else text
+        )
+        self._candidate_fragment_buffer = merged
         self._pending_response = True
         self._publish_state(AgentState.THINKING)
-
-        async def _run_candidate_turn() -> AgentResponse:
-            return await self._handle_message(text)
-
-        response = await self.turn_coordinator.run_serial(
-            operation_name="candidate_turn",
-            handler=_run_candidate_turn,
+        self.turn_coordinator.cancel_inflight_turn(reason="new_candidate_turn")
+        debounce_task = self._candidate_debounce_task
+        if debounce_task is not None and not debounce_task.done():
+            debounce_task.cancel()
+        self._candidate_debounce_task = asyncio.create_task(
+            self._flush_candidate_buffer_after_debounce()
         )
-        if not response.speak.strip():
+
+    async def _flush_candidate_buffer_after_debounce(self) -> None:
+        """
+        Flush merged finalized transcript fragments after a short debounce.
+
+        The debounce window coalesces rapid finalized transcript bursts from STT,
+        then forwards one merged candidate turn into the turn runner.
+        """
+        try:
+            await asyncio.sleep(self._final_transcript_debounce_seconds)
+        except asyncio.CancelledError:
+            return
+        finally:
+            if self._candidate_debounce_task is asyncio.current_task():
+                self._candidate_debounce_task = None
+
+        fragment = (self._candidate_fragment_buffer or "").strip()
+        if not fragment:
+            return
+        revision = self._input_revision
+        self._candidate_fragment_buffer = None
+        merged_pending = (
+            f"{self._pending_candidate_text} {fragment}".strip()
+            if self._pending_candidate_text
+            else fragment
+        )
+        self._pending_candidate_text = merged_pending
+        self._latest_candidate_text = merged_pending
+        if self._candidate_turn_task is None or self._candidate_turn_task.done():
+            self._candidate_turn_task = asyncio.create_task(self._run_candidate_turn_loop())
+
+    def _is_duplicate_finalized_transcript_fragment(self, text: str) -> bool:
+        """
+        Return whether this finalized fragment is a duplicate within TTL window.
+
+        Strategy:
+        - Normalize text to be case-insensitive and whitespace-stable.
+        - Hash normalized text and track last-seen timestamp.
+        - If same hash appears again within dedupe TTL, treat as duplicate.
+        """
+        normalized = " ".join(text.lower().split())
+        if not normalized:
+            return True
+        now = time.monotonic()
+        ttl = self._transcript_dedupe_window_seconds
+        cutoff = now - ttl
+        stale_keys = [key for key, seen_at in self._recent_transcript_hashes.items() if seen_at < cutoff]
+        for key in stale_keys:
+            self._recent_transcript_hashes.pop(key, None)
+        digest = hashlib.sha1(normalized.encode("utf-8")).hexdigest()
+        last_seen_at = self._recent_transcript_hashes.get(digest)
+        self._recent_transcript_hashes[digest] = now
+        return last_seen_at is not None and (now - last_seen_at) <= ttl
+
+    async def _run_candidate_turn_loop(self) -> None:
+        """
+        Process pending candidate turns using latest-wins policy.
+
+        Loop behavior:
+        - Pull current pending text from `_pending_candidate_text`.
+        - Run orchestrator once for that full pending text.
+        - If newer text arrives before response commit, drop stale response and
+          keep pending text for the next attempt.
+        - Clear pending text only after response speech is successfully scheduled.
+        """
+        while True:
+            text = (self._pending_candidate_text or "").strip()
+            if not text:
+                self._latest_candidate_text = None
+                return
+            revision = self._input_revision
+            self._latest_candidate_text = text
+
+            async def _run_candidate_turn() -> AgentResponse:
+                return await self._handle_message(text)
+
+            try:
+                response = await self.turn_coordinator.run_turn(
+                    operation_name=f"candidate_turn_r{revision}",
+                    handler=_run_candidate_turn,
+                )
+            except asyncio.CancelledError:
+                continue
+
+            # Hard stale-result guard:
+            # if newer user input arrived while this generation was running,
+            # never allow this result to publish speech.
+            if revision != self._input_revision:
+                continue
+            if self._candidate_fragment_buffer:
+                continue
+
+            if not response.speak.strip():
+                logger.warning(
+                    "Generated empty response; preserving pending candidate text pending_len=%s",
+                    len(self._pending_candidate_text or ""),
+                )
+                self._pending_response = False
+                self._publish_state(AgentState.LISTENING)
+                return
+            if self._say(response.speak, allow_interruptions=self.allow_interruptions):
+                try:
+                    await self.orchestrator.append_chat_turns_after_publish(
+                        workspace_id=self.identity.workspace_id,
+                        session_id=self.identity.session_id,
+                        candidate_message=CandidateMessage(text=text),
+                        response=response,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Failed to persist accepted candidate turn after speech schedule"
+                    )
+                self._pending_candidate_text = None
+                self._latest_candidate_text = None
+                continue
+
+            logger.error(
+                "Failed to schedule speech; preserving pending candidate text pending_len=%s",
+                len(self._pending_candidate_text or ""),
+            )
+            self._latest_candidate_text = None
             self._pending_response = False
             self._publish_state(AgentState.LISTENING)
             return
-        if not self._say(response.speak, allow_interruptions=self.allow_interruptions):
-            self._pending_response = False
-            self._publish_state(AgentState.LISTENING)
 
     async def _handle_message(self, text: str) -> AgentResponse:
         try:
-            message = CandidateMessage(text=text)
             context = self._current_context()
             self.context = context
             return await self.orchestrator.handle_candidate_message(
                 context=context,
                 session_id=self.identity.session_id,
                 workspace_id=self.identity.workspace_id,
-                message=message,
+                message=CandidateMessage(text=text),
             )
         except Exception:
             logger.exception("Orchestrator failed to handle candidate message")

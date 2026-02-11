@@ -66,7 +66,6 @@ class Orchestrator:
             -> interviewer.respond(...)
             -> state_store.save(...)
             -> audit_store.append(...)
-            -> chat_history_store.append(...)
             -> return AgentResponse
 
     *session_id* and *workspace_id* are the primary correlation IDs for the
@@ -211,13 +210,6 @@ class Orchestrator:
             response=response,
             approved_action=approved_action,
         )
-        self._log_state_switch_status(
-            workspace_id=workspace_id,
-            session_id=session_id,
-            previous_state=state,
-            updated_state=updated_state,
-            has_candidate_message=candidate_message is not None,
-        )
 
         audit_entry = AuditLogEntry(
             session_id=session_id,
@@ -236,53 +228,31 @@ class Orchestrator:
 
         await self.state_store.save(workspace_id, session_id, updated_state)
         await self.audit_store.append(audit_entry)
-        await self._append_chat_turns(
-            workspace_id=workspace_id,
-            session_id=session_id,
-            now=now,
-            candidate_message=candidate_message,
-            response=response,
-        )
         return response
 
-    def _log_state_switch_status(
+    async def append_chat_turns_after_publish(
         self,
         *,
         workspace_id: str,
         session_id: str,
-        previous_state: InterviewState,
-        updated_state: InterviewState,
-        has_candidate_message: bool,
+        candidate_message: CandidateMessage | None,
+        response: AgentResponse,
     ) -> None:
         """
-        Emit one concise per-turn log for state switching verification.
+        Persist chat turns only after response publish/speak succeeds.
 
-        This log is intentionally narrow: only active problem/stage before and
-        after the turn plus whether a switch happened.
+        Why this is separate from `_run_turn_core`:
+        - `_run_turn_core` can produce responses that are later canceled or
+          dropped due to interruption/stale-turn guards.
+        - Chat history should represent committed conversation continuity only,
+          i.e., what was actually accepted for speaking.
         """
-        prev_problem_id = previous_state.active_problem_id
-        prev_stage = self.active_problem_stage(previous_state)
-        next_problem_id = updated_state.active_problem_id
-        next_stage = self.active_problem_stage(updated_state)
-        problem_switched = prev_problem_id != next_problem_id
-        stage_switched = prev_stage != next_stage
-        turn_kind = "candidate_turn" if has_candidate_message else "system_turn"
-
-        logger.info(
-            (
-                "State switch status kind=%s workspace=%s session=%s "
-                "problem=%s->%s stage=%s->%s "
-                "problem_switched=%s stage_switched=%s"
-            ),
-            turn_kind,
-            workspace_id,
-            session_id,
-            prev_problem_id,
-            next_problem_id,
-            prev_stage.value,
-            next_stage.value,
-            problem_switched,
-            stage_switched,
+        await self._append_chat_turns(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            now=self.clock.now_utc(),
+            candidate_message=candidate_message,
+            response=response,
         )
 
     async def _load_or_init_state(

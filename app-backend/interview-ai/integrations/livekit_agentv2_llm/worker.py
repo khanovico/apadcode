@@ -18,7 +18,10 @@ from integrations.livekit_agentv2.identity import RoomMetadataIdentityResolver
 from agentv2.interviewer import CodeLogBook, CodeLogSubscriber
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
  
-from integrations.livekit_agentv2_llm.session import build_default_voice_session
+from integrations.livekit_agentv2_llm.session import (
+    build_default_voice_session,
+    resolve_allow_interruptions,
+)
 from core.rabbitmq.client import RabbitMQClient
 from core.redis import (
     AsyncRedisClient,
@@ -68,7 +71,8 @@ async def _handle_job(ctx: JobContext) -> None:
             logger.error("Failed to resolve session identity; refusing to start")
             return
 
-        session = build_default_voice_session()
+        allow_interruptions = resolve_allow_interruptions()
+        session = build_default_voice_session(allow_interruptions=allow_interruptions)
         redis_client = await _get_redis_client()
         state_store = RedisSessionStateStore(redis_client)
         audit_store = RedisAuditLogStore(redis_client)
@@ -98,6 +102,7 @@ async def _handle_job(ctx: JobContext) -> None:
             identity=identity,
             context=context,
             code_log_book=code_log_book,
+            allow_interruptions=allow_interruptions,
         )
 
         await session.start(agent=agent, room=room)
