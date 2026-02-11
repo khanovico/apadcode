@@ -14,6 +14,7 @@ dependencies = [
     "livekit>=0.11.0",
     "livekit-agents>=0.8.0",
     "livekit-protocol>=0.11.0",
+    "livekit-plugins-cartesia>=0.8.0",
     "livekit-plugins-openai>=0.8.0",
     "livekit-plugins-silero>=0.8.0",
     "pymongo>=4.6.0",
