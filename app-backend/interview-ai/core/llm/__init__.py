@@ -1,6 +1,9 @@
 from core.llm.base import (
     LLMEmptyContentError,
     LLMStructuredOutputError,
+    StructuredStreamDelta,
+    StructuredStreamFinal,
+    StructuredStreamingTextGenerator,
     StructuredTextGenerator,
     TextGenerator,
 )
@@ -11,6 +14,9 @@ __all__ = [
     "LLMEmptyContentError",
     "LLMStructuredOutputError",
     "OpenAITextGenerator",
+    "StructuredStreamDelta",
+    "StructuredStreamFinal",
+    "StructuredStreamingTextGenerator",
     "StructuredTextGenerator",
     "TextGenerator",
     "is_langsmith_enabled",

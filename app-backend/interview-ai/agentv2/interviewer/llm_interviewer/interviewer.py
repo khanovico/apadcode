@@ -21,6 +21,9 @@ from agentv2.interviewer.template import TemplateInterviewer
 from core.llm import (
     LLMEmptyContentError,
     LLMStructuredOutputError,
+    StructuredStreamDelta,
+    StructuredStreamFinal,
+    StructuredStreamingTextGenerator,
     StructuredTextGenerator,
     TextGenerator,
 )
@@ -341,6 +344,21 @@ class LLMInterviewer(TemplateInterviewer):
             return generator  # type: ignore[return-value]
         raise RuntimeError("Configured generator does not support structured output")
 
+    @staticmethod
+    def _structured_streaming_generator(
+        generator: TextGenerator,
+    ) -> StructuredStreamingTextGenerator | None:
+        """
+        Return streaming structured generator when available.
+
+        Streaming is optional at the interface level for compatibility with
+        non-streaming providers; callers can fall back to `generate_structured`.
+        """
+        generate_structured_stream = getattr(generator, "generate_structured_stream", None)
+        if callable(generate_structured_stream):
+            return generator  # type: ignore[return-value]
+        return None
+
     async def _build_structured_output(
         self,
         *,
@@ -351,17 +369,53 @@ class LLMInterviewer(TemplateInterviewer):
         Run structured generation + contract validation.
         """
         structured_generator = self._structured_generator(self.generator)
-        parsed = await structured_generator.generate_structured(
-            system_prompt=rendered.system,
-            user_prompt=rendered.user,
-            response_model=LLMInterviewerStructuredOutputModel,
-        )
+        streaming_generator = self._structured_streaming_generator(self.generator)
+
+        parsed: LLMInterviewerStructuredOutputModel
+        if streaming_generator is not None:
+            parsed = await self._collect_structured_stream_output(
+                streaming_generator=streaming_generator,
+                rendered=rendered,
+            )
+        else:
+            parsed = await structured_generator.generate_structured(
+                system_prompt=rendered.system,
+                user_prompt=rendered.user,
+                response_model=LLMInterviewerStructuredOutputModel,
+            )
         output = self._to_contract_output(
             parsed=parsed,
             expected_criteria=expected_criteria,
         )
 
         return output
+
+    @staticmethod
+    async def _collect_structured_stream_output(
+        *,
+        streaming_generator: StructuredStreamingTextGenerator,
+        rendered: RenderedPrompt,
+    ) -> LLMInterviewerStructuredOutputModel:
+        """
+        Consume a structured stream and return the final parsed payload.
+
+        Delta events are intentionally ignored here for now; this step only
+        switches current setup to the streaming client while preserving existing
+        behavior in upper layers.
+        """
+        final: LLMInterviewerStructuredOutputModel | None = None
+        async for event in streaming_generator.generate_structured_stream(
+            system_prompt=rendered.system,
+            user_prompt=rendered.user,
+            response_model=LLMInterviewerStructuredOutputModel,
+        ):
+            if isinstance(event, StructuredStreamDelta):
+                continue
+            if isinstance(event, StructuredStreamFinal):
+                final = event.parsed
+        if final is None:
+            raise LLMStructuredOutputError("Structured streaming completed without final parsed output")
+        return final
 
     @staticmethod
     def _build_chat_history(chat_history: tuple[ChatTurn, ...]) -> str:

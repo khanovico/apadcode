@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import logging
-from typing import Mapping, Sequence
+from typing import AsyncIterator, Mapping, Sequence
+import uuid
 
 from openai import AsyncOpenAI
 
@@ -11,6 +12,9 @@ from core.llm.base import (
     LLMEmptyContentError,
     LLMStructuredOutputError,
     StructuredModelT,
+    StructuredStreamingTextGenerator,
+    StructuredStreamDelta,
+    StructuredStreamFinal,
     StructuredTextGenerator,
     TextGenerator,
 )
@@ -34,7 +38,7 @@ class OpenAIModelRequestProfile:
 
 
 @dataclass(slots=True)
-class OpenAITextGenerator(TextGenerator, StructuredTextGenerator):
+class OpenAITextGenerator(TextGenerator, StructuredTextGenerator, StructuredStreamingTextGenerator):
     """
     OpenAI Chat Completions-backed text generator.
 
@@ -128,6 +132,86 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator):
         raise LLMStructuredOutputError(
             f"LLM did not return parsed structured output; refusal={refusal}"
         )
+
+    @traceable(name="agentv2.llm.generate_structured_stream")
+    async def generate_structured_stream(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        response_model: type[StructuredModelT],
+    ) -> AsyncIterator[StructuredStreamDelta | StructuredStreamFinal[StructuredModelT]]:
+        """
+        Stream visible text deltas and finish with one parsed structured result.
+
+        This uses a single OpenAI streaming request so callers can start
+        downstream work from deltas while still receiving one strict parsed
+        object at completion.
+        """
+
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
+        request_kwargs = self._build_request_kwargs(messages)
+        request_kwargs["response_format"] = response_model
+
+        call_id = uuid.uuid4().hex[:10]
+        logger.info(
+            "LLM structured stream started model=%s response_model=%s call_id=%s",
+            self.model,
+            response_model.__name__,
+            call_id,
+        )
+        accumulated_text = ""
+        saw_first_delta = False
+        async with self.client.chat.completions.stream(**request_kwargs) as stream:
+            async for event in stream:
+                if getattr(event, "type", None) != "content.delta":
+                    continue
+                delta = getattr(event, "delta", None)
+                if not isinstance(delta, str) or not delta:
+                    continue
+                if not saw_first_delta:
+                    saw_first_delta = True
+                    logger.info(
+                        "LLM structured stream first_delta model=%s call_id=%s",
+                        self.model,
+                        call_id,
+                    )
+                accumulated_text += delta
+                yield StructuredStreamDelta(text=delta)
+
+            completion = await stream.get_final_completion()
+
+        if not completion.choices:
+            raise RuntimeError("LLM returned no choices")
+
+        message = completion.choices[0].message
+        parsed = getattr(message, "parsed", None)
+        if not isinstance(parsed, response_model):
+            refusal = getattr(message, "refusal", None)
+            raise LLMStructuredOutputError(
+                f"LLM did not return parsed structured output; refusal={refusal}"
+            )
+
+        final_text = accumulated_text.strip()
+        if not final_text:
+            fallback_text = self._normalize_content(getattr(message, "content", None))
+            if fallback_text:
+                final_text = fallback_text
+
+        logger.info(
+            (
+                "LLM structured stream completed model=%s response_model=%s "
+                "full_text_len=%s call_id=%s"
+            ),
+            self.model,
+            response_model.__name__,
+            len(final_text),
+            call_id,
+        )
+        yield StructuredStreamFinal(parsed=parsed, full_text=final_text)
 
     def _build_request_kwargs(self, messages: list[dict[str, str]]) -> dict[str, object]:
         """
