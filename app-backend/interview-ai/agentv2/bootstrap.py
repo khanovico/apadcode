@@ -11,11 +11,13 @@ from core.redis import AsyncRedisClient
 from agentv2.orchestrator import Orchestrator
 from agentv2.policy import DefaultPolicyEngine
 from agentv2.proposer import StaticDecisionProposer
-from agentv2.ports import AuditLogStore, SessionStateStore
+from agentv2.ports import AuditLogStore, ChatHistoryStore, SessionStateStore
 from agentv2.storage import (
     InMemoryAuditLogStore,
+    InMemoryChatHistoryStore,
     InMemorySessionStateStore,
     RedisAuditLogStore,
+    RedisChatHistoryStore,
     RedisSessionStateStore,
 )
 
@@ -34,7 +36,13 @@ class OrchestratorFactory:
         )
     )
 
-    def build(self, *, state_store: SessionStateStore, audit_store: AuditLogStore) -> Orchestrator:
+    def build(
+        self,
+        *,
+        state_store: SessionStateStore,
+        audit_store: AuditLogStore,
+        chat_history_store: ChatHistoryStore,
+    ) -> Orchestrator:
         interviewer_type, provider, model = _interviewer_runtime_info(self.interviewer)
         logger.info(
             "Building orchestrator interviewer=%s provider=%s model=%s",
@@ -45,6 +53,7 @@ class OrchestratorFactory:
         return Orchestrator(
             state_store=state_store,
             audit_store=audit_store,
+            chat_history_store=chat_history_store,
             intent_classifier=self.intent_classifier,
             proposer=self.proposer,
             policy_engine=self.policy_engine,
@@ -58,6 +67,7 @@ def build_default_orchestrator(factory: OrchestratorFactory | None = None) -> Or
     return factory.build(
         state_store=InMemorySessionStateStore(),
         audit_store=InMemoryAuditLogStore(),
+        chat_history_store=InMemoryChatHistoryStore(),
     )
 
 
@@ -72,6 +82,7 @@ def build_redis_orchestrator(
     return factory.build(
         state_store=RedisSessionStateStore(redis_client),
         audit_store=RedisAuditLogStore(redis_client),
+        chat_history_store=RedisChatHistoryStore(redis_client),
     )
 
 

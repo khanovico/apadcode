@@ -13,6 +13,7 @@ from agentv2.bootstrap import build_redis_orchestrator, default_interviewer_runt
 from agentv2.contracts import build_initial_interview_state
 from agentv2.contracts.context import RoomContext
 from agentv2.storage import RedisAuditLogStore, RedisSessionStateStore
+from agentv2.storage import RedisChatHistoryStore
 from integrations.livekit_agentv2.identity import RoomMetadataIdentityResolver
 from agentv2.interviewer import CodeLogBook, CodeLogSubscriber
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
@@ -71,6 +72,7 @@ async def _handle_job(ctx: JobContext) -> None:
         redis_client = await _get_redis_client()
         state_store = RedisSessionStateStore(redis_client)
         audit_store = RedisAuditLogStore(redis_client)
+        chat_history_store = RedisChatHistoryStore(redis_client)
 
         await _ensure_initial_interview_state(
             state_store,
@@ -116,8 +118,9 @@ async def _handle_job(ctx: JobContext) -> None:
             try:
                 await state_store.delete(identity.workspace_id, identity.session_id)
                 await audit_store.delete(identity.workspace_id, identity.session_id)
+                await chat_history_store.delete(identity.workspace_id, identity.session_id)
             except Exception:
-                logger.exception("Failed to delete Redis interview state")
+                logger.exception("Failed to delete Redis interview session data")
         ctx.add_shutdown_callback(shutdown_handler)
         await asyncio.Event().wait()
     except Exception:

@@ -3,7 +3,7 @@ from __future__ import annotations
 """Control loop for a single interview session."""
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 from uuid import uuid4
 
@@ -16,14 +16,17 @@ from agentv2.contracts import (
     AuditLogEntry,
     build_initial_interview_state,
     CandidateMessage,
+    ChatTurn,
     InterviewState,
     ProblemLogEntry,
     ProblemLogGroup,
     ProblemStage,
+    SpeakerRole,
     StructuredAgentOutput,
 )
 from agentv2.ports import (
     AuditLogStore,
+    ChatHistoryStore,
     Clock,
     DecisionProposer,
     IntentClassifier,
@@ -56,12 +59,14 @@ class Orchestrator:
 
     Orchestrator flow (single message):
         CandidateMessage
+            -> chat_history_store.get_recent(...)
             -> intent_classifier.classify(...)
             -> proposer.propose(...)
             -> policy_engine.approve(...)
             -> interviewer.respond(...)
             -> state_store.save(...)
             -> audit_store.append(...)
+            -> chat_history_store.append(...)
             -> return AgentResponse
 
     *session_id* and *workspace_id* are the primary correlation IDs for the
@@ -75,6 +80,8 @@ class Orchestrator:
       (workspace_id, session_id); the single source of truth for state.
     - *audit_store*: AuditLogStore - append-only log of each decision, intent,
       proposal, and response for later review and debugging.
+    - *chat_history_store*: ChatHistoryStore - persistent recent dialogue store
+      used for literal candidate/agent conversation context in prompt generation.
     - *intent_classifier*: IntentClassifier - converts the latest candidate
       message into an intent label that drives downstream decisions.
     - *proposer*: DecisionProposer - proposes the next action based on state,
@@ -87,18 +94,22 @@ class Orchestrator:
       for deterministic tests.
     - *default_problem_id*: str - fallback problem ID when initializing a new
       InterviewState with no active problem.
+    - *chat_history_limit*: int - number of recent turns fetched from
+      chat-history storage for each interviewer generation call.
 
     Returns:
     - *AgentResponse* - the final agent response to be published back to the transport.
     """
     state_store: SessionStateStore
     audit_store: AuditLogStore
+    chat_history_store: ChatHistoryStore
     intent_classifier: IntentClassifier
     proposer: DecisionProposer
     policy_engine: PolicyEngine
     interviewer: Interviewer
     clock: Clock = field(default_factory=SystemClock)
     default_problem_id: str = "problem1"
+    chat_history_limit: int = 12
 
     async def handle_candidate_message(
         self,
@@ -168,6 +179,11 @@ class Orchestrator:
         now = self.clock.now_utc()
         current_stage = self.active_problem_stage(state)
         candidate_text = candidate_message.text if candidate_message is not None else ""
+        chat_history = await self.chat_history_store.get_recent(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            limit=self.chat_history_limit,
+        )
 
         ###### TODO:
         ## Update the logic of state_update of InterviewState (log) and AuditLog.
@@ -182,6 +198,7 @@ class Orchestrator:
         response = await self.interviewer.respond(
             state=state,
             current_stage=current_stage,
+            chat_history=chat_history,
             candidate_message=candidate_message,
             approved_action=approved_action,
             active_problem=problem,
@@ -212,6 +229,13 @@ class Orchestrator:
 
         await self.state_store.save(workspace_id, session_id, updated_state)
         await self.audit_store.append(audit_entry)
+        await self._append_chat_turns(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            now=now,
+            candidate_message=candidate_message,
+            response=response,
+        )
         return response
 
     async def _load_or_init_state(
@@ -363,3 +387,55 @@ class Orchestrator:
         if active_log is None:
             return ProblemStage.NOT_YET_STARTED
         return active_log.last_active_stage
+
+    async def _append_chat_turns(
+        self,
+        *,
+        workspace_id: str,
+        session_id: str,
+        now: datetime,
+        candidate_message: CandidateMessage | None,
+        response: AgentResponse,
+    ) -> None:
+        """
+        Persist candidate/agent chat turns for prompt-time conversational context.
+
+        This store is intentionally separate from InterviewState logs:
+        - InterviewState logs capture reasoning/action trail.
+        - Chat history captures literal dialogue continuity.
+        """
+        try:
+            if candidate_message is not None and candidate_message.text.strip():
+                await self.chat_history_store.append(
+                    workspace_id=workspace_id,
+                    session_id=session_id,
+                    turn=ChatTurn(
+                        speaker=SpeakerRole.CANDIDATE,
+                        text=candidate_message.text.strip(),
+                        timestamp_utc=self._normalize_timestamp(candidate_message.timestamp_utc, now),
+                    ),
+                )
+            if response.speak.strip():
+                await self.chat_history_store.append(
+                    workspace_id=workspace_id,
+                    session_id=session_id,
+                    turn=ChatTurn(
+                        speaker=SpeakerRole.AGENT,
+                        text=response.speak.strip(),
+                        timestamp_utc=now.astimezone(timezone.utc),
+                    ),
+                )
+        except Exception:
+            logger.exception(
+                "Failed to persist chat turns workspace=%s session=%s",
+                workspace_id,
+                session_id,
+            )
+
+    @staticmethod
+    def _normalize_timestamp(value: datetime | None, fallback: datetime) -> datetime:
+        if value is None:
+            return fallback.astimezone(timezone.utc)
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)

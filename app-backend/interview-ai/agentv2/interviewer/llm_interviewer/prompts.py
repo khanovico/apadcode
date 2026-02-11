@@ -54,6 +54,13 @@ ACTION_PROMPT = PromptSpec(
             description="Latest candidate utterance text.",
         ),
         PromptVariable(
+            key="chat_history",
+            description=(
+                "Recent literal chat turns between candidate and agent "
+                "(latest N turns) for conversational continuity."
+            ),
+        ),
+        PromptVariable(
             key="problem_history",
             description=(
                 "Recent reasoning/action history for the currently active "

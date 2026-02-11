@@ -8,6 +8,7 @@ from agentv2.contracts import (
     AgentResponse,
     ApprovedAction,
     CandidateMessage,
+    ChatTurn,
     ProblemLogGroup,
     InterviewState,
     ProblemStage,
@@ -21,6 +22,7 @@ class TemplateInterviewer:
         *,
         state: InterviewState,
         current_stage: ProblemStage | None,
+        chat_history: tuple[ChatTurn, ...] | None,
         candidate_message: CandidateMessage | None,
         approved_action: ApprovedAction | None,
         active_problem: ActiveProblemDetails | None = None,
@@ -33,8 +35,13 @@ class TemplateInterviewer:
         This single method handles both:
         - Session start / problem-intro turns (candidate_message=None).
         - Regular candidate-message turns (candidate_message provided).
+
+        `chat_history` is accepted for interface consistency with richer
+        interviewer implementations. The deterministic template fallback does
+        not currently depend on dialogue history.
         """
         _ = candidate_message
+        _ = chat_history
         stage = current_stage if current_stage is not None else self._current_stage(state)
         if stage == ProblemStage.NOT_YET_STARTED:
             if active_problem is not None:

@@ -10,6 +10,7 @@ from agentv2.contracts import (
     ApprovedAction,
     AgentResponse,
     CandidateMessage,
+    ChatTurn,
     GlobalStage,
     ProblemLogGroup,
     InterviewState,
@@ -72,6 +73,7 @@ class LLMInterviewer(TemplateInterviewer):
         *,
         state: InterviewState,
         current_stage: ProblemStage | None,
+        chat_history: tuple[ChatTurn, ...] | None,
         candidate_message: CandidateMessage | None,
         approved_action: ApprovedAction | None,
         active_problem: ActiveProblemDetails | None = None,
@@ -83,10 +85,15 @@ class LLMInterviewer(TemplateInterviewer):
         One method handles:
         - session start / problem intro (candidate_message=None),
         - regular candidate turns (candidate_message present).
+
+        The call also receives `chat_history` from Redis-backed storage so the
+        model can preserve literal conversational continuity in addition to the
+        structured per-problem reasoning log history.
         """
         base = await super(LLMInterviewer, self).respond(
             state=state,
             current_stage=current_stage,
+            chat_history=chat_history,
             candidate_message=candidate_message,
             approved_action=approved_action,
             active_problem=active_problem,
@@ -97,6 +104,7 @@ class LLMInterviewer(TemplateInterviewer):
             state=state,
             stage=stage,
             fallback=base,
+            chat_history=chat_history or tuple(),
             candidate_message=candidate_message.text if candidate_message else None,
             approved_action=approved_action,
             active_problem=active_problem,
@@ -108,6 +116,7 @@ class LLMInterviewer(TemplateInterviewer):
         state: InterviewState,
         stage: ProblemStage,
         fallback: AgentResponse,
+        chat_history: tuple[ChatTurn, ...],
         candidate_message: str | None,
         approved_action: ApprovedAction | None,
         active_problem: ActiveProblemDetails | None,
@@ -126,6 +135,7 @@ class LLMInterviewer(TemplateInterviewer):
             rendered = await self._select_prompt_render(
                 state=state,
                 stage=stage,
+                chat_history=chat_history,
                 candidate_message=candidate_message,
                 approved_action=approved_action,
                 active_problem=active_problem,
@@ -175,6 +185,7 @@ class LLMInterviewer(TemplateInterviewer):
         *,
         state: InterviewState,
         stage: ProblemStage,
+        chat_history: tuple[ChatTurn, ...],
         candidate_message: str | None,
         approved_action: ApprovedAction | None,
         active_problem: ActiveProblemDetails | None,
@@ -206,7 +217,8 @@ class LLMInterviewer(TemplateInterviewer):
                 variables=await self._action_prompt_variables(
                     state=state,
                     stage=stage,
-                    candidate_message=candidate_message,
+                    candidate_message=candidate_message or "",
+                    chat_history=chat_history,
                 ),
                 provider=self.prompt_provider,
             )
@@ -289,6 +301,7 @@ class LLMInterviewer(TemplateInterviewer):
         state: InterviewState,
         stage: ProblemStage,
         candidate_message: str,
+        chat_history: tuple[ChatTurn, ...],
     ) -> PromptVariables:
         """
         Build prompt variables for action-turn structured generation.
@@ -299,10 +312,12 @@ class LLMInterviewer(TemplateInterviewer):
             stage=stage,
         )
         problem_history = self._build_problem_history(state)
+        recent_chat_history = self._build_chat_history(chat_history)
         return PromptVariables(
             values=(
                 PromptValue(key="stage", value=stage.value),
                 PromptValue(key="candidate_message", value=candidate_message),
+                PromptValue(key="chat_history", value=recent_chat_history),
                 PromptValue(key="problem_history", value=problem_history),
                 PromptValue(
                     key="output_contract",
@@ -310,6 +325,26 @@ class LLMInterviewer(TemplateInterviewer):
                 ),
             )
         )
+
+    @staticmethod
+    def _build_chat_history(chat_history: tuple[ChatTurn, ...]) -> str:
+        """
+        Build compact latest-N chat transcript text for prompt continuity.
+
+        This history is complementary to problem logs:
+        - chat_history: literal dialogue continuity.
+        - problem_history: reasoning/action continuity.
+
+        The tuple is already bounded upstream by orchestrator-level
+        `chat_history_limit`, so this method only formats the provided turns.
+        """
+        if not chat_history:
+            return "No recent chat turns."
+        lines: list[str] = []
+        for turn in chat_history:
+            timestamp = turn.timestamp_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+            lines.append(f"- ts={timestamp} speaker={turn.speaker.value} text={turn.text}")
+        return "\n".join(lines)
 
     @staticmethod
     def _prepend_problem_context(
