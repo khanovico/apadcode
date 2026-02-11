@@ -18,7 +18,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "names",
         nargs="*",
-        help="Optional prompt names (e.g. agentv2-opening agentv2-action)",
+        help="Optional prompt names (e.g. agentv2-global agentv2-user-template)",
     )
     return parser
 

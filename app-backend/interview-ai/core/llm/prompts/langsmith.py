@@ -55,7 +55,7 @@ class LangSmithPromptProvider(PromptProvider):
         Pull and render a prompt from LangSmith.
 
         Args:
-        - prompt_name: LangSmith prompt identifier (e.g. `agentv2-action`).
+        - prompt_name: LangSmith prompt identifier (e.g. `agentv2-global`).
         - variables: runtime variables injected into the prompt template.
 
         Returns:

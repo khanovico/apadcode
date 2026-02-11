@@ -1,49 +1,74 @@
 """
 Prompt definitions for the LLM interviewer.
 
-Each prompt definition is a structured contract that includes:
-- A LangSmith prompt name.
-- The required variables and their descriptions.
-
-Keeping these definitions centralized ensures prompt IDs and variable
-contracts stay consistent across the agent logic.
+This module defines the prompt contract used by the state-driven prompt
+composition pipeline:
+- global prompt (always-on behavior/identity),
+- stage-group prompt (behavior by current stage family),
+- output contract prompt (strict JSON schema instruction),
+- unified user prompt template (turn payload).
 """
 
 from core.llm.prompts import PromptSpec, PromptVariable
 
 
-# Opening prompt used once when the session starts.
-# Purpose:
-# - Turn state + active problem context into a natural spoken opening.
-# - Keep generation anchored to current stage and active problem context.
-# - Require JSON-only output that can be validated against contracts.
-OPENING_PROMPT = PromptSpec(
-    name="agentv2-opening",
+GLOBAL_PROMPT = PromptSpec(
+    name="agentv2-global",
+    variables=tuple(),
+)
+
+STAGE_NOT_YET_STARTED_PROMPT = PromptSpec(
+    name="agentv2-stage-not-yet-started",
     variables=(
         PromptVariable(
             key="stage",
-            description=(
-                "Current active problem stage, used to align output action "
-                "and next_stage_proposal."
-            ),
-        ),
-        PromptVariable(
-            key="output_contract",
-            description=(
-                "Strict JSON schema and enum constraints for structured "
-                "agent output; must be followed exactly."
-            ),
+            description="Current active problem stage.",
         ),
     ),
 )
 
-# Action prompt used for every candidate turn after session start.
-# Purpose:
-# - Convert latest candidate message + active problem context into structured output.
-# - Let model choose action using stage + history + output contract guidance.
-# - Produce JSON payload using the same strict output contract.
-ACTION_PROMPT = PromptSpec(
-    name="agentv2-action",
+STAGE_PROBLEM_CLARIFICATION_PROMPT = PromptSpec(
+    name="agentv2-stage-problem-clarification",
+    variables=(
+        PromptVariable(
+            key="stage",
+            description="Current active problem stage.",
+        ),
+    ),
+)
+
+STAGE_DESIGN_PROMPT = PromptSpec(
+    name="agentv2-stage-design",
+    variables=(
+        PromptVariable(
+            key="stage",
+            description="Current active problem stage.",
+        ),
+    ),
+)
+
+STAGE_EXECUTION_LOOP_PROMPT = PromptSpec(
+    name="agentv2-stage-execution-loop",
+    variables=(
+        PromptVariable(
+            key="stage",
+            description="Current active problem stage.",
+        ),
+    ),
+)
+
+STAGE_FINISHED_PROMPT = PromptSpec(
+    name="agentv2-stage-finished",
+    variables=(
+        PromptVariable(
+            key="stage",
+            description="Current active problem stage.",
+        ),
+    ),
+)
+
+UNIFIED_USER_PROMPT = PromptSpec(
+    name="agentv2-user-template",
     variables=(
         PromptVariable(
             key="stage",
@@ -67,18 +92,9 @@ ACTION_PROMPT = PromptSpec(
                 "problem from InterviewState logs."
             ),
         ),
-        PromptVariable(
-            key="output_contract",
-            description="Strict JSON output contract and stage/action guidance.",
-        ),
     ),
 )
 
-# Output-contract prompt used to generate the strict structured-output
-# instruction text that is injected into OPENING_PROMPT and ACTION_PROMPT.
-# Purpose:
-# - Keep output-format wording versioned in LangSmith.
-# - Preserve runtime substitution of typed stage/action/criteria data.
 OUTPUT_CONTRACT_PROMPT = PromptSpec(
     name="agentv2-output-contract",
     variables=(

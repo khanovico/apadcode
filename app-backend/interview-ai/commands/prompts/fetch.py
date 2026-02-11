@@ -63,7 +63,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "pulls from LangSmith without writing to Redis."
         ),
     )
-    parser.add_argument("name", type=str, help="Prompt name (e.g. agentv2-opening)")
+    parser.add_argument("name", type=str, help="Prompt name (e.g. agentv2-global)")
     return parser
 
 

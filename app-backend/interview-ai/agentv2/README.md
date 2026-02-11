@@ -228,14 +228,29 @@ LANGCHAIN_ENDPOINT=https://api.smith.langchain.com
 
 LangSmith prompt expectations:
 - Prompt names are defined in `agentv2/interviewer/llm_interviewer/prompts.py`.
-- `agentv2-action` prompt variables:
-  - `action`
-  - `candidate_message`
-  - `active_problem_id`
-- `agentv2-opening` prompt variables:
-  - `fallback`
+- `agentv2-global` variables:
+  - none
+- `agentv2-stage-not-yet-started` variables:
   - `stage`
-  - `active_problem_id`
+- `agentv2-stage-problem-clarification` variables:
+  - `stage`
+- `agentv2-stage-design` variables:
+  - `stage`
+- `agentv2-stage-execution-loop` variables:
+  - `stage`
+- `agentv2-stage-finished` variables:
+  - `stage`
+- `agentv2-user-template` variables:
+  - `stage`
+  - `candidate_message`
+  - `chat_history`
+  - `problem_history`
+- `agentv2-output-contract` variables:
+  - `scoring_criteria_keys`
+  - `current_stage`
+  - `current_stage_description`
+  - `allowed_actions_for_stage`
+  - `stage_catalog`
 
 Prompts should return either a system/user pair or a messages list so
 `LangSmithPromptProvider` can extract the system and user prompts.
