@@ -17,7 +17,6 @@ from core.llm.base import (
 from core.llm.langsmith import traceable, wrap_openai_client
 
 logger = logging.getLogger(__name__)
-STRICT_MODEL_MIN_COMPLETION_TOKENS = 512
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,7 +44,10 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator):
 
     model: str = field(default_factory=lambda: EnvParser.str("AGENT_LLM_MODEL", "gpt-4o"))
     temperature: float = field(default_factory=lambda: EnvParser.float("AGENT_LLM_TEMPERATURE", 0.2))
-    max_tokens: int = field(default_factory=lambda: EnvParser.int("AGENT_LLM_MAX_TOKENS", 220))
+    max_tokens: int = field(default_factory=lambda: EnvParser.int("AGENT_LLM_MAX_TOKENS", 4096))
+    min_completion_tokens: int = field(
+        default_factory=lambda: EnvParser.int("MODEL_MIN_COMPLETION_TOKENS", 4096)
+    )
     client: AsyncOpenAI = field(default_factory=AsyncOpenAI)
 
     @property
@@ -57,10 +59,15 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator):
         self.client = wrap_openai_client(self.client)
         profile = self._request_profile(self.model)
         logger.info(
-            "Text generator initialized provider=%s model=%s profile=%s",
+            (
+                "Text generator initialized provider=%s model=%s profile=%s "
+                "max_tokens=%s min_completion_tokens=%s"
+            ),
             self.provider,
             self.model,
             profile.name,
+            self.max_tokens,
+            self.min_completion_tokens,
         )
 
     @traceable(name="agentv2.llm.generate")
@@ -144,7 +151,7 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator):
             # Use a safer minimum for these families.
             kwargs["max_completion_tokens"] = max(
                 self.max_tokens,
-                STRICT_MODEL_MIN_COMPLETION_TOKENS,
+                self.min_completion_tokens,
             )
         else:
             kwargs["max_tokens"] = self.max_tokens
