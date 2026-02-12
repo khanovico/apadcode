@@ -189,6 +189,54 @@ textarea.input {
   color: var(--text-muted);
 }
 
+.helper.helper-error {
+  color: var(--danger-strong);
+}
+
+.helper.helper-success {
+  color: var(--success-strong);
+}
+
+.verification-send-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.verification-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: -2px;
+}
+
+.verification-code-inputs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.verification-code-input {
+  width: 40px;
+  height: 44px;
+  border: 1px solid var(--border-soft);
+  background: var(--input-bg);
+  color: var(--text-primary);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 700;
+  text-transform: uppercase;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.verification-code-input:focus {
+  outline: none;
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+}
+
 .star-rating {
   color: var(--rating-star);
   display: inline-block;
@@ -1040,6 +1088,48 @@ textarea.input:disabled,
 
 .table-actions .button {
   white-space: nowrap;
+}
+
+.button.icon-only.table-action-icon {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 4px;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--text-secondary) !important;
+  transition: transform 0.12s ease, border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.table-actions .button.icon-only.table-action-icon:hover:not(:disabled) {
+  background: var(--pill-bg) !important;
+  border-color: var(--border-soft) !important;
+  color: var(--text-primary) !important;
+  transform: translateY(-1px);
+}
+
+.table-actions .button.icon-only.table-action-icon:active:not(:disabled) {
+  background: var(--accent-ghost) !important;
+  border-color: var(--accent-strong) !important;
+  transform: scale(0.95);
+}
+
+.table-actions .button.icon-only.table-action-icon:focus-visible {
+  outline: none;
+  background: var(--pill-bg) !important;
+  border-color: var(--accent-strong) !important;
+  box-shadow: 0 0 0 2px var(--accent-ghost);
+}
+
+.button.icon-only.table-action-icon .icon,
+.button.icon-only.table-action-icon .icon svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.14s ease;
+}
+
+.table-actions .button.icon-only.table-action-icon:hover:not(:disabled) .icon,
+.table-actions .button.icon-only.table-action-icon:hover:not(:disabled) .icon svg {
+  transform: scale(1.08);
 }
 
 .data-table th {

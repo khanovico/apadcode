@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import { PaginatedProblems, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import { workspaceApi, type PaginatedProblems, type Problem, type WorkspaceMembership } from '@modules/workspaces/api'
 import Button from '@ui/components/Button'
 import Checkbox from '@ui/components/Checkbox'
+import Icon from '@ui/components/Icon'
+import IconButton from '@ui/components/IconButton'
 import Pagination from '@ui/components/Pagination'
-import Table, { Column } from '@ui/components/table'
+import Table, { type Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 import { useToast } from '@ui/components/ToastContext'
 
@@ -24,6 +26,8 @@ const ProblemsListPage = () => {
   const [sortKey, setSortKey] = useState<'title' | 'updatedAt'>('updatedAt')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [showLatest, setShowLatest] = useState(true)
+  const [publishingProblemId, setPublishingProblemId] = useState<string | null>(null)
+  const [reloadTick, setReloadTick] = useState(0)
   const { push } = useToast()
 
   useEffect(() => {
@@ -44,9 +48,24 @@ const ProblemsListPage = () => {
         push(msg, 'error')
       })
       .finally(() => setLoading(false))
-  }, [workspace.workspaceId, page, search, difficultyFilters, statusFilters, sortKey, sortDir, showLatest])
+  }, [workspace.workspaceId, page, search, difficultyFilters, statusFilters, sortKey, sortDir, showLatest, reloadTick])
 
-  const columns: Column<any>[] = [
+  const handlePublish = async (problemId: string) => {
+    if (!workspace.workspaceId) return
+    setPublishingProblemId(problemId)
+    try {
+      await workspaceApi.publishProblem(workspace.workspaceId, problemId)
+      push('Problem published', 'success')
+      setReloadTick((tick) => tick + 1)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to publish problem'
+      push(msg, 'error')
+    } finally {
+      setPublishingProblemId((current) => (current === problemId ? null : current))
+    }
+  }
+
+  const columns: Column<Problem>[] = [
     {
       key: 'title',
       label: 'Title',
@@ -83,6 +102,27 @@ const ProblemsListPage = () => {
       label: 'Updated',
       sortable: true,
       render: (row) => new Date(row.updatedAt * 1000).toLocaleDateString(),
+    },
+    {
+      key: 'actions',
+      label: 'Actions',
+      align: 'right',
+      width: '84px',
+      render: (row) =>
+        row.status === 'draft' ? (
+          <span className="table-actions" onClick={(event) => event.stopPropagation()}>
+            <IconButton
+              icon={<Icon name="play" />}
+              variant="ghost"
+              className="icon-button-plain table-action-icon"
+              disabled={Boolean(publishingProblemId)}
+              label={publishingProblemId === row.id ? 'Publishing draft' : 'Publish draft'}
+              onClick={() => {
+                void handlePublish(row.id)
+              }}
+            />
+          </span>
+        ) : null,
     },
   ]
 

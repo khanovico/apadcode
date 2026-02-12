@@ -36,6 +36,7 @@ const TestsListPage = () => {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [pendingDelete, setPendingDelete] = useState<TestTemplate | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [publishingTestId, setPublishingTestId] = useState<string | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const { push } = useToast()
   const canEdit = useMemo(() => hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT), [workspace.role])
@@ -85,6 +86,34 @@ const TestsListPage = () => {
     return new Map((config?.tracks || []).map((track) => [track.id, track.name]))
   }, [config])
 
+  const handlePublish = async (test: TestTemplate) => {
+    if (!workspace.workspaceId) return
+    setPublishingTestId(test.id)
+    try {
+      await workspaceApi.saveTest(workspace.workspaceId, {
+        id: test.id,
+        name: test.name,
+        description: test.description,
+        tags: test.tags,
+        track: test.track,
+        status: 'public',
+        problemIds: test.problemIds,
+        aiVoice: test.aiVoice,
+        instructions: test.instructions,
+        scoringAgenda: test.scoringAgenda,
+        scoringCriteria: test.scoringCriteria,
+        allowInterviewerResults: test.allowInterviewerResults,
+      })
+      toastRef.current('Test published', 'success')
+      setRefreshTick((tick) => tick + 1)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to publish test'
+      toastRef.current(msg, 'error')
+    } finally {
+      setPublishingTestId((current) => (current === test.id ? null : current))
+    }
+  }
+
   const columns: Column<TestTemplate>[] = [
     { key: 'name', label: 'Name', sortable: true },
     {
@@ -132,12 +161,24 @@ const TestsListPage = () => {
       align: 'right',
       render: (row) => (
         <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+          {canEdit && row.status !== 'public' ? (
+            <IconButton
+              icon={<Icon name="play" />}
+              label={publishingTestId === row.id ? 'Publishing test' : 'Publish test'}
+              variant="ghost"
+              className="icon-button-plain table-action-icon"
+              disabled={Boolean(publishingTestId)}
+              onClick={() => {
+                void handlePublish(row)
+              }}
+            />
+          ) : null}
           {canManage ? (
             <IconButton
               icon={<Icon name="invite" />}
               label="Invite to test"
               variant="ghost"
-              className="icon-button-plain"
+              className="icon-button-plain table-action-icon"
               onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceId, row.id))}
             />
           ) : null}
@@ -146,7 +187,7 @@ const TestsListPage = () => {
               icon={<Icon name="trash" />}
               label="Delete test"
               variant="ghost"
-              className="icon-button-plain"
+              className="icon-button-plain table-action-icon"
               onClick={() => setPendingDelete(row)}
             />
           ) : null}
