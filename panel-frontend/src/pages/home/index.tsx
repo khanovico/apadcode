@@ -4,6 +4,7 @@ import { getCandidateInvite, getCandidateInviteTest, joinCandidateInvite, joinSe
 import { useMediaPermissions } from '../../hooks';
 import { InviteError, PermissionStatus } from '../../components';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
+import { NoInviteState } from './no-invite-state';
 
 export const HomePage = () => {
   const navigate = useNavigate();
@@ -95,11 +96,7 @@ export const HomePage = () => {
   };
 
   if (!inviteCode) {
-    return (
-      <InviteError
-        message="This page requires a valid invite link. Please open the link you received."
-      />
-    );
+    return <NoInviteState />;
   }
 
   if (!inviteLoading && !invite) {
