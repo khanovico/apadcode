@@ -9,6 +9,7 @@ type Props = {
   filledLanguages: string[]
   onLanguageChange: (value: string) => void
   onCodeChange: (value: string) => void
+  onRemoveLanguage: (value: string) => void
 }
 
 const ProblemLanguagesSection = ({
@@ -19,8 +20,16 @@ const ProblemLanguagesSection = ({
   filledLanguages,
   onLanguageChange,
   onCodeChange,
+  onRemoveLanguage,
 }: Props) => {
+  const filledLanguageSet = new Set(filledLanguages)
   const labelByValue = new Map(languageOptions.map((option) => [option.value, option.label]))
+  const dropdownOptions = languageOptions.map((option) => ({
+    label: option.label,
+    metaLabel: filledLanguageSet.has(option.value) ? 'Added' : undefined,
+    metaClassName: 'chip subtle',
+    value: option.value,
+  }))
 
   return (
     <section className="problem-language-section">
@@ -35,7 +44,7 @@ const ProblemLanguagesSection = ({
           <span>Language</span>
           <Dropdown
             value={activeLanguage}
-            options={languageOptions.map((option) => ({ label: option.label, value: option.value }))}
+            options={dropdownOptions}
             onChange={onLanguageChange}
             disabled={isReadOnly}
             closeOnSelect
@@ -58,6 +67,15 @@ const ProblemLanguagesSection = ({
           filledLanguages.map((lang) => (
             <span key={lang} className="chip subtle">
               {labelByValue.get(lang) || lang}
+              <button
+                className="tag-remove"
+                type="button"
+                onClick={() => onRemoveLanguage(lang)}
+                disabled={isReadOnly}
+                aria-label={`Remove ${labelByValue.get(lang) || lang} starter code`}
+              >
+                ×
+              </button>
             </span>
           ))
         ) : (

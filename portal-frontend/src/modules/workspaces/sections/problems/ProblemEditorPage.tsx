@@ -315,6 +315,7 @@ const ProblemEditorPage = () => {
             filledLanguages={filledLanguages}
             onLanguageChange={setActiveLanguage}
             onCodeChange={(value) => setLanguageCode(activeLanguage, value)}
+            onRemoveLanguage={(language) => setLanguageCode(language, '')}
           />
 
           <SamplesEditor samples={samples} onAdd={addSample} onRemove={removeSample} onChange={updateSample} />
