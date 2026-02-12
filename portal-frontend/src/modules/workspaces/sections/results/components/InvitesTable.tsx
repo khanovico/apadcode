@@ -4,6 +4,7 @@ import { PERMISSIONS } from '@consts/permissions'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import { workspaceApi, type CandidateInvite, type PaginatedCandidateInvites, type WorkspaceMembership } from '@modules/workspaces/api'
 import { hasPermission } from '@modules/workspaces/permissions'
+import Button from '@ui/components/Button'
 import ConfirmDialog from '@ui/components/ConfirmDialog'
 import Icon from '@ui/components/Icon'
 import IconButton from '@ui/components/IconButton'
@@ -18,6 +19,7 @@ type Props = {
   workspaceId: string
   testId: string
   testName?: string
+  testStatus: 'draft' | 'public'
   initialState?: InvitesTableState
   workspace: WorkspaceMembership
 }
@@ -42,7 +44,7 @@ export type InvitesTableState = {
   data: PaginatedCandidateInvites | null
 }
 
-const InvitesTable = ({ workspaceId, testId, testName, initialState, workspace }: Props) => {
+const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState, workspace }: Props) => {
   const hydratedState = initialState?.testId === testId ? initialState : null
   const [page, setPage] = useState(hydratedState?.page ?? 1)
   const pageSize = 20
@@ -58,6 +60,10 @@ const InvitesTable = ({ workspaceId, testId, testName, initialState, workspace }
   const skipInitialFetchRef = useRef(Boolean(hydratedState?.data))
 
   const canManage = useMemo(() => hasPermission(workspace.role, PERMISSIONS.TEST_MANAGE), [workspace.role])
+  const canInviteCandidates = testStatus === 'public'
+  const inviteLabel = canInviteCandidates
+    ? 'Invite Candidate'
+    : 'Invite Candidate (tests should be published to send invites)'
 
   useEffect(() => {
     if (!workspaceId || !testId) return
@@ -230,6 +236,20 @@ const InvitesTable = ({ workspaceId, testId, testName, initialState, workspace }
           <div className="eyebrow">Results</div>
           <h2 style={{ margin: '6px 2px' }}>Candidate Invites</h2>
         </div>
+        {canManage ? (
+          <div className="actions" style={{ marginTop: 0 }}>
+            <span title={inviteLabel}>
+              <Button
+                variant="success"
+                className="small"
+                disabled={!canInviteCandidates}
+                onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspaceId, testId))}
+              >
+                Invite Candidate
+              </Button>
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <Table

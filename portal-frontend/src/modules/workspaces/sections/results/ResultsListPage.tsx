@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useOutletContext } from 'react-router-dom'
 import Dropdown from '@ui/components/Dropdown'
 import { useToast } from '@ui/components/ToastContext'
-import { TestTemplate, WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
+import { type TestTemplate, type WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import ResultsSidebar from './components/ResultsSidebar'
 import InvitesTable, { InvitesTableState } from './components/InvitesTable'
 
@@ -40,14 +40,10 @@ const ResultsListPage = () => {
       .finally(() => setTestsLoading(false))
   }, [workspace.workspaceId, push])
 
-  const testOptions = tests.map((test) => ({
-    label: test.name,
-    value: test.id,
-  }))
-  const selectedTestName = useMemo(
-    () => tests.find((test) => test.id === selectedTestId)?.name || '',
-    [tests, selectedTestId],
-  )
+  const testOptions = tests.map((test) => ({ label: test.name, value: test.id }))
+  const selectedTest = useMemo(() => tests.find((test) => test.id === selectedTestId) || null, [tests, selectedTestId])
+  const selectedTestName = selectedTest?.name || ''
+  const selectedTestStatus = selectedTest?.status || 'draft'
 
   return (
     <div className="results-layout">
@@ -73,6 +69,7 @@ const ResultsListPage = () => {
             workspaceId={workspace.workspaceId}
             testId={selectedTestId}
             testName={selectedTestName}
+            testStatus={selectedTestStatus}
             initialState={locationState?.invitesState}
             workspace={workspace}
           />
