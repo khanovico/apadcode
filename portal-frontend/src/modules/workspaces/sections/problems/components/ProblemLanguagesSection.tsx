@@ -23,11 +23,15 @@ const ProblemLanguagesSection = ({
   onRemoveLanguage,
 }: Props) => {
   const filledLanguageSet = new Set(filledLanguages)
+  const enabledLanguageSet = new Set(['python', 'javascript', 'typescript'])
+  const inactiveLanguageReason = 'Coming soon...'
   const labelByValue = new Map(languageOptions.map((option) => [option.value, option.label]))
   const dropdownOptions = languageOptions.map((option) => ({
     label: option.label,
     metaLabel: filledLanguageSet.has(option.value) ? 'Added' : undefined,
     metaClassName: 'chip subtle',
+    active: enabledLanguageSet.has(option.value),
+    inactive_reason: enabledLanguageSet.has(option.value) ? undefined : inactiveLanguageReason,
     value: option.value,
   }))
 

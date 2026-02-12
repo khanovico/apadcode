@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
-type Option = { label: string; value: string }
+type Option = {
+  label: string
+  value: string
+  metaLabel?: string
+  metaClassName?: string
+  active?: boolean
+  inactiveReason?: string
+  inactive_reason?: string
+}
 
 type Props = {
   value: string
@@ -64,21 +72,39 @@ const Dropdown = ({
       </button>
       {open ? (
         <div className="dropdown-menu">
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              className={`dropdown-item ${opt.value === value ? 'active' : ''}`}
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                onChange(opt.value)
-                if (closeOnSelect) setOpen(false)
-              }}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {options.map((opt) => {
+            const isOptionActive = opt.active !== false
+            const inactiveReason = opt.inactiveReason || opt.inactive_reason
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                className={`dropdown-item ${opt.value === value ? 'active' : ''} ${isOptionActive ? '' : 'inactive'}`}
+                aria-disabled={!isOptionActive}
+                title={!isOptionActive && inactiveReason ? inactiveReason : undefined}
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  if (!isOptionActive) return
+                  onChange(opt.value)
+                  if (closeOnSelect) setOpen(false)
+                }}
+              >
+                <span className="dropdown-item-content">
+                  <span className="dropdown-item-label">{opt.label}</span>
+                  {isOptionActive ? (
+                    opt.metaLabel ? (
+                      <span className={opt.metaClassName ? `${opt.metaClassName} dropdown-item-meta` : 'chip subtle dropdown-item-meta'}>
+                        {opt.metaLabel}
+                      </span>
+                    ) : null
+                  ) : (
+                    inactiveReason ? <span className="dropdown-item-reason">{inactiveReason}</span> : null
+                  )}
+                </span>
+              </button>
+            )
+          })}
         </div>
       ) : null}
     </div>
