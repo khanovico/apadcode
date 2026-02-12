@@ -197,23 +197,27 @@ textarea.input {
   color: var(--success-strong);
 }
 
-.verification-send-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
 .verification-panel {
   display: grid;
   gap: 8px;
   margin-top: -2px;
 }
 
+.verification-code-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 .verification-code-inputs {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.verification-resend {
+  margin-left: auto;
 }
 
 .verification-code-input {
@@ -260,6 +264,7 @@ textarea.input {
   border-radius: 4px !important;
   padding: 8px 12px;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
   transition: transform 0.1s ease, box-shadow 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
   font-size: 13px;
