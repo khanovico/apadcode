@@ -9,6 +9,7 @@ type Props = {
   placeholder?: string
   className?: string
   disabled?: boolean
+  closeOnSelect?: boolean
 }
 
 const Dropdown = ({
@@ -18,6 +19,7 @@ const Dropdown = ({
   placeholder = 'Select…',
   className = '',
   disabled = false,
+  closeOnSelect = false,
 }: Props) => {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
@@ -67,9 +69,11 @@ const Dropdown = ({
               key={opt.value}
               type="button"
               className={`dropdown-item ${opt.value === value ? 'active' : ''}`}
-              onClick={() => {
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
                 onChange(opt.value)
-                setOpen(false)
+                if (closeOnSelect) setOpen(false)
               }}
             >
               {opt.label}

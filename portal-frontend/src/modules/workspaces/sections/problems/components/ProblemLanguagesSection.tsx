@@ -31,15 +31,16 @@ const ProblemLanguagesSection = ({
         </div>
       </div>
       <div className="problem-language-controls">
-        <label className="field">
+        <div className="field">
           <span>Language</span>
           <Dropdown
             value={activeLanguage}
             options={languageOptions.map((option) => ({ label: option.label, value: option.value }))}
             onChange={onLanguageChange}
             disabled={isReadOnly}
+            closeOnSelect
           />
-        </label>
+        </div>
       </div>
       <label className="field">
         <span>Code</span>
