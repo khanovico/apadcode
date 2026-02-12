@@ -69,6 +69,7 @@ const WorkspaceSettings = ({ workspace }: Props) => {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to upload logo'
       push(msg, 'error')
+      throw err instanceof Error ? err : new Error(msg)
     } finally {
       setUploading(false)
     }

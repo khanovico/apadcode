@@ -78,6 +78,7 @@ const UserSettings = () => {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to upload avatar'
       push(msg, 'error')
+      throw err instanceof Error ? err : new Error(msg)
     } finally {
       setUploading(false)
     }
