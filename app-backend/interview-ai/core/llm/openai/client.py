@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 import logging
 from typing import AsyncIterator, Mapping, Sequence
-import uuid
 
-from openai import AsyncOpenAI
+from openai import APIConnectionError, APITimeoutError, AsyncOpenAI
 
 from core.env_parser import EnvParser
 from core.llm.base import (
@@ -51,6 +51,12 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator, StructuredStre
     max_tokens: int = field(default_factory=lambda: EnvParser.int("AGENT_LLM_MAX_TOKENS", 4096))
     min_completion_tokens: int = field(
         default_factory=lambda: EnvParser.int("MODEL_MIN_COMPLETION_TOKENS", 4096)
+    )
+    stream_connect_retries: int = field(
+        default_factory=lambda: max(0, EnvParser.int("AGENT_LLM_STREAM_CONNECT_RETRIES", 1))
+    )
+    stream_retry_backoff_ms: int = field(
+        default_factory=lambda: max(0, EnvParser.int("AGENT_LLM_STREAM_RETRY_BACKOFF_MS", 300))
     )
     client: AsyncOpenAI = field(default_factory=AsyncOpenAI)
 
@@ -156,40 +162,113 @@ class OpenAITextGenerator(TextGenerator, StructuredTextGenerator, StructuredStre
         request_kwargs = self._build_request_kwargs(messages)
         request_kwargs["response_format"] = response_model
 
-        accumulated_text = ""
-        saw_first_delta = False
-        async with self.client.chat.completions.stream(**request_kwargs) as stream:
-            async for event in stream:
-                if getattr(event, "type", None) != "content.delta":
-                    continue
-                delta = getattr(event, "delta", None)
-                if not isinstance(delta, str) or not delta:
-                    continue
-                if not saw_first_delta:
-                    saw_first_delta = True
-                accumulated_text += delta
-                yield StructuredStreamDelta(text=delta)
+        max_attempts = self.stream_connect_retries + 1
+        for attempt in range(1, max_attempts + 1):
+            accumulated_text = ""
+            saw_first_delta = False
+            try:
+                async with self.client.chat.completions.stream(**request_kwargs) as stream:
+                    async for event in stream:
+                        delta, _ = self._stream_text_delta(
+                            event=event,
+                            accumulated_text=accumulated_text,
+                        )
+                        if not delta:
+                            continue
+                        saw_first_delta = True
+                        accumulated_text += delta
+                        yield StructuredStreamDelta(text=delta)
 
-            completion = await stream.get_final_completion()
+                    completion = await stream.get_final_completion()
+            except (APITimeoutError, APIConnectionError) as exc:
+                # Retry only when the failure happened before any visible delta.
+                # Once deltas are emitted, retry could duplicate spoken content.
+                if saw_first_delta or attempt >= max_attempts:
+                    raise
+                backoff_ms = self.stream_retry_backoff_ms * attempt
+                logger.warning(
+                    (
+                        "LLM structured stream connect failed model=%s attempt=%s/%s "
+                        "retrying_in_ms=%s error=%s"
+                    ),
+                    self.model,
+                    attempt,
+                    max_attempts,
+                    backoff_ms,
+                    type(exc).__name__,
+                )
+                if backoff_ms > 0:
+                    await asyncio.sleep(backoff_ms / 1000.0)
+                continue
 
-        if not completion.choices:
-            raise RuntimeError("LLM returned no choices")
+            if not completion.choices:
+                raise RuntimeError("LLM returned no choices")
 
-        message = completion.choices[0].message
-        parsed = getattr(message, "parsed", None)
-        if not isinstance(parsed, response_model):
-            refusal = getattr(message, "refusal", None)
-            raise LLMStructuredOutputError(
-                f"LLM did not return parsed structured output; refusal={refusal}"
-            )
+            message = completion.choices[0].message
+            parsed = getattr(message, "parsed", None)
+            if not isinstance(parsed, response_model):
+                refusal = getattr(message, "refusal", None)
+                raise LLMStructuredOutputError(
+                    f"LLM did not return parsed structured output; refusal={refusal}"
+                )
 
-        final_text = accumulated_text.strip()
-        if not final_text:
-            fallback_text = self._normalize_content(getattr(message, "content", None))
-            if fallback_text:
-                final_text = fallback_text
+            final_text = accumulated_text.strip()
+            if not final_text:
+                fallback_text = self._normalize_content(getattr(message, "content", None))
+                if fallback_text:
+                    final_text = fallback_text
 
-        yield StructuredStreamFinal(parsed=parsed, full_text=final_text)
+            yield StructuredStreamFinal(parsed=parsed, full_text=final_text)
+            return
+
+    @staticmethod
+    def _stream_text_delta(*, event: object, accumulated_text: str) -> tuple[str, str | None]:
+        """
+        Extract newly generated visible text from a stream event.
+
+        We prefer provider-native deltas (`content.delta`) but also support
+        fallback extraction from `content.done` and chunk snapshots because
+        some structured-output paths may not emit per-token content deltas.
+        """
+        event_type = getattr(event, "type", None)
+
+        if event_type == "content.delta":
+            delta = getattr(event, "delta", None)
+            if isinstance(delta, str) and delta:
+                return delta, "content.delta"
+            snapshot = getattr(event, "snapshot", None)
+            if isinstance(snapshot, str) and snapshot.startswith(accumulated_text):
+                return snapshot[len(accumulated_text) :], "content.delta.snapshot"
+            return "", None
+
+        if event_type == "content.done":
+            content = getattr(event, "content", None)
+            if isinstance(content, str) and content:
+                if content.startswith(accumulated_text):
+                    return content[len(accumulated_text) :], "content.done"
+                if not accumulated_text:
+                    return content, "content.done"
+            return "", None
+
+        if event_type == "chunk":
+            snapshot_text = OpenAITextGenerator._snapshot_content_text(getattr(event, "snapshot", None))
+            if snapshot_text.startswith(accumulated_text):
+                return snapshot_text[len(accumulated_text) :], "chunk.snapshot"
+
+        return "", None
+
+    @staticmethod
+    def _snapshot_content_text(snapshot: object) -> str:
+        """
+        Read current visible assistant content from a chunk snapshot object.
+        """
+        choices = getattr(snapshot, "choices", None)
+        if not isinstance(choices, Sequence) or not choices:
+            return ""
+        first_choice = choices[0]
+        message = getattr(first_choice, "message", None)
+        content = getattr(message, "content", None) if message is not None else None
+        return content if isinstance(content, str) else ""
 
     def _build_request_kwargs(self, messages: list[dict[str, str]]) -> dict[str, object]:
         """

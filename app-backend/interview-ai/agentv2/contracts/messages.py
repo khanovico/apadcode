@@ -46,11 +46,45 @@ class AgentResponse:
     """
     Response produced by the interviewer module.
     The speak field is the primary output that transports should speak.
+
+    Fields:
+    - `should_speak`: explicit gate for whether this turn should publish speech.
+      This lets upstream logic produce structured reasoning/stage updates without
+      always forcing a spoken utterance.
+    - `speak_confidence`: optional confidence score (0.0-1.0) used by model-driven
+      interviewers to explain why speech was/was not emitted.
     """
     speak: str
     log_summary: str
     stage_update: StageUpdate | None = None
     system_hints: JsonObject | None = None
+    should_speak: bool = True
+    speak_confidence: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AgentResponseDelta:
+    """
+    Incremental text chunk emitted while an agent response is being generated.
+
+    This event is transport-agnostic and allows upper layers to start
+    low-latency processing (for example, streaming TTS) before final structured
+    response validation completes.
+    """
+
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class AgentResponseFinal:
+    """
+    Final response event emitted exactly once per successful streamed turn.
+
+    Carries the validated `AgentResponse` that is safe for persistence and
+    state transitions.
+    """
+
+    response: AgentResponse
 
 
 @dataclass(frozen=True, slots=True)

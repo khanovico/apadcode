@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import AsyncIterator
 
 from agentv2.contracts import (
     ActionType,
     ActiveProblemDetails,
     AgentResponse,
+    AgentResponseFinal,
     ApprovedAction,
     CandidateMessage,
     ChatTurn,
@@ -68,6 +70,34 @@ class TemplateInterviewer:
             speak=speak,
             log_summary=f"action={approved_action.approved_action.value}",
         )
+
+    async def respond_stream(
+        self,
+        *,
+        state: InterviewState,
+        current_stage: ProblemStage | None,
+        chat_history: tuple[ChatTurn, ...] | None,
+        candidate_message: CandidateMessage | None,
+        approved_action: ApprovedAction | None,
+        active_problem: ActiveProblemDetails | None = None,
+        default_opening_line: str | None = None,
+    ) -> AsyncIterator[AgentResponseFinal]:
+        """
+        Streaming-compatible wrapper for deterministic fallback interviewer.
+
+        Template mode has no incremental generation, so this method emits only
+        one final response event.
+        """
+        response = await self.respond(
+            state=state,
+            current_stage=current_stage,
+            chat_history=chat_history,
+            candidate_message=candidate_message,
+            approved_action=approved_action,
+            active_problem=active_problem,
+            default_opening_line=default_opening_line,
+        )
+        yield AgentResponseFinal(response=response)
 
     @staticmethod
     def _response_for_action(action: ActionType) -> str:

@@ -6,10 +6,18 @@ import json
 import logging
 import os
 import time
+from typing import AsyncIterable, AsyncIterator
 
 from livekit.agents import Agent, ChatContext, ChatMessage
 
-from agentv2.contracts import AgentResponse, AgentState, CandidateMessage, EventEnvelope
+from agentv2.contracts import (
+    AgentResponse,
+    AgentResponseDelta,
+    AgentResponseFinal,
+    AgentState,
+    CandidateMessage,
+    EventEnvelope,
+)
 from agentv2.contracts.context import RoomContext
 from agentv2.interviewer import CodeLogBook
 from agentv2.orchestrator import Orchestrator
@@ -104,6 +112,7 @@ class AgentV2Interviewer(Agent):
         "_transcript_dedupe_window_seconds",
         "_recent_transcript_hashes",
         "code_log_book",
+        "_last_streaming_speech_scheduled",
     )
 
     def __init__(
@@ -149,6 +158,7 @@ class AgentV2Interviewer(Agent):
         self._final_transcript_debounce_seconds = _resolve_final_transcript_debounce_seconds()
         self._transcript_dedupe_window_seconds = _resolve_transcript_dedupe_window_seconds()
         self._recent_transcript_hashes: dict[str, float] = {}
+        self._last_streaming_speech_scheduled = False
 
     async def on_enter(self) -> None:
         """Speak the opening response once when the session starts."""
@@ -162,10 +172,20 @@ class AgentV2Interviewer(Agent):
             )
         except asyncio.CancelledError:
             return
-        if response and response.speak.strip() and self._say(
-            response.speak,
-            allow_interruptions=self.allow_interruptions,
-        ):
+        if response is None:
+            return
+        if not self._should_publish_speech(response):
+            return
+        if not response.speak.strip():
+            logger.warning("Opening response is marked speakable but text is empty")
+            return
+        speech_scheduled = self._last_streaming_speech_scheduled
+        if not speech_scheduled:
+            speech_scheduled = self._say(
+                response.speak,
+                allow_interruptions=self.allow_interruptions,
+            )
+        if speech_scheduled:
             try:
                 await self.orchestrator.append_chat_turns_after_publish(
                     workspace_id=self.identity.workspace_id,
@@ -309,15 +329,25 @@ class AgentV2Interviewer(Agent):
             if self._candidate_fragment_buffer:
                 continue
 
-            if not response.speak.strip():
-                logger.warning(
-                    "Generated empty response; preserving pending candidate text pending_len=%s",
-                    len(self._pending_candidate_text or ""),
-                )
-                self._pending_response = False
-                self._publish_state(AgentState.LISTENING)
-                return
-            if self._say(response.speak, allow_interruptions=self.allow_interruptions):
+            should_speak = self._should_publish_speech(response)
+            speech_scheduled = False
+            if should_speak:
+                if not response.speak.strip():
+                    logger.warning(
+                        "Response is marked speakable but script is empty; keeping pending text"
+                    )
+                    self._latest_candidate_text = None
+                    self._pending_response = False
+                    self._publish_state(AgentState.LISTENING)
+                    return
+                speech_scheduled = self._last_streaming_speech_scheduled
+                if not speech_scheduled:
+                    speech_scheduled = self._say(
+                        response.speak,
+                        allow_interruptions=self.allow_interruptions,
+                    )
+
+            if not should_speak or speech_scheduled:
                 try:
                     await self.orchestrator.append_chat_turns_after_publish(
                         workspace_id=self.identity.workspace_id,
@@ -343,15 +373,17 @@ class AgentV2Interviewer(Agent):
             return
 
     async def _handle_message(self, text: str) -> AgentResponse:
+        self._last_streaming_speech_scheduled = False
         try:
             context = self._current_context()
             self.context = context
-            return await self.orchestrator.handle_candidate_message(
+            stream = self.orchestrator.handle_candidate_message_stream(
                 context=context,
                 session_id=self.identity.session_id,
                 workspace_id=self.identity.workspace_id,
                 message=CandidateMessage(text=text),
             )
+            return await self._collect_orchestrator_stream(stream)
         except Exception:
             logger.exception("Orchestrator failed to handle candidate message")
             return AgentResponse(
@@ -360,16 +392,18 @@ class AgentV2Interviewer(Agent):
             )
 
     async def _build_opening_response(self) -> AgentResponse | None:
+        self._last_streaming_speech_scheduled = False
         try:
             self._publish_state(AgentState.THINKING)
             context = self._current_context()
             self.context = context
-            return await self.orchestrator.handle_session_start(
+            stream = self.orchestrator.handle_session_start_stream(
                 context=context,
                 session_id=self.identity.session_id,
                 workspace_id=self.identity.workspace_id,
                 default_opening_line=self.opening_line or DEFAULT_OPENING_LINE,
             )
+            return await self._collect_orchestrator_stream(stream)
         except Exception:
             logger.exception("Failed to build opening response")
             return AgentResponse(
@@ -377,10 +411,73 @@ class AgentV2Interviewer(Agent):
                 log_summary="opening_default_line",
             )
 
-    def _say(self, text: str, *, allow_interruptions: bool) -> bool:
+    async def _collect_orchestrator_stream(
+        self,
+        stream: AsyncIterator[AgentResponseDelta | AgentResponseFinal],
+    ) -> AgentResponse:
+        """
+        Consume orchestrator response stream and return the final response.
+
+        Delta events are streamed directly into `session.say(async_iterable)`
+        so speech can begin before final structured parse completes.
+        """
+        self._last_streaming_speech_scheduled = False
+        final: AgentResponse | None = None
+        delta_queue: asyncio.Queue[str | None] = asyncio.Queue()
+        stream_say_started = False
+
+        async def _delta_text_iter() -> AsyncIterator[str]:
+            while True:
+                item = await delta_queue.get()
+                if item is None:
+                    return
+                yield item
+
+        try:
+            async for event in stream:
+                if isinstance(event, AgentResponseDelta):
+                    if not event.text:
+                        continue
+                    if not stream_say_started:
+                        stream_say_started = self._say(
+                            _delta_text_iter(),
+                            allow_interruptions=self.allow_interruptions,
+                        )
+                        self._last_streaming_speech_scheduled = stream_say_started
+                    if stream_say_started:
+                        delta_queue.put_nowait(event.text)
+                    continue
+                if isinstance(event, AgentResponseFinal):
+                    final = event.response
+        finally:
+            if stream_say_started:
+                await delta_queue.put(None)
+
+        if final is None:
+            raise RuntimeError("Orchestrator stream completed without final response")
+        return final
+
+    @staticmethod
+    def _should_publish_speech(response: AgentResponse) -> bool:
+        """
+        Decide whether this response should be spoken.
+
+        `should_speak` is part of the interviewer output contract and is used
+        to suppress speech for turns that should only update internal state.
+        """
+        return response.should_speak
+
+    def _say(
+        self,
+        text: str | AsyncIterable[str],
+        *,
+        allow_interruptions: bool,
+    ) -> bool:
         say = getattr(self.session, "say", None)
         if not callable(say):
             logger.error("Agent session does not support say()")
+            return False
+        if isinstance(text, str) and not text.strip():
             return False
         try:
             say(text, allow_interruptions=allow_interruptions)

@@ -71,6 +71,22 @@ class LLMInterviewerStructuredOutputModel(BaseModel):
     required response format so output validation happens at API boundary.
     """
 
+    # Keep confidence ahead of script so the first emitted fields encode
+    # "should speak now" intent before the actual utterance text.
+    should_speak_confidence: float = Field(
+        ge=0.0,
+        le=1.0,
+        description=(
+            "Confidence that the agent should speak the proposed script now "
+            "(0.0 to 1.0)."
+        ),
+    )
+    speak_script: str = Field(
+        min_length=1,
+        description=(
+            "Natural language utterance to speak to the candidate for this turn."
+        ),
+    )
     reasoning: str = Field(
         min_length=1,
         description=(
@@ -92,20 +108,6 @@ class LLMInterviewerStructuredOutputModel(BaseModel):
             "be evaluated from current turn context. Each entry's `criterion` "
             "must be one of the configured scoring criteria."
         )
-    )
-    should_speak_confidence: float = Field(
-        ge=0.0,
-        le=1.0,
-        description=(
-            "Confidence that the agent should speak the proposed script now "
-            "(0.0 to 1.0)."
-        ),
-    )
-    speak_script: str = Field(
-        min_length=1,
-        description=(
-            "Natural language utterance to speak to the candidate for this turn."
-        ),
     )
     next_stage_proposal: ProblemStage = Field(
         description=(
