@@ -176,9 +176,14 @@ const TestsListPage = () => {
           {canManage ? (
             <IconButton
               icon={<Icon name="invite" />}
-              label="Invite to test"
+              label={
+                row.status === 'public'
+                  ? 'Invite to test'
+                  : 'Invite to test (tests should be published to send invites)'
+              }
               variant="ghost"
               className="icon-button-plain table-action-icon"
+              disabled={row.status !== 'public'}
               onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceId, row.id))}
             />
           ) : null}
