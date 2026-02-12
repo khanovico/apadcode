@@ -2,27 +2,65 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getCandidateInvite, getCandidateInviteTest, joinCandidateInvite, joinSession } from '../../apis/panel';
 import { useMediaPermissions } from '../../hooks';
-import { InviteError, PermissionStatus } from '../../components';
+import { InviteError } from '../../components';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
+import { HomeAccessPanel } from './home-access-panel';
+import { HomeSessionPanel } from './home-session-panel';
+import { type InviteSummary, toInviteSummary } from './invite-utils';
 import { NoInviteState } from './no-invite-state';
+import { usePrejoinMedia } from './use-prejoin-media';
 
 export const HomePage = () => {
   const navigate = useNavigate();
   const { inviteCode } = useParams();
   const [isLoading, setIsLoading] = useState(false);
   const [inviteLoading, setInviteLoading] = useState(false);
-  const [invite, setInvite] = useState<{
-    testName: string;
-    testId: string;
-    candidateEmail: string;
-  } | null>(null);
+  const [invite, setInvite] = useState<InviteSummary | null>(null);
   const [candidateName, setCandidateName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { permissions, allGranted, requestPermissions } = useMediaPermissions();
+  const {
+    videoRef,
+    cameraStatus,
+    cameraError,
+    hasCameraPreview,
+    cameras,
+    microphones,
+    speakers,
+    selectedCameraId,
+    selectedMicrophoneId,
+    selectedSpeakerId,
+    setSelectedMicrophoneId,
+    setSelectedSpeakerId,
+    selectCamera,
+    requestCameraAccess,
+    refreshDevices,
+  } = usePrejoinMedia();
 
   const handleRequestPermissions = async () => {
-    await requestPermissions();
+    const nextPermissions = await requestPermissions();
+    if (nextPermissions.microphone === 'denied') {
+      setError('Microphone access is blocked. Allow it in browser site settings and retry.');
+    } else {
+      setError(null);
+    }
+    await refreshDevices();
   };
+
+  const handleRequestCamera = async () => {
+    await requestCameraAccess();
+  };
+
+  const handleDecline = () => {
+    sessionStorage.removeItem(INVITE_TOKEN_KEY);
+    navigate('/');
+  };
+
+  useEffect(() => {
+    if (permissions.microphone === 'granted') {
+      void refreshDevices();
+    }
+  }, [permissions.microphone, refreshDevices]);
 
   useEffect(() => {
     setError(null);
@@ -36,11 +74,7 @@ export const HomePage = () => {
     setInviteLoading(true);
     getCandidateInvite(inviteCode)
       .then((data) => {
-        setInvite({
-          testId: data.testId,
-          testName: data.testName,
-          candidateEmail: data.candidateEmail,
-        });
+        setInvite(toInviteSummary(data));
       })
       .catch((err) => {
         const msg = err instanceof Error ? err.message : 'Failed to load invite';
@@ -108,69 +142,43 @@ export const HomePage = () => {
   }
 
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-gray-900">
-      <div className="text-center space-y-8 max-w-lg w-full px-6">
-        <h1 className="text-5xl font-bold text-white mb-2">APADCode</h1>
-        <p className="text-lg text-gray-400 mb-6">Join your interview session</p>
-
-        {inviteLoading ? (
-          <p className="text-sm text-gray-500">Loading invite details...</p>
-        ) : (
-          <div className="bg-gray-800/60 border border-gray-700 rounded-xl p-6 text-left space-y-4">
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400">Test</p>
-              <p className="text-lg font-semibold text-white">{invite?.testName}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400">Candidate email</p>
-              <p className="text-base text-gray-200">{invite?.candidateEmail}</p>
-            </div>
-            <div>
-              <label className="block text-xs uppercase tracking-wide text-gray-400 mb-2" htmlFor="candidateName">
-                Your name
-              </label>
-              <input
-                id="candidateName"
-                type="text"
-                value={candidateName}
-                onChange={(event) => setCandidateName(event.target.value)}
-                placeholder="Enter your full name"
-                className="w-full rounded-lg bg-gray-900 border border-gray-700 px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center gap-3 mb-2 justify-center">
-          <PermissionStatus
-            type="microphone"
-            status={permissions.microphone}
-            onRequest={handleRequestPermissions}
-          />
-          <PermissionStatus
-            type="speaker"
-            status={permissions.speaker}
-            onRequest={handleRequestPermissions}
-          />
+    <div className="h-screen w-full overflow-hidden bg-gray-950">
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-4 py-4 sm:px-6 sm:py-5">
+        <div className="mb-3 space-y-1">
+          <h1 className="text-2xl font-semibold text-white sm:text-3xl">APADCode Interview</h1>
         </div>
 
-        {error && (
-          <div className="text-red-400 text-sm">{error}</div>
-        )}
-
-        {!allGranted && (
-          <p className="text-sm text-gray-500">
-            Please allow microphone and speaker access to continue
-          </p>
-        )}
-
-        <button
-          onClick={handleJoin}
-          disabled={isLoading || !allGranted || !invite || inviteLoading}
-          className="px-8 py-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg text-lg font-semibold transition-colors shadow-lg hover:shadow-xl w-50"
-        >
-          {isLoading ? 'Joining...' : 'Join'}
-        </button>
+        <div className="grid min-h-0 flex-1 items-stretch gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,420px)]">
+          <HomeAccessPanel
+            videoRef={videoRef}
+            hasCameraPreview={hasCameraPreview}
+            cameraStatus={cameraStatus}
+            cameraError={cameraError}
+            onRequestCamera={handleRequestCamera}
+            permissions={permissions}
+            onRequestPermissions={handleRequestPermissions}
+            cameras={cameras}
+            microphones={microphones}
+            speakers={speakers}
+            selectedCameraId={selectedCameraId}
+            selectedMicrophoneId={selectedMicrophoneId}
+            selectedSpeakerId={selectedSpeakerId}
+            onCameraChange={selectCamera}
+            onMicrophoneChange={setSelectedMicrophoneId}
+            onSpeakerChange={setSelectedSpeakerId}
+          />
+          <HomeSessionPanel
+            invite={invite}
+            inviteLoading={inviteLoading}
+            candidateName={candidateName}
+            onCandidateNameChange={setCandidateName}
+            allGranted={allGranted}
+            error={error}
+            isLoading={isLoading}
+            onJoin={handleJoin}
+            onDecline={handleDecline}
+          />
+        </div>
       </div>
     </div>
   );

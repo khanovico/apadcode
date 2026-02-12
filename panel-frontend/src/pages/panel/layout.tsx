@@ -1,4 +1,5 @@
 import { ReactNode } from 'react';
+import { Dropdown } from '../../components';
 import { type AgentState, type RoomConnectionStatus } from '../../hooks';
 
 interface PanelLayoutProps {
@@ -58,6 +59,10 @@ export const PanelLayout = ({
   const isLastProblem = !hasProblems || safeIndex === totalProblems - 1;
   const canNavigateProblems = Boolean(onProblemChange) && hasProblems;
   const hasLanguages = availableLanguages.length > 0;
+  const languageOptions = availableLanguages.map((language) => ({
+    label: language.charAt(0).toUpperCase() + language.slice(1),
+    value: language,
+  }));
   const agentStateLabel = agentState
     ? agentState.charAt(0).toUpperCase() + agentState.slice(1)
     : null;
@@ -141,22 +146,15 @@ export const PanelLayout = ({
               </div>
             ) : null}
             {onLanguageChange && (
-              <select
+              <Dropdown
                 value={hasLanguages ? (selectedLanguage || availableLanguages[0]) : ''}
-                onChange={(e) => onLanguageChange(e.target.value)}
+                options={languageOptions}
+                onChange={onLanguageChange}
                 disabled={isLoading || !hasLanguages}
-                className="px-3 py-2 bg-gray-700 text-white rounded-md text-sm font-medium border border-gray-600 hover:bg-gray-600 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {hasLanguages ? (
-                  availableLanguages.map((lang) => (
-                    <option key={lang} value={lang}>
-                      {lang.charAt(0).toUpperCase() + lang.slice(1)}
-                    </option>
-                  ))
-                ) : (
-                  <option value="">No languages configured</option>
-                )}
-              </select>
+                placeholder="No languages configured"
+                closeOnSelect
+                className="compact-dropdown w-36"
+              />
             )}
             <button
               onClick={handleEvaluate}
