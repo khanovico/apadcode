@@ -5,6 +5,7 @@ type Option = {
   value: string
   metaLabel?: string
   metaClassName?: string
+  metaTitle?: string
   active?: boolean
   inactiveReason?: string
   inactive_reason?: string
@@ -94,7 +95,10 @@ const Dropdown = ({
                   <span className="dropdown-item-label">{opt.label}</span>
                   {isOptionActive ? (
                     opt.metaLabel ? (
-                      <span className={opt.metaClassName ? `${opt.metaClassName} dropdown-item-meta` : 'chip subtle dropdown-item-meta'}>
+                      <span
+                        className={opt.metaClassName ? `${opt.metaClassName} dropdown-item-meta` : 'chip subtle dropdown-item-meta'}
+                        title={opt.metaTitle}
+                      >
                         {opt.metaLabel}
                       </span>
                     ) : null

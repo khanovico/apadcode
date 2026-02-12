@@ -34,6 +34,7 @@ const TestsListPage = () => {
   const [statusFilters, setStatusFilters] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<TestSortKey>('updatedAt')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [checkingDeleteTestId, setCheckingDeleteTestId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<TestTemplate | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [publishingTestId, setPublishingTestId] = useState<string | null>(null)
@@ -114,6 +115,24 @@ const TestsListPage = () => {
     }
   }
 
+  const handleRequestDelete = async (test: TestTemplate) => {
+    if (!workspace.workspaceId) return
+    setCheckingDeleteTestId(test.id)
+    try {
+      const guard = await workspaceApi.getTestDeleteGuard(workspace.workspaceId, test.id)
+      if (!guard.canDelete) {
+        toastRef.current(guard.message || 'Cannot delete test while candidates are pending', 'error')
+        return
+      }
+      setPendingDelete(test)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to check delete guard'
+      toastRef.current(msg, 'error')
+    } finally {
+      setCheckingDeleteTestId((current) => (current === test.id ? null : current))
+    }
+  }
+
   const columns: Column<TestTemplate>[] = [
     { key: 'name', label: 'Name', sortable: true },
     {
@@ -161,6 +180,7 @@ const TestsListPage = () => {
       align: 'right',
       render: (row) => (
         <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+          {checkingDeleteTestId === row.id ? <span className="helper">Checking…</span> : null}
           {canEdit && row.status !== 'public' ? (
             <IconButton
               icon={<Icon name="play" />}
@@ -190,10 +210,13 @@ const TestsListPage = () => {
           {canEdit ? (
             <IconButton
               icon={<Icon name="trash" />}
-              label="Delete test"
+              label={checkingDeleteTestId === row.id ? 'Checking delete guard' : 'Delete test'}
               variant="ghost"
               className="icon-button-plain table-action-icon"
-              onClick={() => setPendingDelete(row)}
+              disabled={deleting || Boolean(checkingDeleteTestId)}
+              onClick={() => {
+                void handleRequestDelete(row)
+              }}
             />
           ) : null}
         </div>
@@ -276,7 +299,11 @@ const TestsListPage = () => {
       <ConfirmDialog
         open={!!pendingDelete}
         title="Delete test template?"
-        description={pendingDelete ? `This will permanently remove "${pendingDelete.name}".` : undefined}
+        description={
+          pendingDelete
+            ? `This action is permanent and cannot be undone. "${pendingDelete.name}" will be removed forever.`
+            : undefined
+        }
         primaryLabel={deleting ? 'Deleting…' : 'Delete'}
         cancelLabel="Cancel"
         primaryVariant="danger"
