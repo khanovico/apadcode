@@ -41,6 +41,13 @@ definitions:
         type: string
       password:
         type: string
+      verificationCode:
+        type: string
+    type: object
+  auth.signupVerificationCodeRequest:
+    properties:
+      email:
+        type: string
     type: object
   auth.updateUserRequest:
     properties:
@@ -973,6 +980,36 @@ paths:
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: Create a user account
+      tags:
+      - Auth
+  /api/v1/auth/signup/verification-code:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Verification request
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.signupVerificationCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: Send signup email verification code
       tags:
       - Auth
   /api/v1/candidate-invites/{inviteCode}:
