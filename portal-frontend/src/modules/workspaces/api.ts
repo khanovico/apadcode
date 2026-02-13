@@ -155,6 +155,109 @@ export type PaginatedCandidateInvites = {
   totalPages: number
 }
 
+export type DashboardMembersSummary = {
+  total: number
+  active: number
+  invited: number
+  owners: number
+  admins: number
+  members: number
+}
+
+export type DashboardProblemsSummary = {
+  total: number
+  draft: number
+  published: number
+  easy: number
+  medium: number
+  hard: number
+}
+
+export type DashboardTestsSummary = {
+  total: number
+  draft: number
+  public: number
+  withoutProblems: number
+  avgProblemsPerTest: number
+}
+
+export type DashboardSummary = {
+  members: DashboardMembersSummary
+  problems: DashboardProblemsSummary
+  tests: DashboardTestsSummary
+  generatedAt: number
+}
+
+export type DashboardTrendBucket = 'hour' | 'day' | 'week' | 'month'
+export type DashboardTrendMetric = 'both' | 'invites' | 'interviews'
+
+export type DashboardInviteTrendPoint = {
+  bucketKey: string
+  bucketStartAt: number
+  invitesSent: number
+  interviewStarts: number
+}
+
+export type DashboardInviteTrend = {
+  bucket: DashboardTrendBucket
+  metric: DashboardTrendMetric
+  range: number
+  from: number
+  to: number
+  points: DashboardInviteTrendPoint[]
+  generatedAt: number
+}
+
+export type DashboardPipelineStatusCount = {
+  status: string
+  count: number
+}
+
+export type DashboardPipelineSummary = {
+  total: number
+  queued: number
+  pending: number
+  sent: number
+  inProgress: number
+  evaluating: number
+  finished: number
+  failed: number
+  cancelled: number
+  active: number
+  completionRate: number
+  failedRate: number
+  breakdown: DashboardPipelineStatusCount[]
+}
+
+export type DashboardActionNeeded = {
+  draftProblems: number
+  draftTests: number
+  testsWithoutProblems: number
+  pendingInvites: number
+  stalledInterviewRuns: number
+  stalledEvaluationRuns: number
+  total: number
+}
+
+export type DashboardTopTest = {
+  testId: string
+  name: string
+  totalInvites: number
+  finishedInvites: number
+  completionRate: number
+  avgScore: number
+  lastInviteAt: number
+}
+
+export type DashboardInsights = {
+  from: number
+  to: number
+  pipeline: DashboardPipelineSummary
+  actionNeeded: DashboardActionNeeded
+  topTests: DashboardTopTest[]
+  generatedAt: number
+}
+
 export type TestSavePayload = {
   id?: string
   name: string
@@ -398,4 +501,27 @@ export const workspaceApi = {
     return apiClient.post<{ url: string; key: string }>(`${API_PATHS.AUTH}/me/avatar`, formData)
   },
   deleteUserAvatar: () => apiClient.delete<{ message: string }>(`${API_PATHS.AUTH}/me/avatar`),
+  getDashboardSummary: (workspaceId: string) =>
+    apiClient.get<DashboardSummary>(`${API_PATHS.WORKSPACES}/${workspaceId}/dashboard/summary`),
+  getDashboardInviteTrend: (
+    workspaceId: string,
+    bucket: DashboardTrendBucket = 'day',
+    range?: number,
+    metric: DashboardTrendMetric = 'both',
+  ) => {
+    const params = new URLSearchParams({ bucket })
+    params.set('metric', metric)
+    if (range && range > 0) {
+      params.set('range', String(range))
+    }
+    return apiClient.get<DashboardInviteTrend>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/dashboard/invite-trend?${params.toString()}`,
+    )
+  },
+  getDashboardInsights: (workspaceId: string, rangeDays = 30) => {
+    const params = new URLSearchParams({ rangeDays: String(rangeDays) })
+    return apiClient.get<DashboardInsights>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/dashboard/insights?${params.toString()}`,
+    )
+  },
 }

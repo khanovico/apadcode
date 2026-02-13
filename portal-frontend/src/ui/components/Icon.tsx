@@ -1,6 +1,7 @@
 import cancelSvg from '@/assets/icons/cancel.svg?raw'
 import chevronDownSvg from '@/assets/icons/chevron-down.svg?raw'
 import chevronUpSvg from '@/assets/icons/chevron-up.svg?raw'
+import copySvg from '@/assets/icons/copy.svg?raw'
 import editSvg from '@/assets/icons/edit.svg?raw'
 import inviteSvg from '@/assets/icons/invite.svg?raw'
 import moonSvg from '@/assets/icons/moon.svg?raw'
@@ -22,6 +23,7 @@ type IconName =
   | 'invite'
   | 'search'
   | 'cancel'
+  | 'copy'
   | 'sun'
   | 'moon'
 
@@ -41,6 +43,7 @@ const icons: Record<IconName, string> = {
   invite: inviteSvg,
   search: searchSvg,
   cancel: cancelSvg,
+  copy: copySvg,
   sun: sunSvg,
   moon: moonSvg,
 }
