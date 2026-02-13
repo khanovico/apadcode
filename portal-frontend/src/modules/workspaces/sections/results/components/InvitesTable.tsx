@@ -164,6 +164,7 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
       },
       {
         key: 'status',
+        width: '160px',
         label: (
           <FilterHeader
             title="Status"
@@ -172,7 +173,7 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
             onToggle={handleStatusFilterChange}
           />
         ),
-        render: (row) => <span className={getStatusChipClass(row.status)}>{getStatusLabel(row.status)}</span>,
+        render: (row) => <span className={`${getStatusChipClass(row.status)} results-status-chip`}>{getStatusLabel(row.status)}</span>,
       },
       {
         key: 'createdAt',
@@ -237,7 +238,7 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
           <h2 style={{ margin: '6px 2px' }}>Candidate Invites</h2>
         </div>
         {canManage ? (
-          <div className="actions" style={{ marginTop: 0 }}>
+          <div className="results-invites-header-actions">
             <span title={inviteLabel}>
               <Button
                 variant="success"
@@ -269,6 +270,20 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
         onPrev={() => setPage((p) => Math.max(1, p - 1))}
         onNext={() => setPage((p) => (totalPages && p < totalPages ? p + 1 : p))}
       />
+      {canManage ? (
+        <div className="results-invites-footer-actions">
+          <span title={inviteLabel}>
+            <Button
+              variant="success"
+              className="small"
+              disabled={!canInviteCandidates}
+              onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspaceId, testId))}
+            >
+              Invite Candidate
+            </Button>
+          </span>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={pendingCancel !== null}

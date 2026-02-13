@@ -10,10 +10,29 @@ import (
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"github.com/apadlab/portal-backend/models/candidateinvite"
 	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
 )
 
 const collection = "problems"
+
+var terminalInviteStatuses = []string{
+	candidateinvite.StatusFinished,
+	candidateinvite.StatusFailed,
+	candidateinvite.StatusCancelled,
+}
+
+type DeleteGuardPendingTest struct {
+	ID                primitive.ObjectID `bson:"_id"`
+	Name              string             `bson:"name"`
+	PendingCandidates int64              `bson:"pendingCandidates"`
+}
+
+type DeleteGuard struct {
+	Found             bool
+	PendingCandidates int64
+	PendingTests      []DeleteGuardPendingTest
+}
 
 func EnsureIndexes(ctx context.Context) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
@@ -239,7 +258,7 @@ func FindByIDs(ctx context.Context, ids []primitive.ObjectID, workspaceID primit
 
 	coll := dbmongo.GetDatabase().Collection(collection)
 	filter := bson.M{
-		"_id": bson.M{"$in": ids},
+		"_id":         bson.M{"$in": ids},
 		"workspaceId": workspaceID,
 	}
 
@@ -254,4 +273,124 @@ func FindByIDs(ctx context.Context, ids []primitive.ObjectID, workspaceID primit
 		return nil, err
 	}
 	return problems, nil
+}
+
+func Delete(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	res, err := coll.DeleteOne(ctx, bson.M{"_id": id, "workspaceId": workspaceID})
+	if err != nil {
+		return false, err
+	}
+	return res.DeletedCount > 0, nil
+}
+
+func GetDeleteGuard(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (*DeleteGuard, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{
+			"_id":         id,
+			"workspaceId": workspaceID,
+		}}},
+		bson.D{{Key: "$limit", Value: 1}},
+		bson.D{{Key: "$lookup", Value: bson.M{
+			"from": "tests",
+			"let": bson.M{
+				"workspaceId": "$workspaceId",
+				"problemId":   "$_id",
+			},
+			"pipeline": mongodriver.Pipeline{
+				bson.D{{Key: "$match", Value: bson.M{
+					"$expr": bson.M{"$and": []interface{}{
+						bson.M{"$eq": []interface{}{"$workspaceId", "$$workspaceId"}},
+						bson.M{"$in": []interface{}{"$$problemId", "$problemIds"}},
+					}},
+				}}},
+				bson.D{{Key: "$project", Value: bson.M{
+					"_id":         1,
+					"name":        1,
+					"workspaceId": 1,
+				}}},
+				bson.D{{Key: "$lookup", Value: bson.M{
+					"from": "candidate_invites",
+					"let": bson.M{
+						"workspaceId": "$workspaceId",
+						"testId":      "$_id",
+					},
+					"pipeline": mongodriver.Pipeline{
+						bson.D{{Key: "$match", Value: bson.M{
+							"status": bson.M{"$nin": terminalInviteStatuses},
+							"$expr": bson.M{"$and": []interface{}{
+								bson.M{"$eq": []interface{}{"$workspaceId", "$$workspaceId"}},
+								bson.M{"$eq": []interface{}{"$testId", "$$testId"}},
+							}},
+						}}},
+						bson.D{{Key: "$count", Value: "pendingCandidates"}},
+					},
+					"as": "pendingInviteStats",
+				}}},
+				bson.D{{Key: "$addFields", Value: bson.M{
+					"pendingCandidates": bson.M{"$ifNull": []interface{}{
+						bson.M{"$arrayElemAt": []interface{}{"$pendingInviteStats.pendingCandidates", 0}},
+						0,
+					}},
+				}}},
+				bson.D{{Key: "$match", Value: bson.M{
+					"pendingCandidates": bson.M{"$gt": 0},
+				}}},
+				bson.D{{Key: "$project", Value: bson.M{
+					"_id":               1,
+					"name":              1,
+					"pendingCandidates": 1,
+				}}},
+			},
+			"as": "pendingTests",
+		}}},
+		bson.D{{Key: "$project", Value: bson.M{
+			"pendingTests": 1,
+			"pendingCandidates": bson.M{
+				"$reduce": bson.M{
+					"input":        "$pendingTests",
+					"initialValue": 0,
+					"in":           bson.M{"$add": []interface{}{"$$value", "$$this.pendingCandidates"}},
+				},
+			},
+		}}},
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	type guardDoc struct {
+		PendingCandidates int64                    `bson:"pendingCandidates"`
+		PendingTests      []DeleteGuardPendingTest `bson:"pendingTests"`
+	}
+
+	if !cur.Next(ctx) {
+		if err := cur.Err(); err != nil {
+			return nil, err
+		}
+		return &DeleteGuard{
+			Found:             false,
+			PendingCandidates: 0,
+			PendingTests:      []DeleteGuardPendingTest{},
+		}, nil
+	}
+
+	var doc guardDoc
+	if err := cur.Decode(&doc); err != nil {
+		return nil, err
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+
+	return &DeleteGuard{
+		Found:             true,
+		PendingCandidates: doc.PendingCandidates,
+		PendingTests:      doc.PendingTests,
+	}, nil
 }

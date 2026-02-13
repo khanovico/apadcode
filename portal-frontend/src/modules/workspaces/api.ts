@@ -105,6 +105,12 @@ export type PaginatedTests = {
 
 export type TestSortKey = 'name' | 'updatedAt'
 
+export type DeletionGuard = {
+  canDelete: boolean
+  pendingCandidates: number
+  message?: string
+}
+
 export type CandidateInviteResultCriterion = {
   id: string
   score?: number
@@ -263,6 +269,8 @@ export const workspaceApi = {
   },
   deleteTest: (workspaceId: string, id: string) =>
     apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}`),
+  getTestDeleteGuard: (workspaceId: string, id: string) =>
+    apiClient.get<DeletionGuard>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}/delete-check`),
   createCandidateInvites: (workspaceId: string, testId: string, emails: string[]) =>
     apiClient.post<{ invites: CandidateInvite[]; created: number; failed: number }>(
       `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`,
@@ -300,6 +308,10 @@ export const workspaceApi = {
     apiClient.post<CandidateInvite>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites/${inviteId}/cancel`, {}),
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
+  deleteProblem: (workspaceId: string, id: string) =>
+    apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
+  getProblemDeleteGuard: (workspaceId: string, id: string) =>
+    apiClient.get<DeletionGuard>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}/delete-check`),
   publishProblem: (workspaceId: string, id: string) =>
     apiClient.put<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}/publish`, {}),
   createProblemVersion: (

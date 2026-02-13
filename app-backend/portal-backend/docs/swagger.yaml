@@ -340,6 +340,14 @@ definitions:
     properties:
       problem_id:
         type: string
+  problems.deletionGuardResponse:
+    properties:
+      canDelete:
+        type: boolean
+      message:
+        type: string
+      pendingCandidates:
+        type: integer
     type: object
   problems.paginatedProblemsResponse:
     properties:
@@ -465,6 +473,15 @@ definitions:
         type: string
       url:
         type: string
+    type: object
+  tests.deletionGuardResponse:
+    properties:
+      canDelete:
+        type: boolean
+      message:
+        type: string
+      pendingCandidates:
+        type: integer
     type: object
   tests.paginatedTestsResponse:
     properties:
@@ -1883,6 +1900,50 @@ paths:
       tags:
       - Workspaces
   /api/v1/workspaces/{workspaceId}/problems/{problemId}:
+    delete:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a problem by ID
+      tags:
+      - Problems
     get:
       parameters:
       - description: Workspace ID
@@ -1969,6 +2030,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a problem by ID
+      tags:
+      - Problems
+  /api/v1/workspaces/{workspaceId}/problems/{problemId}/delete-check:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.deletionGuardResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Check whether a problem can be deleted
       tags:
       - Problems
   /api/v1/workspaces/{workspaceId}/problems/{problemId}/publish:
@@ -2275,6 +2381,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -2374,6 +2484,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a test template in a workspace
+      tags:
+      - Tests
+  /api/v1/workspaces/{workspaceId}/tests/{testId}/delete-check:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.deletionGuardResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Check whether a test can be deleted
       tags:
       - Tests
   /api/v1/workspaces/{workspaceId}/tests/{testId}/invites:

@@ -10,10 +10,17 @@ import (
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"github.com/apadlab/portal-backend/models/candidateinvite"
 	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
 )
 
 const collection = "tests"
+
+var terminalInviteStatuses = []string{
+	candidateinvite.StatusFinished,
+	candidateinvite.StatusFailed,
+	candidateinvite.StatusCancelled,
+}
 
 func EnsureIndexes(ctx context.Context) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
@@ -29,6 +36,9 @@ func EnsureIndexes(ctx context.Context) error {
 		},
 		{
 			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "name", Value: 1}},
+		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "problemIds", Value: 1}},
 		},
 	})
 	return err
@@ -68,6 +78,124 @@ func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.
 		return nil, err
 	}
 	return &t, nil
+}
+
+func GetDeleteGuard(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, int64, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{
+			"_id":         id,
+			"workspaceId": workspaceID,
+		}}},
+		bson.D{{Key: "$limit", Value: 1}},
+		bson.D{{Key: "$lookup", Value: bson.M{
+			"from": "candidate_invites",
+			"let": bson.M{
+				"workspaceId": "$workspaceId",
+				"testId":      "$_id",
+			},
+			"pipeline": mongodriver.Pipeline{
+				bson.D{{Key: "$match", Value: bson.M{
+					"status": bson.M{"$nin": terminalInviteStatuses},
+					"$expr": bson.M{"$and": []interface{}{
+						bson.M{"$eq": []interface{}{"$workspaceId", "$$workspaceId"}},
+						bson.M{"$eq": []interface{}{"$testId", "$$testId"}},
+					}},
+				}}},
+				bson.D{{Key: "$count", Value: "pendingCandidates"}},
+			},
+			"as": "pendingInviteStats",
+		}}},
+		bson.D{{Key: "$project", Value: bson.M{
+			"pendingCandidates": bson.M{"$ifNull": []interface{}{
+				bson.M{"$arrayElemAt": []interface{}{"$pendingInviteStats.pendingCandidates", 0}},
+				0,
+			}},
+		}}},
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return false, 0, err
+	}
+	defer cur.Close(ctx)
+
+	type deleteGuardDoc struct {
+		PendingCandidates int64 `bson:"pendingCandidates"`
+	}
+
+	if !cur.Next(ctx) {
+		if err := cur.Err(); err != nil {
+			return false, 0, err
+		}
+		return false, 0, nil
+	}
+
+	var doc deleteGuardDoc
+	if err := cur.Decode(&doc); err != nil {
+		return false, 0, err
+	}
+	if err := cur.Err(); err != nil {
+		return false, 0, err
+	}
+
+	return true, doc.PendingCandidates, nil
+}
+
+func FindByIDs(ctx context.Context, ids []primitive.ObjectID, workspaceID primitive.ObjectID) ([]TestTemplate, error) {
+	if len(ids) == 0 {
+		return []TestTemplate{}, nil
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{
+		"_id":         bson.M{"$in": ids},
+		"workspaceId": workspaceID,
+	}
+	findOpts := options.Find().SetProjection(bson.M{"_id": 1, "name": 1})
+
+	cur, err := coll.Find(ctx, filter, findOpts)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	var tests []TestTemplate
+	if err := cur.All(ctx, &tests); err != nil {
+		return nil, err
+	}
+	return tests, nil
+}
+
+func FindIDsByProblemID(ctx context.Context, workspaceID primitive.ObjectID, problemID primitive.ObjectID) ([]primitive.ObjectID, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{
+		"workspaceId": workspaceID,
+		"problemIds":  problemID,
+	}
+	findOpts := options.Find().SetProjection(bson.M{"_id": 1})
+
+	cur, err := coll.Find(ctx, filter, findOpts)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	type idDoc struct {
+		ID primitive.ObjectID `bson:"_id"`
+	}
+	ids := make([]primitive.ObjectID, 0)
+	for cur.Next(ctx) {
+		var doc idDoc
+		if err := cur.Decode(&doc); err != nil {
+			return nil, err
+		}
+		ids = append(ids, doc.ID)
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+	return ids, nil
 }
 
 func Delete(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, error) {

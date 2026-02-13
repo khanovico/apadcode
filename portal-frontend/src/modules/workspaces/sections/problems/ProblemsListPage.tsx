@@ -7,6 +7,7 @@ import Checkbox from '@ui/components/Checkbox'
 import Icon from '@ui/components/Icon'
 import IconButton from '@ui/components/IconButton'
 import Pagination from '@ui/components/Pagination'
+import ConfirmDialog from '@ui/components/ConfirmDialog'
 import Table, { type Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
 import { useToast } from '@ui/components/ToastContext'
@@ -27,6 +28,9 @@ const ProblemsListPage = () => {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [showLatest, setShowLatest] = useState(true)
   const [publishingProblemId, setPublishingProblemId] = useState<string | null>(null)
+  const [checkingDeleteProblemId, setCheckingDeleteProblemId] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Problem | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [reloadTick, setReloadTick] = useState(0)
   const { push } = useToast()
 
@@ -62,6 +66,24 @@ const ProblemsListPage = () => {
       push(msg, 'error')
     } finally {
       setPublishingProblemId((current) => (current === problemId ? null : current))
+    }
+  }
+
+  const handleRequestDelete = async (problemRow: Problem) => {
+    if (!workspace.workspaceId) return
+    setCheckingDeleteProblemId(problemRow.id)
+    try {
+      const guard = await workspaceApi.getProblemDeleteGuard(workspace.workspaceId, problemRow.id)
+      if (!guard.canDelete) {
+        push(guard.message || 'Cannot delete problem while candidates are pending', 'error')
+        return
+      }
+      setPendingDelete(problemRow)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to check delete guard'
+      push(msg, 'error')
+    } finally {
+      setCheckingDeleteProblemId((current) => (current === problemRow.id ? null : current))
     }
   }
 
@@ -107,10 +129,11 @@ const ProblemsListPage = () => {
       key: 'actions',
       label: 'Actions',
       align: 'right',
-      width: '84px',
-      render: (row) =>
-        row.status === 'draft' ? (
-          <span className="table-actions" onClick={(event) => event.stopPropagation()}>
+      width: '124px',
+      render: (row) => (
+        <span className="table-actions" onClick={(event) => event.stopPropagation()}>
+          {checkingDeleteProblemId === row.id ? <span className="helper">Checking…</span> : null}
+          {row.status === 'draft' ? (
             <IconButton
               icon={<Icon name="play" />}
               variant="ghost"
@@ -121,8 +144,19 @@ const ProblemsListPage = () => {
                 void handlePublish(row.id)
               }}
             />
-          </span>
-        ) : null,
+          ) : null}
+          <IconButton
+            icon={<Icon name="trash" />}
+            variant="ghost"
+            className="icon-button-plain table-action-icon"
+            disabled={deleting || Boolean(checkingDeleteProblemId)}
+            label={checkingDeleteProblemId === row.id ? 'Checking delete guard' : 'Delete problem'}
+            onClick={() => {
+              void handleRequestDelete(row)
+            }}
+          />
+        </span>
+      ),
     },
   ]
 
@@ -201,6 +235,35 @@ const ProblemsListPage = () => {
         totalPages={data?.totalPages || 1}
         onPrev={() => setPage((p) => Math.max(1, p - 1))}
         onNext={() => setPage((p) => ((data?.totalPages || 1) > p ? p + 1 : p))}
+      />
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title="Delete problem?"
+        description={
+          pendingDelete
+            ? `This action is permanent and cannot be undone. "${pendingDelete.title}" will be removed forever.`
+            : undefined
+        }
+        primaryLabel={deleting ? 'Deleting…' : 'Delete'}
+        cancelLabel="Cancel"
+        primaryVariant="danger"
+        primaryDisabled={deleting}
+        onClose={() => setPendingDelete(null)}
+        onPrimary={async () => {
+          if (!pendingDelete) return
+          try {
+            setDeleting(true)
+            await workspaceApi.deleteProblem(workspace.workspaceId, pendingDelete.id)
+            push('Problem deleted', 'success')
+            setPendingDelete(null)
+            setReloadTick((tick) => tick + 1)
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : 'Failed to delete problem'
+            push(msg, 'error')
+          } finally {
+            setDeleting(false)
+          }
+        }}
       />
     </div>
   )

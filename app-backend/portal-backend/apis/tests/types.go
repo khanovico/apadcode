@@ -56,8 +56,8 @@ type scoringCriteriaResponse struct {
 }
 
 type testConfigResponse struct {
-	ID              primitive.ObjectID       `json:"id" swaggertype:"string"`
-	WorkspaceID     primitive.ObjectID       `json:"workspaceId" swaggertype:"string"`
+	ID              primitive.ObjectID        `json:"id" swaggertype:"string"`
+	WorkspaceID     primitive.ObjectID        `json:"workspaceId" swaggertype:"string"`
 	Tracks          []trackOptionResponse     `json:"tracks"`
 	AIVoices        []aiVoiceResponse         `json:"aiVoices"`
 	ScoringAgendas  []scoringAgendaResponse   `json:"scoringAgendas"`
@@ -104,4 +104,10 @@ type paginatedTestsResponse struct {
 	PageSize   int64          `json:"pageSize"`
 	Total      int64          `json:"total"`
 	TotalPages int64          `json:"totalPages"`
+}
+
+type deletionGuardResponse struct {
+	CanDelete         bool   `json:"canDelete"`
+	PendingCandidates int64  `json:"pendingCandidates"`
+	Message           string `json:"message,omitempty"`
 }

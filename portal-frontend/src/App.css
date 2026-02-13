@@ -458,6 +458,10 @@ textarea.input:disabled,
   color: var(--text-secondary);
 }
 
+.results-status-chip {
+  white-space: nowrap;
+}
+
 .chip.toggle {
   cursor: pointer;
   background: transparent;
@@ -2172,6 +2176,18 @@ textarea.input:disabled,
   margin-top: 10px;
 }
 
+.results-invites-header-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.results-invites-footer-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  display: none;
+}
+
 .drawer-profile {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -2882,6 +2898,14 @@ textarea.input:disabled,
 }
 
 @media (max-width: 640px) {
+  .results-invites-header-actions {
+    display: none;
+  }
+
+  .results-invites-footer-actions {
+    display: flex;
+  }
+
   .workspace-topbar {
     padding: 8px 12px;
   }
