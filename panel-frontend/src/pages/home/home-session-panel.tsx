@@ -7,6 +7,7 @@ interface HomeSessionPanelProps {
   candidateName: string;
   onCandidateNameChange: (nextName: string) => void;
   allGranted: boolean;
+  cameraReady: boolean;
   isNoisyEnvironment: boolean;
   error: string | null;
   isLoading: boolean;
@@ -20,6 +21,7 @@ export const HomeSessionPanel = ({
   candidateName,
   onCandidateNameChange,
   allGranted,
+  cameraReady,
   isNoisyEnvironment,
   error,
   isLoading,
@@ -31,6 +33,7 @@ export const HomeSessionPanel = ({
     inviteLoading ||
     !invite ||
     !allGranted ||
+    !cameraReady ||
     isNoisyEnvironment ||
     !candidateName.trim();
   const durationLabel = formatExpectedDuration(invite?.expectedDurationMinutes ?? null);
@@ -76,8 +79,8 @@ export const HomeSessionPanel = ({
           />
         </label>
 
-        {!allGranted ? (
-          <p className="text-xs text-amber-300">Allow microphone and speaker access to enable joining.</p>
+        {!allGranted || !cameraReady ? (
+          <p className="text-xs text-amber-300">Allow camera, microphone, and speaker access and ensure camera preview is active.</p>
         ) : null}
         {isNoisyEnvironment ? (
           <p className="text-xs text-red-400">High background noise detected. Move to a quieter place before joining.</p>

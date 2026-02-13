@@ -40,6 +40,11 @@ export const HomePage = () => {
     stopMicrophoneMeter,
     refreshDevices,
   } = usePrejoinMedia();
+  const isCameraReady =
+    cameraStatus === 'granted' &&
+    hasCameraPreview &&
+    cameras.length > 0 &&
+    !cameraError;
 
   const handleRequestPermissions = async () => {
     const nextPermissions = await requestPermissions();
@@ -95,8 +100,8 @@ export const HomePage = () => {
   }, [inviteCode]);
 
   const handleJoin = async () => {
-    if (!allGranted) {
-      setError('Please allow microphone and speaker access to join the session');
+    if (!allGranted || !isCameraReady) {
+      setError('Please allow camera, microphone, and speaker access to join the session');
       return;
     }
     if (!inviteCode) {
@@ -192,6 +197,7 @@ export const HomePage = () => {
             candidateName={candidateName}
             onCandidateNameChange={setCandidateName}
             allGranted={allGranted}
+            cameraReady={isCameraReady}
             isNoisyEnvironment={isNoisyEnvironment}
             error={error}
             isLoading={isLoading}
