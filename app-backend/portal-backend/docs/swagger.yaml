@@ -284,6 +284,17 @@ definitions:
       workspaceId:
         type: string
     type: object
+  members.memberRolesResponse:
+    properties:
+      assignableRoles:
+        items:
+          type: string
+        type: array
+      roles:
+        items:
+          type: string
+        type: array
+    type: object
   members.paginatedMembersResponse:
     properties:
       items:
@@ -298,6 +309,16 @@ definitions:
         type: integer
       totalPages:
         type: integer
+    type: object
+  members.updateMemberRoleRequest:
+    properties:
+      role:
+        type: string
+    type: object
+  members.updateMemberStatusRequest:
+    properties:
+      status:
+        type: string
     type: object
   panel.EvaluationQueuedResponse:
     properties:
@@ -1752,7 +1773,7 @@ paths:
         in: query
         name: q
         type: string
-      - description: Comma separated roles (owner,admin,member)
+      - description: Comma separated roles
         in: query
         name: roles
         type: string
@@ -1790,6 +1811,169 @@ paths:
       security:
       - BearerAuth: []
       summary: List members in a workspace (paginated)
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/{memberId}:
+    delete:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: memberId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a workspace member
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/{memberId}/role:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: memberId
+        required: true
+        type: string
+      - description: Role payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/members.updateMemberRoleRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a workspace member role
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/{memberId}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: memberId
+        required: true
+        type: string
+      - description: Status payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/members.updateMemberStatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a workspace member status
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/roles:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/members.memberRolesResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List supported workspace roles
       tags:
       - Members
   /api/v1/workspaces/{workspaceId}/problems:

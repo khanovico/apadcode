@@ -8,8 +8,8 @@ import (
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
-	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo"
+	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
 	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
@@ -65,6 +65,21 @@ func FindByUserAndWorkspace(ctx context.Context, userID, workspaceID interface{}
 	return &m, nil
 }
 
+func FindByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (*Membership, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	var m Membership
+	if err := coll.FindOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}).Decode(&m); err != nil {
+		if errors.Is(err, mongodriver.ErrNoDocuments) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
 func ListUserWorkspaces(ctx context.Context, userID interface{}) ([]Membership, error) {
 	coll := dbmongo.GetDatabase().Collection(membershipCollection)
 	cur, err := coll.Find(ctx, bson.M{"userId": userID})
@@ -83,6 +98,39 @@ func ListUserWorkspaces(ctx context.Context, userID interface{}) ([]Membership, 
 func CountByWorkspace(ctx context.Context, workspaceID primitive.ObjectID) (int64, error) {
 	coll := dbmongo.GetDatabase().Collection(membershipCollection)
 	return coll.CountDocuments(ctx, bson.M{"workspaceId": workspaceID})
+}
+
+func CountByWorkspaceAndRole(ctx context.Context, workspaceID primitive.ObjectID, role string) (int64, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	return coll.CountDocuments(ctx, bson.M{"workspaceId": workspaceID, "role": role})
+}
+
+func UpdateRole(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, role string) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	res, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	}, bson.M{
+		"$set": bson.M{
+			"role": role,
+		},
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.MatchedCount > 0, nil
+}
+
+func DeleteByID(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	res, err := coll.DeleteOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+	})
+	if err != nil {
+		return false, err
+	}
+	return res.DeletedCount > 0, nil
 }
 
 func ListByWorkspace(ctx context.Context, workspaceID primitive.ObjectID, skip, limit int64) ([]Membership, error) {
