@@ -1,5 +1,5 @@
-import { ReactNode } from 'react';
-import { Button, Dropdown } from '../../components';
+import { ReactNode, useState } from 'react';
+import { Button, ConfirmDialog, Dropdown } from '../../components';
 import { type AgentState, type RoomConnectionStatus } from '../../hooks';
 
 interface PanelLayoutProps {
@@ -32,19 +32,24 @@ export const PanelLayout = ({
   roomStatus = 'disconnected',
   roomError = null,
   agentState = null,
-  onEvaluate,
   onFinish
 }: PanelLayoutProps) => {
-  const handleEvaluate = async () => {
-    if (onEvaluate) {
-      onEvaluate();
+  const [showFinishConfirm, setShowFinishConfirm] = useState(false);
+
+  const handleFinishClick = () => {
+    if (!onFinish || isLoading) {
+      return;
     }
+    setShowFinishConfirm(true);
   };
 
-  const handleFinish = async () => {
-    if (onFinish) {
-      onFinish();
-    }
+  const handleFinishConfirm = () => {
+    setShowFinishConfirm(false);
+    onFinish?.();
+  };
+
+  const handleFinishCancel = () => {
+    setShowFinishConfirm(false);
   };
 
   const hasProblems = problems.length > 0;
@@ -168,7 +173,7 @@ export const PanelLayout = ({
                 className="compact-dropdown panel-language-dropdown w-36 min-w-[9rem] shrink-0"
               />
             )}
-            <Button
+            {/* <Button
               variant="primary"
               size="xs"
               className="shrink-0"
@@ -176,12 +181,12 @@ export const PanelLayout = ({
               disabled={!onEvaluate || roomStatus !== 'connected' || isLoading}
             >
               Evaluate
-            </Button>
+            </Button> */}
             <Button
               variant="success"
               size="xs"
               className="shrink-0"
-              onClick={handleFinish}
+              onClick={handleFinishClick}
               disabled={!onFinish || isLoading}
             >
               Finish
@@ -189,6 +194,16 @@ export const PanelLayout = ({
           </div>
         </div>
       </header>
+      <ConfirmDialog
+        open={showFinishConfirm}
+        title="Finish interview?"
+        message="This will end the interview session and proceed to results. You cannot rejoin this session."
+        confirmLabel="Finish now"
+        cancelLabel="Keep session"
+        isConfirmDisabled={isLoading}
+        onConfirm={handleFinishConfirm}
+        onCancel={handleFinishCancel}
+      />
       <main className="flex-1 w-full overflow-hidden" style={{ minHeight: 0 }}>
         {children}
       </main>
