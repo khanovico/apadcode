@@ -97,7 +97,7 @@ html, body {
 
 .dropdown {
   position: relative;
-  width: 100%;
+  max-width: 100%;
 }
 
 .dropdown-trigger {
@@ -217,4 +217,25 @@ html, body {
   border-radius: var(--panel-radius);
   padding: 9px 10px;
   font-size: 12px;
+}
+
+.panel-language-dropdown {
+  min-width: 9rem;
+}
+
+.panel-language-dropdown .dropdown-trigger {
+  min-height: 28px;
+  font-size: 11px;
+  border-color: #4b5563;
+  background: #111827;
+}
+
+.panel-language-dropdown .dropdown-menu {
+  min-width: 9rem;
+}
+
+.panel-language-dropdown .dropdown-item {
+  padding: 8px 9px;
+  font-size: 11px;
+  line-height: 1.2;
 }

@@ -461,11 +461,11 @@ export const PanelPage = () => {
             </Allotment.Pane>
             <Allotment.Pane minSize={40}>
               <Allotment
-                defaultSizes={[8, 92]}
+                defaultSizes={[7, 93]}
                 className="w-full h-full"
                 vertical={true}
               >
-                <Allotment.Pane minSize={40} maxSize={40}>
+                <Allotment.Pane minSize={34} maxSize={34}>
                   <TerminalBar
                     onRun={handleRunCode}
                     isRunning={isRunning}
