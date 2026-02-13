@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { Button, ConfirmDialog, Dropdown } from '../../components';
+import { Button, ConfirmDialog, Dropdown, Logo } from '../../components';
 import { type AgentState, type RoomConnectionStatus } from '../../hooks';
 
 interface PanelLayoutProps {
@@ -87,7 +87,7 @@ export const PanelLayout = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold text-white">APAD Code</h1>
+              <Logo size="sm" />
               {testName ? (
                 <span className="text-xs text-gray-400">· {testName}</span>
               ) : null}

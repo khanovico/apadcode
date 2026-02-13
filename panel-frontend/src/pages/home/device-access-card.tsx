@@ -70,7 +70,7 @@ export const DeviceAccessCard = ({
   if (type === 'microphone') {
     return (
       <article className="rounded-xl border border-gray-800 bg-gray-950/80 p-3">
-        <div className="grid grid-cols-[minmax(0,1fr)_24px] gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_32px] gap-2">
           <div className="min-w-0">
             <div className="mb-2 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -111,7 +111,7 @@ export const DeviceAccessCard = ({
             <NoiseLevelBar
               level={microphoneLevel}
               className="h-full w-full"
-              trackClassName="w-1 flex-1"
+              trackClassName="w-2.5 flex-1"
               percentageClassName="text-[8px]"
             />
           </div>

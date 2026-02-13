@@ -8,3 +8,4 @@ export { Dropdown, type DropdownOption } from './Dropdown';
 export { NoiseLevelBar } from './NoiseLevelBar';
 export { Button, type ButtonSize, type ButtonVariant } from './Button';
 export { ConfirmDialog } from './ConfirmDialog';
+export { Logo } from './Logo';

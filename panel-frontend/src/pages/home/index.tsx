@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { getCandidateInvite, getCandidateInviteTest, joinCandidateInvite, joinSession } from '../../apis/panel';
 import { useMediaPermissions } from '../../hooks';
-import { InviteError } from '../../components';
+import { InviteError, Logo } from '../../components';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
 import { HomeAccessPanel } from './home-access-panel';
 import { HomeSessionPanel } from './home-session-panel';
@@ -160,7 +160,10 @@ export const HomePage = () => {
     <div className="h-screen w-full overflow-hidden bg-gray-950">
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col px-4 py-4 sm:px-6 sm:py-5">
         <div className="mb-3 space-y-1">
-          <h1 className="text-2xl font-semibold text-white sm:text-3xl">APADCode Interview</h1>
+          <h1 className="flex items-center gap-2">
+            <Logo className="text-2xl sm:text-3xl" />
+            <span className="text-2xl font-semibold text-white sm:text-3xl">Interview</span>
+          </h1>
         </div>
 
         <div className="grid min-h-0 flex-1 items-stretch gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(340px,420px)]">
