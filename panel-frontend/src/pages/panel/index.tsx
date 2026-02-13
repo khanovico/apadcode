@@ -12,7 +12,6 @@ import { INVITE_TOKEN_KEY } from '../../constants/storage';
 const MONACO_LANGUAGE_MAP: Record<string, string> = {
   python: 'python',
   javascript: 'javascript',
-  typescript: 'typescript',
   java: 'java',
   cpp: 'cpp',
   c: 'c',
@@ -21,6 +20,13 @@ const MONACO_LANGUAGE_MAP: Record<string, string> = {
   ruby: 'ruby',
   php: 'php',
 };
+
+/////////////////////////////////////////////////////////////////////
+/////// TODO:
+/////// This should not be used (as a hard limit) for the executable lanaguage choices
+/////// Language list should be strictly provided by the problem itself.
+/////////////////////////////////////////////////////////////////////
+const EXECUTION_LANGUAGE_SET = new Set(['python', 'javascript']);
 
 export const PanelPage = () => {
   const location = useLocation();
@@ -81,7 +87,12 @@ export const PanelPage = () => {
       return [];
     }
     return Array.from(
-      new Set(problem.languages.filter((lang) => lang.code && lang.code.trim()).map((lang) => lang.language)),
+      new Set(
+        problem.languages
+          .filter((lang) => lang.code && lang.code.trim())
+          .map((lang) => (lang.language || '').trim().toLowerCase())
+          .filter((lang) => EXECUTION_LANGUAGE_SET.has(lang)),
+      ),
     );
   }, [problem?.languages]);
 
@@ -119,7 +130,12 @@ export const PanelPage = () => {
     }
     const languages = problem.languages
       .filter((lang) => lang.code && lang.code.trim())
-      .map((lang) => lang.language);
+      .map((lang) => (lang.language || '').trim().toLowerCase())
+      .filter((lang) => EXECUTION_LANGUAGE_SET.has(lang));
+    if (languages.length === 0) {
+      setSelectedLanguage('python');
+      return;
+    }
     if (!languages.includes(selectedLanguage)) {
       setSelectedLanguage(languages[0]);
     }

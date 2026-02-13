@@ -23,7 +23,12 @@ const ProblemLanguagesSection = ({
   onRemoveLanguage,
 }: Props) => {
   const filledLanguageSet = new Set(filledLanguages)
-  const enabledLanguageSet = new Set(['python', 'javascript', 'typescript'])
+  /////////////////////////////////////////////////////////////////////
+  ////// TODO:
+  ////// This should not be used (as a hard limit) for the executable lanaguage choices
+  ////// Language list should be strictly provided by the problem itself.
+  /////////////////////////////////////////////////////////////////////
+  const enabledLanguageSet = new Set(['python', 'javascript'])
   const inactiveLanguageReason = 'Coming soon...'
   const labelByValue = new Map(languageOptions.map((option) => [option.value, option.label]))
   const dropdownOptions = languageOptions.map((option) => ({
