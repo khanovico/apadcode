@@ -1,12 +1,13 @@
+import { useRef } from 'react'
 import {
   CartesianGrid,
   Line,
   LineChart as RechartsLineChart,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
+import useChartSize from './useChartSize'
 
 type LinePoint = {
   label: string
@@ -20,10 +21,16 @@ type Props = {
 }
 
 const DashboardLineChart = ({ points, lineLabel, lineColor }: Props) => {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const { width, height } = useChartSize(containerRef)
+  const canRender = width > 0 && height > 0
+
   return (
-    <div className="dashboard-line-chart">
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="dashboard-line-chart" ref={containerRef}>
+      {canRender ? (
         <RechartsLineChart
+          width={width}
+          height={height}
           data={points}
           margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
         >
@@ -62,7 +69,7 @@ const DashboardLineChart = ({ points, lineLabel, lineColor }: Props) => {
             dot={false}
           />
         </RechartsLineChart>
-      </ResponsiveContainer>
+      ) : null}
     </div>
   )
 }

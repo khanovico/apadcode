@@ -1,12 +1,13 @@
+import { useRef } from 'react'
 import {
   Bar,
   BarChart as RechartsBarChart,
   CartesianGrid,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
+import useChartSize from './useChartSize'
 
 type BarPoint = {
   label: string
@@ -18,10 +19,16 @@ type Props = {
 }
 
 const DashboardBarChart = ({ points }: Props) => {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const { width, height } = useChartSize(containerRef)
+  const canRender = width > 0 && height > 0
+
   return (
-    <div className="dashboard-bar-chart">
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="dashboard-bar-chart" ref={containerRef}>
+      {canRender ? (
         <RechartsBarChart
+          width={width}
+          height={height}
           data={points}
           layout="vertical"
           margin={{ top: 6, right: 8, bottom: 6, left: 8 }}
@@ -54,7 +61,7 @@ const DashboardBarChart = ({ points }: Props) => {
           />
           <Bar dataKey="value" name="Count" fill="var(--accent-strong)" radius={[0, 4, 4, 0]} barSize={12} />
         </RechartsBarChart>
-      </ResponsiveContainer>
+      ) : null}
     </div>
   )
 }
