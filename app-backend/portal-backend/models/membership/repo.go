@@ -105,6 +105,114 @@ func CountByWorkspaceAndRole(ctx context.Context, workspaceID primitive.ObjectID
 	return coll.CountDocuments(ctx, bson.M{"workspaceId": workspaceID, "role": role})
 }
 
+type WorkspaceSummary struct {
+	Total   int64
+	Owners  int64
+	Admins  int64
+	Members int64
+	Active  int64
+	Invited int64
+}
+
+// GetWorkspaceSummary aggregates member role and user status counts for a workspace.
+// Pipeline starts with workspace match to enforce tenant isolation.
+func GetWorkspaceSummary(ctx context.Context, workspaceID primitive.ObjectID) (WorkspaceSummary, error) {
+	coll := dbmongo.GetDatabase().Collection(membershipCollection)
+	pipeline := mongo.Pipeline{
+		{{Key: "$match", Value: bson.M{"workspaceId": workspaceID}}},
+		{{Key: "$facet", Value: bson.M{
+			"total": []bson.M{
+				{"$count": "count"},
+			},
+			"roles": []bson.M{
+				{"$group": bson.M{
+					"_id":   "$role",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+			"statuses": []bson.M{
+				{"$lookup": bson.M{
+					"from": "users",
+					"let":  bson.M{"uid": "$userId"},
+					"pipeline": []bson.M{
+						{
+							"$match": bson.M{
+								"$expr": bson.M{"$eq": []interface{}{"$_id", "$$uid"}},
+							},
+						},
+						{
+							"$project": bson.M{
+								"_id":    0,
+								"status": 1,
+							},
+						},
+					},
+					"as": "user",
+				}},
+				{"$unwind": "$user"},
+				{"$group": bson.M{
+					"_id":   "$user.status",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+		}}},
+	}
+
+	type bucketCount struct {
+		ID    string `bson:"_id"`
+		Count int64  `bson:"count"`
+	}
+	type totalCount struct {
+		Count int64 `bson:"count"`
+	}
+	type facetResult struct {
+		Total    []totalCount  `bson:"total"`
+		Roles    []bucketCount `bson:"roles"`
+		Statuses []bucketCount `bson:"statuses"`
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return WorkspaceSummary{}, err
+	}
+	defer cur.Close(ctx)
+
+	results := make([]facetResult, 0, 1)
+	if err := cur.All(ctx, &results); err != nil {
+		return WorkspaceSummary{}, err
+	}
+	if len(results) == 0 {
+		return WorkspaceSummary{}, nil
+	}
+
+	summary := WorkspaceSummary{}
+	if len(results[0].Total) > 0 {
+		summary.Total = results[0].Total[0].Count
+	}
+
+	for _, role := range results[0].Roles {
+		switch strings.ToLower(strings.TrimSpace(role.ID)) {
+		case RoleOwner:
+			summary.Owners = role.Count
+		case RoleAdmin:
+			summary.Admins = role.Count
+		case RoleMember:
+			summary.Members = role.Count
+		}
+	}
+
+	for _, status := range results[0].Statuses {
+		switch strings.ToLower(strings.TrimSpace(status.ID)) {
+		case "active":
+			summary.Active = status.Count
+		case "invited":
+			summary.Invited = status.Count
+		}
+	}
+
+	return summary, nil
+}
+
 func UpdateRole(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, role string) (bool, error) {
 	coll := dbmongo.GetDatabase().Collection(membershipCollection)
 	res, err := coll.UpdateOne(ctx, bson.M{

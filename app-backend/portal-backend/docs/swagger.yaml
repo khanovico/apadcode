@@ -230,6 +230,179 @@ definitions:
       totalPages:
         type: integer
     type: object
+  dashboard.actionNeededResponse:
+    properties:
+      draftProblems:
+        type: integer
+      draftTests:
+        type: integer
+      pendingInvites:
+        type: integer
+      stalledEvaluationRuns:
+        type: integer
+      stalledInterviewRuns:
+        type: integer
+      testsWithoutProblems:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.dashboardSummaryResponse:
+    properties:
+      generatedAt:
+        type: integer
+      members:
+        $ref: '#/definitions/dashboard.membersSummaryResponse'
+      problems:
+        $ref: '#/definitions/dashboard.problemsSummaryResponse'
+      tests:
+        $ref: '#/definitions/dashboard.testsSummaryResponse'
+    type: object
+  dashboard.insightsResponse:
+    properties:
+      actionNeeded:
+        $ref: '#/definitions/dashboard.actionNeededResponse'
+      from:
+        type: integer
+      generatedAt:
+        type: integer
+      pipeline:
+        $ref: '#/definitions/dashboard.pipelineSummaryResponse'
+      to:
+        type: integer
+      topTests:
+        items:
+          $ref: '#/definitions/dashboard.topTestResponse'
+        type: array
+    type: object
+  dashboard.inviteTrendPointResponse:
+    properties:
+      bucketKey:
+        type: string
+      bucketStartAt:
+        type: integer
+      interviewStarts:
+        type: integer
+      invitesSent:
+        type: integer
+    type: object
+  dashboard.inviteTrendResponse:
+    properties:
+      bucket:
+        type: string
+      from:
+        type: integer
+      generatedAt:
+        type: integer
+      metric:
+        type: string
+      points:
+        items:
+          $ref: '#/definitions/dashboard.inviteTrendPointResponse'
+        type: array
+      range:
+        type: integer
+      to:
+        type: integer
+    type: object
+  dashboard.membersSummaryResponse:
+    properties:
+      active:
+        type: integer
+      admins:
+        type: integer
+      invited:
+        type: integer
+      members:
+        type: integer
+      owners:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.pipelineStatusCountResponse:
+    properties:
+      count:
+        type: integer
+      status:
+        type: string
+    type: object
+  dashboard.pipelineSummaryResponse:
+    properties:
+      active:
+        type: integer
+      breakdown:
+        items:
+          $ref: '#/definitions/dashboard.pipelineStatusCountResponse'
+        type: array
+      cancelled:
+        type: integer
+      completionRate:
+        type: number
+      evaluating:
+        type: integer
+      failed:
+        type: integer
+      failedRate:
+        type: number
+      finished:
+        type: integer
+      inProgress:
+        type: integer
+      pending:
+        type: integer
+      queued:
+        type: integer
+      sent:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.problemsSummaryResponse:
+    properties:
+      draft:
+        type: integer
+      easy:
+        type: integer
+      hard:
+        type: integer
+      medium:
+        type: integer
+      published:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.testsSummaryResponse:
+    properties:
+      avgProblemsPerTest:
+        type: number
+      draft:
+        type: integer
+      public:
+        type: integer
+      total:
+        type: integer
+      withoutProblems:
+        type: integer
+    type: object
+  dashboard.topTestResponse:
+    properties:
+      avgScore:
+        type: number
+      completionRate:
+        type: number
+      finishedInvites:
+        type: integer
+      lastInviteAt:
+        type: integer
+      name:
+        type: string
+      testId:
+        type: string
+      totalInvites:
+        type: integer
+    type: object
   github_com_apadlab_portal-backend_models_user.User:
     properties:
       avatarUrl:
@@ -1591,6 +1764,114 @@ paths:
       summary: Update workspace settings
       tags:
       - Workspaces
+  /api/v1/workspaces/{workspaceId}/dashboard/insights:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Lookback window in days (1-365, default 30)
+        in: query
+        name: rangeDays
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboard.insightsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get dashboard insight widgets
+      tags:
+      - Dashboard
+  /api/v1/workspaces/{workspaceId}/dashboard/invite-trend:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: 'Aggregation bucket: hour, day, week, month'
+        in: query
+        name: bucket
+        type: string
+      - description: 'Series metric: invites, interviews, both'
+        in: query
+        name: metric
+        type: string
+      - description: Time range in selected bucket units (e.g. last 24 hours)
+        in: query
+        name: range
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboard.inviteTrendResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get dashboard invite trend metrics
+      tags:
+      - Dashboard
+  /api/v1/workspaces/{workspaceId}/dashboard/summary:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboard.dashboardSummaryResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get dashboard summary metrics for a workspace
+      tags:
+      - Dashboard
   /api/v1/workspaces/{workspaceId}/invites:
     post:
       consumes:

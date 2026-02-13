@@ -47,6 +47,9 @@ func EnsureIndexes(ctx context.Context) error {
 		{
 			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "createdAt", Value: -1}},
 		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "interviewStartedAt", Value: -1}},
+		},
 	})
 	return err
 }
@@ -322,13 +325,34 @@ func CountActiveByTestIDsGrouped(ctx context.Context, workspaceID primitive.Obje
 
 func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, status string) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
+	now := time.Now().UTC()
 	_, err := coll.UpdateOne(ctx, bson.M{
 		"_id":         id,
 		"workspaceId": workspaceID,
 	}, bson.M{
 		"$set": bson.M{
 			"status":    status,
-			"updatedAt": time.Now().UTC(),
+			"updatedAt": now,
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	if status != StatusInProgress {
+		return nil
+	}
+
+	_, err = coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+		"$or": []bson.M{
+			{"interviewStartedAt": bson.M{"$exists": false}},
+			{"interviewStartedAt": nil},
+		},
+	}, bson.M{
+		"$set": bson.M{
+			"interviewStartedAt": now,
 		},
 	})
 	return err

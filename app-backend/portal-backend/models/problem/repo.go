@@ -100,6 +100,95 @@ type ListParams struct {
 	Sort        bson.D
 }
 
+type WorkspaceSummary struct {
+	Total     int64
+	Draft     int64
+	Published int64
+	Easy      int64
+	Medium    int64
+	Hard      int64
+}
+
+// GetWorkspaceSummary aggregates problem counts for a workspace.
+// Pipeline starts with workspace match to enforce tenant isolation.
+func GetWorkspaceSummary(ctx context.Context, workspaceID primitive.ObjectID) (WorkspaceSummary, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{"workspaceId": workspaceID}}},
+		bson.D{{Key: "$facet", Value: bson.M{
+			"total": []bson.M{
+				{"$count": "count"},
+			},
+			"status": []bson.M{
+				{"$group": bson.M{
+					"_id":   "$status",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+			"difficulty": []bson.M{
+				{"$group": bson.M{
+					"_id":   "$difficulty",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+		}}},
+	}
+
+	type bucketCount struct {
+		ID    string `bson:"_id"`
+		Count int64  `bson:"count"`
+	}
+	type totalCount struct {
+		Count int64 `bson:"count"`
+	}
+	type facetResult struct {
+		Total      []totalCount  `bson:"total"`
+		Status     []bucketCount `bson:"status"`
+		Difficulty []bucketCount `bson:"difficulty"`
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return WorkspaceSummary{}, err
+	}
+	defer cur.Close(ctx)
+
+	results := make([]facetResult, 0, 1)
+	if err := cur.All(ctx, &results); err != nil {
+		return WorkspaceSummary{}, err
+	}
+	if len(results) == 0 {
+		return WorkspaceSummary{}, nil
+	}
+
+	summary := WorkspaceSummary{}
+	if len(results[0].Total) > 0 {
+		summary.Total = results[0].Total[0].Count
+	}
+
+	for _, status := range results[0].Status {
+		switch strings.ToLower(strings.TrimSpace(status.ID)) {
+		case StatusDraft:
+			summary.Draft = status.Count
+		case StatusPublished:
+			summary.Published = status.Count
+		}
+	}
+
+	for _, level := range results[0].Difficulty {
+		switch strings.ToLower(strings.TrimSpace(level.ID)) {
+		case "easy":
+			summary.Easy = level.Count
+		case "medium":
+			summary.Medium = level.Count
+		case "hard":
+			summary.Hard = level.Count
+		}
+	}
+
+	return summary, nil
+}
+
 func buildMatch(params ListParams) bson.M {
 	match := bson.M{"workspaceId": params.WorkspaceID}
 	if params.Search != "" {

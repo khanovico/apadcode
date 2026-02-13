@@ -217,6 +217,109 @@ type ListParams struct {
 	Sort        bson.D
 }
 
+type WorkspaceSummary struct {
+	Total              int64
+	Draft              int64
+	Public             int64
+	WithoutProblems    int64
+	AvgProblemsPerTest float64
+}
+
+// GetWorkspaceSummary aggregates test counts for a workspace.
+// Pipeline starts with workspace match to enforce tenant isolation.
+func GetWorkspaceSummary(ctx context.Context, workspaceID primitive.ObjectID) (WorkspaceSummary, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{"workspaceId": workspaceID}}},
+		bson.D{{Key: "$facet", Value: bson.M{
+			"total": []bson.M{
+				{"$count": "count"},
+			},
+			"status": []bson.M{
+				{"$group": bson.M{
+					"_id":   "$status",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+			"withoutProblems": []bson.M{
+				{"$project": bson.M{
+					"problemCount": bson.M{"$size": bson.M{"$ifNull": []interface{}{"$problemIds", []interface{}{}}}},
+				}},
+				{"$match": bson.M{"problemCount": 0}},
+				{"$count": "count"},
+			},
+			"problemStats": []bson.M{
+				{"$project": bson.M{
+					"problemCount": bson.M{"$size": bson.M{"$ifNull": []interface{}{"$problemIds", []interface{}{}}}},
+				}},
+				{"$group": bson.M{
+					"_id":           nil,
+					"totalProblems": bson.M{"$sum": "$problemCount"},
+					"testCount":     bson.M{"$sum": 1},
+				}},
+			},
+		}}},
+	}
+
+	type bucketCount struct {
+		ID    string `bson:"_id"`
+		Count int64  `bson:"count"`
+	}
+	type totalCount struct {
+		Count int64 `bson:"count"`
+	}
+	type problemStats struct {
+		TotalProblems int64 `bson:"totalProblems"`
+		TestCount     int64 `bson:"testCount"`
+	}
+	type facetResult struct {
+		Total           []totalCount   `bson:"total"`
+		Status          []bucketCount  `bson:"status"`
+		WithoutProblems []totalCount   `bson:"withoutProblems"`
+		ProblemStats    []problemStats `bson:"problemStats"`
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return WorkspaceSummary{}, err
+	}
+	defer cur.Close(ctx)
+
+	results := make([]facetResult, 0, 1)
+	if err := cur.All(ctx, &results); err != nil {
+		return WorkspaceSummary{}, err
+	}
+	if len(results) == 0 {
+		return WorkspaceSummary{}, nil
+	}
+
+	summary := WorkspaceSummary{}
+	if len(results[0].Total) > 0 {
+		summary.Total = results[0].Total[0].Count
+	}
+	if len(results[0].WithoutProblems) > 0 {
+		summary.WithoutProblems = results[0].WithoutProblems[0].Count
+	}
+
+	for _, status := range results[0].Status {
+		switch strings.ToLower(strings.TrimSpace(status.ID)) {
+		case StatusDraft:
+			summary.Draft = status.Count
+		case StatusPublic, StatusActive:
+			summary.Public += status.Count
+		}
+	}
+
+	if len(results[0].ProblemStats) > 0 {
+		stats := results[0].ProblemStats[0]
+		if stats.TestCount > 0 {
+			summary.AvgProblemsPerTest = float64(stats.TotalProblems) / float64(stats.TestCount)
+		}
+	}
+
+	return summary, nil
+}
+
 func buildMatch(params ListParams) bson.M {
 	match := bson.M{"workspaceId": params.WorkspaceID}
 	if params.Search != "" {
