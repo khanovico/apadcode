@@ -9,6 +9,7 @@ type Props = {
   filledLanguages: string[]
   onLanguageChange: (value: string) => void
   onCodeChange: (value: string) => void
+  onRemoveLanguage: (value: string) => void
 }
 
 const ProblemLanguagesSection = ({
@@ -19,8 +20,25 @@ const ProblemLanguagesSection = ({
   filledLanguages,
   onLanguageChange,
   onCodeChange,
+  onRemoveLanguage,
 }: Props) => {
+  const filledLanguageSet = new Set(filledLanguages)
+  /////////////////////////////////////////////////////////////////////
+  ////// TODO:
+  ////// This should not be used (as a hard limit) for the executable lanaguage choices
+  ////// Language list should be strictly provided by the problem itself.
+  /////////////////////////////////////////////////////////////////////
+  const enabledLanguageSet = new Set(['python', 'javascript'])
+  const inactiveLanguageReason = 'Coming soon...'
   const labelByValue = new Map(languageOptions.map((option) => [option.value, option.label]))
+  const dropdownOptions = languageOptions.map((option) => ({
+    label: option.label,
+    metaLabel: filledLanguageSet.has(option.value) ? 'Added' : undefined,
+    metaClassName: 'chip subtle',
+    active: enabledLanguageSet.has(option.value),
+    inactive_reason: enabledLanguageSet.has(option.value) ? undefined : inactiveLanguageReason,
+    value: option.value,
+  }))
 
   return (
     <section className="problem-language-section">
@@ -31,15 +49,16 @@ const ProblemLanguagesSection = ({
         </div>
       </div>
       <div className="problem-language-controls">
-        <label className="field">
+        <div className="field">
           <span>Language</span>
           <Dropdown
             value={activeLanguage}
-            options={languageOptions.map((option) => ({ label: option.label, value: option.value }))}
+            options={dropdownOptions}
             onChange={onLanguageChange}
             disabled={isReadOnly}
+            closeOnSelect
           />
-        </label>
+        </div>
       </div>
       <label className="field">
         <span>Code</span>
@@ -57,6 +76,15 @@ const ProblemLanguagesSection = ({
           filledLanguages.map((lang) => (
             <span key={lang} className="chip subtle">
               {labelByValue.get(lang) || lang}
+              <button
+                className="tag-remove"
+                type="button"
+                onClick={() => onRemoveLanguage(lang)}
+                disabled={isReadOnly}
+                aria-label={`Remove ${labelByValue.get(lang) || lang} starter code`}
+              >
+                ×
+              </button>
             </span>
           ))
         ) : (

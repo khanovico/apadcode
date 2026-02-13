@@ -34,8 +34,10 @@ const TestsListPage = () => {
   const [statusFilters, setStatusFilters] = useState<string[]>([])
   const [sortKey, setSortKey] = useState<TestSortKey>('updatedAt')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [checkingDeleteTestId, setCheckingDeleteTestId] = useState<string | null>(null)
   const [pendingDelete, setPendingDelete] = useState<TestTemplate | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [publishingTestId, setPublishingTestId] = useState<string | null>(null)
   const [refreshTick, setRefreshTick] = useState(0)
   const { push } = useToast()
   const canEdit = useMemo(() => hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT), [workspace.role])
@@ -85,6 +87,52 @@ const TestsListPage = () => {
     return new Map((config?.tracks || []).map((track) => [track.id, track.name]))
   }, [config])
 
+  const handlePublish = async (test: TestTemplate) => {
+    if (!workspace.workspaceId) return
+    setPublishingTestId(test.id)
+    try {
+      await workspaceApi.saveTest(workspace.workspaceId, {
+        id: test.id,
+        name: test.name,
+        description: test.description,
+        tags: test.tags,
+        track: test.track,
+        status: 'public',
+        problemIds: test.problemIds,
+        aiVoice: test.aiVoice,
+        instructions: test.instructions,
+        scoringAgenda: test.scoringAgenda,
+        scoringCriteria: test.scoringCriteria,
+        allowInterviewerResults: test.allowInterviewerResults,
+      })
+      toastRef.current('Test published', 'success')
+      setRefreshTick((tick) => tick + 1)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to publish test'
+      toastRef.current(msg, 'error')
+    } finally {
+      setPublishingTestId((current) => (current === test.id ? null : current))
+    }
+  }
+
+  const handleRequestDelete = async (test: TestTemplate) => {
+    if (!workspace.workspaceId) return
+    setCheckingDeleteTestId(test.id)
+    try {
+      const guard = await workspaceApi.getTestDeleteGuard(workspace.workspaceId, test.id)
+      if (!guard.canDelete) {
+        toastRef.current(guard.message || 'Cannot delete test while candidates are pending', 'error')
+        return
+      }
+      setPendingDelete(test)
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to check delete guard'
+      toastRef.current(msg, 'error')
+    } finally {
+      setCheckingDeleteTestId((current) => (current === test.id ? null : current))
+    }
+  }
+
   const columns: Column<TestTemplate>[] = [
     { key: 'name', label: 'Name', sortable: true },
     {
@@ -132,22 +180,43 @@ const TestsListPage = () => {
       align: 'right',
       render: (row) => (
         <div className="table-actions" onClick={(event) => event.stopPropagation()}>
+          {checkingDeleteTestId === row.id ? <span className="helper">Checking…</span> : null}
+          {canEdit && row.status !== 'public' ? (
+            <IconButton
+              icon={<Icon name="play" />}
+              label={publishingTestId === row.id ? 'Publishing test' : 'Publish test'}
+              variant="ghost"
+              className="icon-button-plain table-action-icon"
+              disabled={Boolean(publishingTestId)}
+              onClick={() => {
+                void handlePublish(row)
+              }}
+            />
+          ) : null}
           {canManage ? (
             <IconButton
               icon={<Icon name="invite" />}
-              label="Invite to test"
+              label={
+                row.status === 'public'
+                  ? 'Invite to test'
+                  : 'Invite to test (tests should be published to send invites)'
+              }
               variant="ghost"
-              className="icon-button-plain"
+              className="icon-button-plain table-action-icon"
+              disabled={row.status !== 'public'}
               onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspace.workspaceId, row.id))}
             />
           ) : null}
           {canEdit ? (
             <IconButton
               icon={<Icon name="trash" />}
-              label="Delete test"
+              label={checkingDeleteTestId === row.id ? 'Checking delete guard' : 'Delete test'}
               variant="ghost"
-              className="icon-button-plain"
-              onClick={() => setPendingDelete(row)}
+              className="icon-button-plain table-action-icon"
+              disabled={deleting || Boolean(checkingDeleteTestId)}
+              onClick={() => {
+                void handleRequestDelete(row)
+              }}
             />
           ) : null}
         </div>
@@ -230,7 +299,11 @@ const TestsListPage = () => {
       <ConfirmDialog
         open={!!pendingDelete}
         title="Delete test template?"
-        description={pendingDelete ? `This will permanently remove "${pendingDelete.name}".` : undefined}
+        description={
+          pendingDelete
+            ? `This action is permanent and cannot be undone. "${pendingDelete.name}" will be removed forever.`
+            : undefined
+        }
         primaryLabel={deleting ? 'Deleting…' : 'Delete'}
         cancelLabel="Cancel"
         primaryVariant="danger"

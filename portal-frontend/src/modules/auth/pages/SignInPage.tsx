@@ -4,7 +4,7 @@ import AuthLayout from '../layouts/AuthLayout'
 const SignInPage = () => {
   return (
     <AuthLayout
-      title="Workspace access, kept tight."
+      title="Workspace access"
       subtitle="Sign in to your account, then choose which workspace to enter or create."
     >
       <SignInForm />

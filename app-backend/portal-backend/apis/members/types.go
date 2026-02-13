@@ -19,3 +19,16 @@ type paginatedMembersResponse struct {
 	Total      int64            `json:"total"`
 	TotalPages int64            `json:"totalPages"`
 }
+
+type memberRolesResponse struct {
+	Roles           []string `json:"roles"`
+	AssignableRoles []string `json:"assignableRoles"`
+}
+
+type updateMemberRoleRequest struct {
+	Role string `json:"role"`
+}
+
+type updateMemberStatusRequest struct {
+	Status string `json:"status"`
+}

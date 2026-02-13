@@ -32,7 +32,8 @@ export const MonacoEditor = ({
 
   const defaultOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
     minimap: { enabled: true },
-    fontSize: 14,
+    fontSize: 13,
+    lineHeight: 19,
     lineNumbers: 'on',
     roundedSelection: false,
     scrollBeyondLastLine: false,
@@ -55,7 +56,6 @@ export const MonacoEditor = ({
     </div>
   );
 };
-
 
 
 

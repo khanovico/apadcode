@@ -1,6 +1,10 @@
 package permissions
 
-import "github.com/apadlab/portal-backend/models/membership"
+import (
+	"sort"
+
+	"github.com/apadlab/portal-backend/models/membership"
+)
 
 const (
 	WorkspaceManage = "workspace.manage"
@@ -40,6 +44,35 @@ var rolePermissions = map[string][]string{
 		ContentEdit,
 		ContentView,
 	},
+}
+
+func IsKnownRole(role string) bool {
+	_, ok := rolePermissions[role]
+	return ok
+}
+
+func IsAssignableRole(role string) bool {
+	return role != membership.RoleOwner && IsKnownRole(role)
+}
+
+func Roles() []string {
+	roles := make([]string, 0, len(rolePermissions))
+	for role := range rolePermissions {
+		roles = append(roles, role)
+	}
+	sort.Strings(roles)
+	return roles
+}
+
+func AssignableRoles() []string {
+	assignable := make([]string, 0, len(rolePermissions))
+	for _, role := range Roles() {
+		if role == membership.RoleOwner {
+			continue
+		}
+		assignable = append(assignable, role)
+	}
+	return assignable
 }
 
 // Has returns true if the given role grants the permission.

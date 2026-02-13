@@ -26,7 +26,7 @@ const AuthLayout = ({ title, subtitle, children }: Props) => {
       <div className="auth-card">
         <div className="card-header">
           <div>
-            <div className="pill">APAD Portal</div>
+            <div className="pill">APADCode Portal</div>
             <h1 className="card-title">{title}</h1>
             <p className="card-subtitle">{subtitle}</p>
           </div>

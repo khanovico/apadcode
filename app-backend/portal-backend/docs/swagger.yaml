@@ -41,6 +41,13 @@ definitions:
         type: string
       password:
         type: string
+      verificationCode:
+        type: string
+    type: object
+  auth.signupVerificationCodeRequest:
+    properties:
+      email:
+        type: string
     type: object
   auth.updateUserRequest:
     properties:
@@ -223,6 +230,179 @@ definitions:
       totalPages:
         type: integer
     type: object
+  dashboard.actionNeededResponse:
+    properties:
+      draftProblems:
+        type: integer
+      draftTests:
+        type: integer
+      pendingInvites:
+        type: integer
+      stalledEvaluationRuns:
+        type: integer
+      stalledInterviewRuns:
+        type: integer
+      testsWithoutProblems:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.dashboardSummaryResponse:
+    properties:
+      generatedAt:
+        type: integer
+      members:
+        $ref: '#/definitions/dashboard.membersSummaryResponse'
+      problems:
+        $ref: '#/definitions/dashboard.problemsSummaryResponse'
+      tests:
+        $ref: '#/definitions/dashboard.testsSummaryResponse'
+    type: object
+  dashboard.insightsResponse:
+    properties:
+      actionNeeded:
+        $ref: '#/definitions/dashboard.actionNeededResponse'
+      from:
+        type: integer
+      generatedAt:
+        type: integer
+      pipeline:
+        $ref: '#/definitions/dashboard.pipelineSummaryResponse'
+      to:
+        type: integer
+      topTests:
+        items:
+          $ref: '#/definitions/dashboard.topTestResponse'
+        type: array
+    type: object
+  dashboard.inviteTrendPointResponse:
+    properties:
+      bucketKey:
+        type: string
+      bucketStartAt:
+        type: integer
+      interviewStarts:
+        type: integer
+      invitesSent:
+        type: integer
+    type: object
+  dashboard.inviteTrendResponse:
+    properties:
+      bucket:
+        type: string
+      from:
+        type: integer
+      generatedAt:
+        type: integer
+      metric:
+        type: string
+      points:
+        items:
+          $ref: '#/definitions/dashboard.inviteTrendPointResponse'
+        type: array
+      range:
+        type: integer
+      to:
+        type: integer
+    type: object
+  dashboard.membersSummaryResponse:
+    properties:
+      active:
+        type: integer
+      admins:
+        type: integer
+      invited:
+        type: integer
+      members:
+        type: integer
+      owners:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.pipelineStatusCountResponse:
+    properties:
+      count:
+        type: integer
+      status:
+        type: string
+    type: object
+  dashboard.pipelineSummaryResponse:
+    properties:
+      active:
+        type: integer
+      breakdown:
+        items:
+          $ref: '#/definitions/dashboard.pipelineStatusCountResponse'
+        type: array
+      cancelled:
+        type: integer
+      completionRate:
+        type: number
+      evaluating:
+        type: integer
+      failed:
+        type: integer
+      failedRate:
+        type: number
+      finished:
+        type: integer
+      inProgress:
+        type: integer
+      pending:
+        type: integer
+      queued:
+        type: integer
+      sent:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.problemsSummaryResponse:
+    properties:
+      draft:
+        type: integer
+      easy:
+        type: integer
+      hard:
+        type: integer
+      medium:
+        type: integer
+      published:
+        type: integer
+      total:
+        type: integer
+    type: object
+  dashboard.testsSummaryResponse:
+    properties:
+      avgProblemsPerTest:
+        type: number
+      draft:
+        type: integer
+      public:
+        type: integer
+      total:
+        type: integer
+      withoutProblems:
+        type: integer
+    type: object
+  dashboard.topTestResponse:
+    properties:
+      avgScore:
+        type: number
+      completionRate:
+        type: number
+      finishedInvites:
+        type: integer
+      lastInviteAt:
+        type: integer
+      name:
+        type: string
+      testId:
+        type: string
+      totalInvites:
+        type: integer
+    type: object
   github_com_apadlab_portal-backend_models_user.User:
     properties:
       avatarUrl:
@@ -277,6 +457,17 @@ definitions:
       workspaceId:
         type: string
     type: object
+  members.memberRolesResponse:
+    properties:
+      assignableRoles:
+        items:
+          type: string
+        type: array
+      roles:
+        items:
+          type: string
+        type: array
+    type: object
   members.paginatedMembersResponse:
     properties:
       items:
@@ -291,6 +482,16 @@ definitions:
         type: integer
       totalPages:
         type: integer
+    type: object
+  members.updateMemberRoleRequest:
+    properties:
+      role:
+        type: string
+    type: object
+  members.updateMemberStatusRequest:
+    properties:
+      status:
+        type: string
     type: object
   panel.EvaluationQueuedResponse:
     properties:
@@ -333,6 +534,14 @@ definitions:
     properties:
       problem_id:
         type: string
+  problems.deletionGuardResponse:
+    properties:
+      canDelete:
+        type: boolean
+      message:
+        type: string
+      pendingCandidates:
+        type: integer
     type: object
   problems.paginatedProblemsResponse:
     properties:
@@ -458,6 +667,15 @@ definitions:
         type: string
       url:
         type: string
+    type: object
+  tests.deletionGuardResponse:
+    properties:
+      canDelete:
+        type: boolean
+      message:
+        type: string
+      pendingCandidates:
+        type: integer
     type: object
   tests.paginatedTestsResponse:
     properties:
@@ -973,6 +1191,36 @@ paths:
           schema:
             $ref: '#/definitions/http.ErrorResponse'
       summary: Create a user account
+      tags:
+      - Auth
+  /api/v1/auth/signup/verification-code:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Verification request
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/auth.signupVerificationCodeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      summary: Send signup email verification code
       tags:
       - Auth
   /api/v1/candidate-invites/{inviteCode}:
@@ -1516,6 +1764,114 @@ paths:
       summary: Update workspace settings
       tags:
       - Workspaces
+  /api/v1/workspaces/{workspaceId}/dashboard/insights:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Lookback window in days (1-365, default 30)
+        in: query
+        name: rangeDays
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboard.insightsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get dashboard insight widgets
+      tags:
+      - Dashboard
+  /api/v1/workspaces/{workspaceId}/dashboard/invite-trend:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: 'Aggregation bucket: hour, day, week, month'
+        in: query
+        name: bucket
+        type: string
+      - description: 'Series metric: invites, interviews, both'
+        in: query
+        name: metric
+        type: string
+      - description: Time range in selected bucket units (e.g. last 24 hours)
+        in: query
+        name: range
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboard.inviteTrendResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get dashboard invite trend metrics
+      tags:
+      - Dashboard
+  /api/v1/workspaces/{workspaceId}/dashboard/summary:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboard.dashboardSummaryResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get dashboard summary metrics for a workspace
+      tags:
+      - Dashboard
   /api/v1/workspaces/{workspaceId}/invites:
     post:
       consumes:
@@ -1698,7 +2054,7 @@ paths:
         in: query
         name: q
         type: string
-      - description: Comma separated roles (owner,admin,member)
+      - description: Comma separated roles
         in: query
         name: roles
         type: string
@@ -1736,6 +2092,169 @@ paths:
       security:
       - BearerAuth: []
       summary: List members in a workspace (paginated)
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/{memberId}:
+    delete:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: memberId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a workspace member
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/{memberId}/role:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: memberId
+        required: true
+        type: string
+      - description: Role payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/members.updateMemberRoleRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a workspace member role
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/{memberId}/status:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Membership ID
+        in: path
+        name: memberId
+        required: true
+        type: string
+      - description: Status payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/members.updateMemberStatusRequest'
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a workspace member status
+      tags:
+      - Members
+  /api/v1/workspaces/{workspaceId}/members/roles:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/members.memberRolesResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List supported workspace roles
       tags:
       - Members
   /api/v1/workspaces/{workspaceId}/problems:
@@ -1846,6 +2365,50 @@ paths:
       tags:
       - Workspaces
   /api/v1/workspaces/{workspaceId}/problems/{problemId}:
+    delete:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a problem by ID
+      tags:
+      - Problems
     get:
       parameters:
       - description: Workspace ID
@@ -1932,6 +2495,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a problem by ID
+      tags:
+      - Problems
+  /api/v1/workspaces/{workspaceId}/problems/{problemId}/delete-check:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Problem ID
+        in: path
+        name: problemId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/problems.deletionGuardResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Check whether a problem can be deleted
       tags:
       - Problems
   /api/v1/workspaces/{workspaceId}/problems/{problemId}/publish:
@@ -2238,6 +2846,10 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/http.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
         "500":
           description: Internal Server Error
           schema:
@@ -2337,6 +2949,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Update a test template in a workspace
+      tags:
+      - Tests
+  /api/v1/workspaces/{workspaceId}/tests/{testId}/delete-check:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: Test ID
+        in: path
+        name: testId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tests.deletionGuardResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Check whether a test can be deleted
       tags:
       - Tests
   /api/v1/workspaces/{workspaceId}/tests/{testId}/invites:

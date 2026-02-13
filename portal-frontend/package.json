@@ -14,6 +14,7 @@
     "@uiw/react-md-editor": "latest",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "recharts": "latest",
     "react-router-dom": "^6.28.0",
     "react-split": "^2.0.14"
   },

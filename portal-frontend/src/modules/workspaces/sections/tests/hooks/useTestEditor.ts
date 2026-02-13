@@ -18,6 +18,12 @@ const withFallbackOption = (options: SelectOption[], value: string) => {
   return [{ label: value, value }, ...options]
 }
 
+const truncateOptionDescription = (value: string, maxLength = 54) => {
+  const normalized = value.trim().replace(/\s+/g, ' ')
+  if (normalized.length <= maxLength) return normalized
+  return `${normalized.slice(0, maxLength)}...`
+}
+
 const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorArgs) => {
   const isNew = !testId
   const isReadOnly = !canEdit
@@ -234,7 +240,13 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   }, [aiVoice, config])
 
   const scoringAgendaOptions = useMemo(() => {
-    const base = (config?.scoringAgendas || []).map((agenda) => ({ label: agenda.agenda, value: agenda.id }))
+    const base = (config?.scoringAgendas || []).map((agenda) => ({
+      label: agenda.agenda,
+      value: agenda.id,
+      metaLabel: agenda.description ? truncateOptionDescription(agenda.description) : undefined,
+      metaClassName: 'dropdown-item-meta-inline',
+      metaTitle: agenda.description || undefined,
+    }))
     return withFallbackOption(base, scoringAgenda)
   }, [config, scoringAgenda])
 

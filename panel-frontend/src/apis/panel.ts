@@ -96,6 +96,7 @@ export interface CandidateInviteDetails {
   testName: string;
   candidateEmail: string;
   status: string;
+  expectedDurationMinutes?: number;
 }
 
 export interface CandidateInviteJoinResponse {

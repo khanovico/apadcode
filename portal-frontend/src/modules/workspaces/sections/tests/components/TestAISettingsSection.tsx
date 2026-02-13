@@ -96,7 +96,7 @@ const TestAISettingsSection = ({
           placeholder="Explain what this agenda is for and what the interviewer should emphasize."
           disabled={isReadOnly}
         />
-        <div className="helper">Describe the scoring agenda and any special focus areas.</div>
+        <div className="helper">Describe the scoring agenda and any special focus areas for the interviewer agent to follow.</div>
       </label>
       <div className="field">
         <span>Scoring criteria</span>

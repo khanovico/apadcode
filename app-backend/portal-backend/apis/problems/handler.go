@@ -2,7 +2,9 @@ package problems
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -98,13 +100,13 @@ func createProblemHandler(w http.ResponseWriter, r *http.Request) {
 // @Param workspaceId path string true "Workspace ID"
 // @Param page query int false "Page number (starting at 1)"
 // @Param pageSize query int false "Page size (max 100)"
-	// @Param q query string false "Search by title (case-insensitive)"
-	// @Param tags query string false "Comma separated tags"
-	// @Param difficulty query string false "Comma separated difficulty"
-	// @Param status query string false "Comma separated status (draft,published)"
-	// @Param sort query string false "Sort field: title, difficulty, status, timeLimitMinutes, updatedAt"
-	// @Param dir query string false "Sort direction: asc or desc"
-	// @Param latest query bool false "Only return latest version per root problem"
+// @Param q query string false "Search by title (case-insensitive)"
+// @Param tags query string false "Comma separated tags"
+// @Param difficulty query string false "Comma separated difficulty"
+// @Param status query string false "Comma separated status (draft,published)"
+// @Param sort query string false "Sort field: title, difficulty, status, timeLimitMinutes, updatedAt"
+// @Param dir query string false "Sort direction: asc or desc"
+// @Param latest query bool false "Only return latest version per root problem"
 // @Success 200 {object} paginatedProblemsResponse
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 500 {object} httputil.ErrorResponse
@@ -253,6 +255,61 @@ func getProblemHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	respondProblem(w, p)
+}
+
+// GetProblemDeletionGuard godoc
+// @Summary Check whether a problem can be deleted
+// @Tags Problems
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param problemId path string true "Problem ID"
+// @Success 200 {object} deletionGuardResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/problems/{problemId}/delete-check [get]
+func getProblemDeleteGuardHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	vars := mux.Vars(r)
+	idHex := vars["problemId"]
+	if idHex == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "problemId is required")
+		return
+	}
+	problemID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problemId")
+		return
+	}
+
+	guard, err := problem.GetDeleteGuard(r.Context(), problemID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to resolve problem delete guard")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not check delete guard")
+		return
+	}
+	if !guard.Found {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+
+	response := deletionGuardResponse{
+		CanDelete:         guard.PendingCandidates == 0,
+		PendingCandidates: guard.PendingCandidates,
+	}
+	if guard.PendingCandidates > 0 {
+		response.Message = problemDeleteBlockedMessage(guard.PendingCandidates, guard.PendingTests)
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, response)
 }
 
 // UpdateProblem godoc
@@ -544,6 +601,68 @@ func publishProblemHandler(w http.ResponseWriter, r *http.Request) {
 	respondProblem(w, p)
 }
 
+// DeleteProblem godoc
+// @Summary Delete a problem by ID
+// @Tags Problems
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param problemId path string true "Problem ID"
+// @Success 204
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 409 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/problems/{problemId} [delete]
+func deleteProblemHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	vars := mux.Vars(r)
+	idHex := vars["problemId"]
+	if idHex == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "problemId is required")
+		return
+	}
+	problemID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid problemId")
+		return
+	}
+
+	guard, err := problem.GetDeleteGuard(r.Context(), problemID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to resolve problem delete guard")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not delete problem")
+		return
+	}
+	if !guard.Found {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+	if guard.PendingCandidates > 0 {
+		httputil.RespondError(w, http.StatusConflict, problemDeleteBlockedMessage(guard.PendingCandidates, guard.PendingTests))
+		return
+	}
+
+	deleted, err := problem.Delete(r.Context(), problemID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to delete problem")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not delete problem")
+		return
+	}
+	if !deleted {
+		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func respondProblem(w http.ResponseWriter, p *problem.Problem) {
 	httputil.RespondJSON(w, http.StatusOK, toProblemResponse(p))
 }
@@ -639,4 +758,64 @@ func normalizeProblemLanguages(items []problemLanguageRequest) []problem.Problem
 	}
 
 	return out
+}
+
+func problemDeleteBlockedMessage(
+	pendingCandidates int64,
+	tests []problem.DeleteGuardPendingTest,
+) string {
+	if pendingCandidates <= 0 {
+		return "cannot delete this problem while candidates are still pending or in progress"
+	}
+
+	type blockedTest struct {
+		Name string
+	}
+
+	blocked := make([]blockedTest, 0, len(tests))
+	for _, test := range tests {
+		if test.PendingCandidates <= 0 {
+			continue
+		}
+		name := strings.TrimSpace(test.Name)
+		if name == "" {
+			name = test.ID.Hex()
+		}
+		blocked = append(blocked, blockedTest{
+			Name: name,
+		})
+	}
+
+	if len(blocked) == 0 {
+		if pendingCandidates == 1 {
+			return "Cannot delete this problem while 1 candidate is still pending or in progress"
+		}
+		return fmt.Sprintf("Cannot delete this problem while %d candidates are still pending or in progress", pendingCandidates)
+	}
+
+	sort.Slice(blocked, func(i, j int) bool {
+		return blocked[i].Name < blocked[j].Name
+	})
+
+	limit := 3
+	if len(blocked) < limit {
+		limit = len(blocked)
+	}
+	testNames := make([]string, 0, limit)
+	for i := 0; i < limit; i++ {
+		testNames = append(testNames, blocked[i].Name)
+	}
+	testNamesPart := strings.Join(testNames, ", ")
+	if len(blocked) > limit {
+		testNamesPart = fmt.Sprintf("%s and %d more", testNamesPart, len(blocked)-limit)
+	}
+
+	if pendingCandidates == 1 {
+		return fmt.Sprintf("Cannot delete this problem while 1 candidate is still pending or in progress in test: %s", testNamesPart)
+	}
+	return fmt.Sprintf(
+		"Cannot delete this problem while %d candidates are still pending or in progress in tests: %s",
+		pendingCandidates,
+		testNamesPart,
+	)
 }
