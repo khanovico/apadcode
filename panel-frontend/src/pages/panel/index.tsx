@@ -4,7 +4,7 @@ import { Allotment } from 'allotment';
 import 'allotment/dist/style.css';
 import { InviteError, MonacoEditor, ProblemShow, TerminalBar, TerminalOutput } from '../../components';
 import { PanelLayout } from './layout';
-import { evaluateInterview, getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, type Problem } from '../../apis/panel';
+import { evaluateInterview, getCandidateInviteProblem, getCandidateInviteSession, getCandidateInviteTest, getCodeByLanguage, joinSession, runCode, updateRoomProblem, type Problem } from '../../apis/panel';
 import { useLiveKitRoom } from '../../hooks';
 import { livekitClient } from '../../utils/livekit';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -12,7 +12,6 @@ import { INVITE_TOKEN_KEY } from '../../constants/storage';
 const MONACO_LANGUAGE_MAP: Record<string, string> = {
   python: 'python',
   javascript: 'javascript',
-  typescript: 'typescript',
   java: 'java',
   cpp: 'cpp',
   c: 'c',
@@ -22,6 +21,13 @@ const MONACO_LANGUAGE_MAP: Record<string, string> = {
   php: 'php',
 };
 
+/////////////////////////////////////////////////////////////////////
+/////// TODO:
+/////// This should not be used (as a hard limit) for the executable lanaguage choices
+/////// Language list should be strictly provided by the problem itself.
+/////////////////////////////////////////////////////////////////////
+const EXECUTION_LANGUAGE_SET = new Set(['python', 'javascript']);
+
 export const PanelPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -29,7 +35,7 @@ export const PanelPage = () => {
     location.state?.livekit as { room_name: string; token: string; url: string } | undefined
   );
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
-  const { status: roomStatus, error: roomError, connect, room } = useLiveKitRoom();
+  const { status: roomStatus, error: roomError, connect, room, agentState } = useLiveKitRoom();
   const [isJoiningRoom, setIsJoiningRoom] = useState(false);
   const hasJoinedRef = useRef(false);
   
@@ -55,6 +61,7 @@ export const PanelPage = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [executionTime, setExecutionTime] = useState<number | null>(null);
   const [executionResult, setExecutionResult] = useState<'success' | 'failed' | null>(null);
+  const lastActiveProblemIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!inviteToken) {
@@ -80,7 +87,12 @@ export const PanelPage = () => {
       return [];
     }
     return Array.from(
-      new Set(problem.languages.filter((lang) => lang.code && lang.code.trim()).map((lang) => lang.language)),
+      new Set(
+        problem.languages
+          .filter((lang) => lang.code && lang.code.trim())
+          .map((lang) => (lang.language || '').trim().toLowerCase())
+          .filter((lang) => EXECUTION_LANGUAGE_SET.has(lang)),
+      ),
     );
   }, [problem?.languages]);
 
@@ -118,7 +130,12 @@ export const PanelPage = () => {
     }
     const languages = problem.languages
       .filter((lang) => lang.code && lang.code.trim())
-      .map((lang) => lang.language);
+      .map((lang) => (lang.language || '').trim().toLowerCase())
+      .filter((lang) => EXECUTION_LANGUAGE_SET.has(lang));
+    if (languages.length === 0) {
+      setSelectedLanguage('python');
+      return;
+    }
     if (!languages.includes(selectedLanguage)) {
       setSelectedLanguage(languages[0]);
     }
@@ -162,6 +179,19 @@ export const PanelPage = () => {
     }
     loadProblem(selectedProblemId, selectedLanguage);
   }, [selectedProblemId]);
+
+  useEffect(() => {
+    if (!livekitData?.room_name || !selectedProblemId || !inviteToken) {
+      return;
+    }
+    if (lastActiveProblemIdRef.current === selectedProblemId) {
+      return;
+    }
+    lastActiveProblemIdRef.current = selectedProblemId;
+    updateRoomProblem(livekitData.room_name, selectedProblemId, inviteToken).catch((err) => {
+      console.error('Failed to update room metadata:', err);
+    });
+  }, [livekitData?.room_name, selectedProblemId, inviteToken]);
 
   useEffect(() => {
     if (livekitData || !inviteToken || !selectedProblemId || isJoiningRoom || hasJoinedRef.current) {
@@ -267,7 +297,13 @@ export const PanelPage = () => {
     const startTime = performance.now();
 
     try {
-      const response = await runCode(code, selectedLanguage, inviteToken);
+      if (!selectedProblemId) {
+        setTerminalError('No problem selected');
+        setTerminalOutput('');
+        setExecutionResult('failed');
+        return;
+      }
+      const response = await runCode(code, selectedLanguage, selectedProblemId, inviteToken);
       const endTime = performance.now();
       const elapsed = endTime - startTime;
 
@@ -404,6 +440,7 @@ export const PanelPage = () => {
       onProblemChange={(problemId) => setSelectedProblemId(problemId)}
       roomStatus={roomStatus}
       roomError={roomError}
+      agentState={agentState}
       onEvaluate={livekitData && allowInterviewerResults ? handleEvaluate : undefined}
       onFinish={livekitData ? handleFinish : undefined}
     >
@@ -440,11 +477,11 @@ export const PanelPage = () => {
             </Allotment.Pane>
             <Allotment.Pane minSize={40}>
               <Allotment
-                defaultSizes={[8, 92]}
+                defaultSizes={[7, 93]}
                 className="w-full h-full"
                 vertical={true}
               >
-                <Allotment.Pane minSize={40} maxSize={40}>
+                <Allotment.Pane minSize={34} maxSize={34}>
                   <TerminalBar
                     onRun={handleRunCode}
                     isRunning={isRunning}

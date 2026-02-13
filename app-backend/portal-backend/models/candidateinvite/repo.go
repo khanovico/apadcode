@@ -19,6 +19,12 @@ var (
 	ErrCandidateInviteExists = errors.New("candidate invite already exists for this email and test")
 )
 
+var terminalStatuses = []string{StatusFinished, StatusFailed, StatusCancelled}
+
+func activeStatusFilter() bson.M {
+	return bson.M{"$nin": terminalStatuses}
+}
+
 func EnsureIndexes(ctx context.Context) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
 	_, err := coll.Indexes().CreateMany(ctx, []mongodriver.IndexModel{
@@ -36,7 +42,13 @@ func EnsureIndexes(ctx context.Context) error {
 			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "testId", Value: 1}},
 		},
 		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "testId", Value: 1}, {Key: "status", Value: 1}},
+		},
+		{
 			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "createdAt", Value: -1}},
+		},
+		{
+			Keys: bson.D{{Key: "workspaceId", Value: 1}, {Key: "interviewStartedAt", Value: -1}},
 		},
 	})
 	return err
@@ -49,9 +61,7 @@ func FindActiveByTestAndEmail(ctx context.Context, workspaceID primitive.ObjectI
 		"workspaceId":    workspaceID,
 		"testId":         testID,
 		"candidateEmail": candidateEmail,
-		"status": bson.M{
-			"$nin": []string{StatusFinished, StatusFailed, StatusCancelled},
-		},
+		"status":         activeStatusFilter(),
 	}).Decode(&inv)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
 		return nil, nil
@@ -164,7 +174,7 @@ func FindByInviteCode(ctx context.Context, inviteCode string, workspaceID primit
 	coll := dbmongo.GetDatabase().Collection(collection)
 	var inv CandidateInvite
 	err := coll.FindOne(ctx, bson.M{
-		"inviteCode": inviteCode,
+		"inviteCode":  inviteCode,
 		"workspaceId": workspaceID,
 	}).Decode(&inv)
 	if errors.Is(err, mongodriver.ErrNoDocuments) {
@@ -240,15 +250,109 @@ func ListByWorkspacePaginated(ctx context.Context, params ListParams) ([]Candida
 	return invites, total, nil
 }
 
+func CountActiveByTestID(ctx context.Context, workspaceID primitive.ObjectID, testID primitive.ObjectID) (int64, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{
+		"workspaceId": workspaceID,
+		"testId":      testID,
+		"status":      activeStatusFilter(),
+	}
+	return coll.CountDocuments(ctx, filter)
+}
+
+func CountActiveByTestIDs(ctx context.Context, workspaceID primitive.ObjectID, testIDs []primitive.ObjectID) (int64, error) {
+	if len(testIDs) == 0 {
+		return 0, nil
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	filter := bson.M{
+		"workspaceId": workspaceID,
+		"testId":      bson.M{"$in": testIDs},
+		"status":      activeStatusFilter(),
+	}
+	return coll.CountDocuments(ctx, filter)
+}
+
+func CountActiveByTestIDsGrouped(ctx context.Context, workspaceID primitive.ObjectID, testIDs []primitive.ObjectID) (map[primitive.ObjectID]int64, int64, error) {
+	if len(testIDs) == 0 {
+		return map[primitive.ObjectID]int64{}, 0, nil
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{
+			"workspaceId": workspaceID,
+			"testId":      bson.M{"$in": testIDs},
+			"status":      activeStatusFilter(),
+		}}},
+		bson.D{{Key: "$group", Value: bson.M{
+			"_id":               "$testId",
+			"pendingCandidates": bson.M{"$sum": 1},
+		}}},
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer cur.Close(ctx)
+
+	type groupedCount struct {
+		TestID            primitive.ObjectID `bson:"_id"`
+		PendingCandidates int64              `bson:"pendingCandidates"`
+	}
+
+	result := make(map[primitive.ObjectID]int64)
+	total := int64(0)
+	for cur.Next(ctx) {
+		var row groupedCount
+		if err := cur.Decode(&row); err != nil {
+			return nil, 0, err
+		}
+		if row.PendingCandidates <= 0 {
+			continue
+		}
+		result[row.TestID] = row.PendingCandidates
+		total += row.PendingCandidates
+	}
+	if err := cur.Err(); err != nil {
+		return nil, 0, err
+	}
+
+	return result, total, nil
+}
+
 func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, status string) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
+	now := time.Now().UTC()
 	_, err := coll.UpdateOne(ctx, bson.M{
 		"_id":         id,
 		"workspaceId": workspaceID,
 	}, bson.M{
 		"$set": bson.M{
 			"status":    status,
-			"updatedAt": time.Now().UTC(),
+			"updatedAt": now,
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	if status != StatusInProgress {
+		return nil
+	}
+
+	_, err = coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+		"$or": []bson.M{
+			{"interviewStartedAt": bson.M{"$exists": false}},
+			{"interviewStartedAt": nil},
+		},
+	}, bson.M{
+		"$set": bson.M{
+			"interviewStartedAt": now,
 		},
 	})
 	return err
@@ -295,8 +399,8 @@ func UpdateRoomName(ctx context.Context, id primitive.ObjectID, workspaceID prim
 		"workspaceId": workspaceID,
 	}, bson.M{
 		"$set": bson.M{
-			"roomName":   roomName,
-			"updatedAt":  time.Now().UTC(),
+			"roomName":  roomName,
+			"updatedAt": time.Now().UTC(),
 		},
 	})
 	return err

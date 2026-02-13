@@ -62,14 +62,20 @@ const ProblemPreview = ({
       ) : null}
       <section className="preview-section">
         <h4>Samples</h4>
-        {samples.map((sample, idx) => (
-          <div key={idx} className="sample-preview">
-            <strong>Input</strong>
-            <pre>{sample.in || '—'}</pre>
-            <strong>Output</strong>
-            <pre>{sample.out || '—'}</pre>
-          </div>
-        ))}
+        <div className="sample-preview-list">
+          {samples.map((sample, idx) => (
+            <div key={idx} className="sample-preview">
+              <div className="sample-preview-row">
+                <span className="sample-preview-label">Input</span>
+                <pre>{sample.in || '—'}</pre>
+              </div>
+              <div className="sample-preview-row">
+                <span className="sample-preview-label">Output</span>
+                <pre>{sample.out || '—'}</pre>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
     </div>
   )

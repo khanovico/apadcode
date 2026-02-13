@@ -1,18 +1,29 @@
 import { useState } from 'react'
 import { Link, useNavigate, useOutletContext } from 'react-router-dom'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import { WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
-import { useToast } from '@ui/components/ToastContext'
+import { workspaceApi, type WorkspaceMembership } from '@modules/workspaces/api'
 import Button from '@ui/components/Button'
+import Dropdown from '@ui/components/Dropdown'
+import { useToast } from '@ui/components/ToastContext'
 
 type OutletCtx = { workspace: WorkspaceMembership }
+type InviteRole = 'member' | 'admin'
+
+const ROLE_OPTIONS: Array<{ label: string; value: InviteRole }> = [
+  { label: 'Member', value: 'member' },
+  { label: 'Admin', value: 'admin' },
+]
+
+const isInviteRole = (value: string): value is InviteRole => {
+  return ROLE_OPTIONS.some((option) => option.value === value)
+}
 
 const InviteMemberPage = () => {
   const { workspace } = useOutletContext<OutletCtx>()
   const navigate = useNavigate()
   const { push } = useToast()
   const [email, setEmail] = useState('')
-  const [role, setRole] = useState('member')
+  const [role, setRole] = useState<InviteRole>('member')
   const [expiresInHours, setExpiresInHours] = useState(72)
   const [loading, setLoading] = useState(false)
   const [emailError, setEmailError] = useState('')
@@ -70,10 +81,13 @@ const InviteMemberPage = () => {
 
         <label className="field">
           <span>Role</span>
-          <select className="input" value={role} onChange={(e) => setRole(e.target.value)}>
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-          </select>
+          <Dropdown
+            value={role}
+            options={ROLE_OPTIONS}
+            onChange={(value) => {
+              if (isInviteRole(value)) setRole(value)
+            }}
+          />
         </label>
 
         <label className="field">

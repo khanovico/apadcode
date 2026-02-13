@@ -1,6 +1,6 @@
 .PHONY: portal-frontend-dev portal-frontend-build portal-frontend-install portal-frontend-preview
 .PHONY: portal-backend-dev portal-backend-build portal-backend-test portal-backend-install portal-backend-run portal-backend-swagger portal-backend-email-service
-.PHONY: portal-backend-evaluation-service portal-backend-email-service agent-install agent-run agent-run-livekit
+.PHONY: portal-backend-evaluation-service portal-backend-email-service agent-install agent-run agent-run-livekit agentv2-run
 .PHONY: check-doppler-token docker-env-backend docker-env-frontend docker-env-all
 .PHONY: docker-build-backend docker-build-frontend docker-build-all
 .PHONY: docker-build-portal-backend docker-build-email-service docker-build-evaluation-service docker-build-interview-ai
@@ -121,6 +121,9 @@ agent-run:
 agent-run-livekit:
 	doppler run -- bash -c "cd $(AGENT_DIR) && uv run python -m agent.run start"
 
+agentv2-run:
+	doppler run --project $(DOPPLER_BACKEND_PROJECT) --config $(DOPPLER_BACKEND_CONFIG) -- bash -c "cd $(AGENT_DIR) && uv run python -m run_agentv2 start"
+
 check-doppler-token:
 	@if [ -z "$$DOPPLER_TOKEN" ]; then echo "DOPPLER_TOKEN is required. Export it or run: DOPPLER_TOKEN=... make <target>"; exit 1; fi
 
@@ -189,7 +192,7 @@ docker-run-interview-ai: check-doppler-token
 	@docker rm -f apad-interview-ai >/dev/null 2>&1 || true; \
 	docker run -d $(DOCKER_RUN_FLAGS_BACKEND) --restart unless-stopped --name apad-interview-ai \
 		--env-file $(DOCKER_ENV_BACKEND) \
-		apad/interview-ai
+		apad/interview-ai uv run python -m run_agentv2 start
 
 docker-run-portal-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi

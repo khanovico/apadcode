@@ -96,7 +96,7 @@ const TestAISettingsSection = ({
           placeholder="Explain what this agenda is for and what the interviewer should emphasize."
           disabled={isReadOnly}
         />
-        <div className="helper">Describe the scoring agenda and any special focus areas.</div>
+        <div className="helper">Describe the scoring agenda and any special focus areas for the interviewer agent to follow.</div>
       </label>
       <div className="field">
         <span>Scoring criteria</span>
@@ -155,9 +155,9 @@ const TestAISettingsSection = ({
         ) : null}
       </div>
       <div className="field">
-        <span>Interviewer access</span>
+        <span>Candidate access</span>
         <Checkbox
-          label="Allow interviewer to view results"
+          label="Allow candidate to view results"
           checked={allowInterviewerResults}
           onChange={(event) => onAllowInterviewerResultsChange(event.target.checked)}
           disabled={isReadOnly}

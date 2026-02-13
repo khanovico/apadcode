@@ -15,4 +15,4 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 COPY app-backend/interview-ai ./
 
-CMD ["uv","run","python","-m","agent.run","start"]
+CMD ["uv","run","python","-m","run_agentv2","start"]

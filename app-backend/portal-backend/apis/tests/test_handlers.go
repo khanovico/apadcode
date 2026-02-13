@@ -2,6 +2,7 @@ package tests
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -196,8 +197,8 @@ func listTestsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	allowedSort := map[string]string{
-		"name":            "name",
-		"updatedat":       "updatedAt",
+		"name":      "name",
+		"updatedat": "updatedAt",
 	}
 	sortField := "updatedAt"
 	if sortBy != "" {
@@ -414,6 +415,56 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 	respondTest(w, t)
 }
 
+// GetTestDeletionGuard godoc
+// @Summary Check whether a test can be deleted
+// @Tags Tests
+// @Produce json
+// @Security BearerAuth
+// @Param workspaceId path string true "Workspace ID"
+// @Param testId path string true "Test ID"
+// @Success 200 {object} deletionGuardResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 403 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/workspaces/{workspaceId}/tests/{testId}/delete-check [get]
+func getTestDeleteGuardHandler(w http.ResponseWriter, r *http.Request) {
+	authCtx, ok := contextx.GetAuth(r.Context())
+	if !ok || authCtx.WorkspaceID.IsZero() {
+		httputil.RespondError(w, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+
+	idHex := mux.Vars(r)["testId"]
+	testID, err := primitive.ObjectIDFromHex(idHex)
+	if err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid test id")
+		return
+	}
+
+	found, pendingCandidates, err := testtemplate.GetDeleteGuard(r.Context(), testID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to resolve test delete guard")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not check delete guard")
+		return
+	}
+	if !found {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+
+	response := deletionGuardResponse{
+		CanDelete:         pendingCandidates == 0,
+		PendingCandidates: pendingCandidates,
+	}
+	if pendingCandidates > 0 {
+		response.Message = testDeleteBlockedMessage(pendingCandidates)
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, response)
+}
+
 // DeleteTest godoc
 // @Summary Delete a test template in a workspace
 // @Tags Tests
@@ -425,6 +476,7 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} httputil.ErrorResponse
 // @Failure 403 {object} httputil.ErrorResponse
 // @Failure 404 {object} httputil.ErrorResponse
+// @Failure 409 {object} httputil.ErrorResponse
 // @Failure 500 {object} httputil.ErrorResponse
 // @Router /api/v1/workspaces/{workspaceId}/tests/{testId} [delete]
 func deleteTestHandler(w http.ResponseWriter, r *http.Request) {
@@ -438,6 +490,21 @@ func deleteTestHandler(w http.ResponseWriter, r *http.Request) {
 	testID, err := primitive.ObjectIDFromHex(idHex)
 	if err != nil {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid test id")
+		return
+	}
+
+	found, pendingCandidates, err := testtemplate.GetDeleteGuard(r.Context(), testID, authCtx.WorkspaceID)
+	if err != nil {
+		log4v.WithError(err).Error("failed to resolve test delete guard")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not delete test")
+		return
+	}
+	if !found {
+		httputil.RespondError(w, http.StatusNotFound, "test not found")
+		return
+	}
+	if pendingCandidates > 0 {
+		httputil.RespondError(w, http.StatusConflict, testDeleteBlockedMessage(pendingCandidates))
 		return
 	}
 
@@ -517,4 +584,11 @@ func parseObjectIDList(values []string) ([]primitive.ObjectID, error) {
 		out = append(out, id)
 	}
 	return out, nil
+}
+
+func testDeleteBlockedMessage(pendingCandidates int64) string {
+	if pendingCandidates == 1 {
+		return "cannot delete this test while 1 candidate is still pending or in progress"
+	}
+	return fmt.Sprintf("cannot delete this test while %d candidates are still pending or in progress", pendingCandidates)
 }

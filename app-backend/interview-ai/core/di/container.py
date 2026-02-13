@@ -8,6 +8,7 @@ from pika.exceptions import AMQPConnectionError
 
 from ..ably.client import AblyClient
 from ..rabbitmq.client import RabbitMQClient
+from ..redis.client import RedisClient
 
 
 logger = logging.getLogger(__name__)
@@ -34,8 +35,10 @@ class ApplicationContainer(containers.DeclarativeContainer):
         api_key=config.ably.api_key,
     )
 
+    redis_client = providers.Object()
 
-def create_container(
+
+async def create_container(
     rabbitmq_conn_str: Optional[str] = None,
     ably_api_key: Optional[str] = None,
 ) -> ApplicationContainer:
@@ -62,11 +65,18 @@ def create_container(
         logger.error(f"Failed to connect to RabbitMQ: {e}")
         raise ConnectionError(f"Failed to connect to RabbitMQ: {e}") from e
 
+    try:
+        redis_client = await RedisClient.create()
+        container.redis_client.override(providers.Object(redis_client))
+    except Exception as e:
+        logger.error("Failed to initialize Redis: %s", e)
+        raise
+
     logger.info("Ably client will be initialized lazily when first accessed")
     return container
 
 
-def close_container(container: ApplicationContainer) -> None:
+async def close_container(container: ApplicationContainer) -> None:
     try:
         rabbitmq_client = container.rabbitmq_client()
         rabbitmq_client.close()
@@ -79,5 +89,10 @@ def close_container(container: ApplicationContainer) -> None:
     except Exception as e:
         logger.error(f"Error closing Ably client: {e}")
 
-    container.shutdown_resources()
+    try:
+        redis_client = container.redis_client()
+        await redis_client.close()
+    except Exception as e:
+        logger.error(f"Error closing Redis client: {e}")
 
+    container.shutdown_resources()

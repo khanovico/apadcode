@@ -62,14 +62,17 @@ export const useMediaPermissions = () => {
     });
   }, [checkMicrophonePermission, checkSpeakerPermission]);
 
-  const requestPermissions = useCallback(async () => {
+  const requestPermissions = useCallback(async (): Promise<MediaPermissions> => {
     const micStatus = await requestMicrophonePermission();
     const speakerStatus = await checkSpeakerPermission();
 
-    setPermissions({
+    const nextPermissions: MediaPermissions = {
       microphone: micStatus,
       speaker: speakerStatus,
-    });
+    };
+
+    setPermissions(nextPermissions);
+    return nextPermissions;
   }, [requestMicrophonePermission, checkSpeakerPermission]);
 
   useEffect(() => {
@@ -115,4 +118,3 @@ export const useMediaPermissions = () => {
     requestPermissions,
   };
 };
-

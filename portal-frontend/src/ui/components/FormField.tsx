@@ -9,9 +9,26 @@ type Props = {
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
   placeholder?: string
   helper?: string
+  helperVariant?: 'default' | 'error' | 'success'
 }
 
-const FormField = ({ label, name, type = 'text', value, onChange, placeholder, helper }: Props) => {
+const FormField = ({
+  label,
+  name,
+  type = 'text',
+  value,
+  onChange,
+  placeholder,
+  helper,
+  helperVariant = 'default',
+}: Props) => {
+  const helperClassName =
+    helperVariant === 'error'
+      ? 'helper helper-error'
+      : helperVariant === 'success'
+        ? 'helper helper-success'
+        : 'helper'
+
   return (
     <div className="field">
       <label htmlFor={name}>{label}</label>
@@ -24,7 +41,7 @@ const FormField = ({ label, name, type = 'text', value, onChange, placeholder, h
         placeholder={placeholder}
         autoComplete={name}
       />
-      {helper ? <div className="helper">{helper}</div> : null}
+      {helper ? <div className={helperClassName}>{helper}</div> : null}
     </div>
   )
 }

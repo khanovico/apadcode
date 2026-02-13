@@ -44,6 +44,13 @@ export type PaginatedMembers = {
   totalPages: number
 }
 
+export type WorkspaceMemberRole = 'owner' | 'admin' | 'member' | (string & {})
+export type WorkspaceMemberStatus = 'active' | 'invited'
+export type MemberRolesResponse = {
+  roles: string[]
+  assignableRoles: string[]
+}
+
 export type Problem = {
   id: string
   workspaceId: string
@@ -105,6 +112,12 @@ export type PaginatedTests = {
 
 export type TestSortKey = 'name' | 'updatedAt'
 
+export type DeletionGuard = {
+  canDelete: boolean
+  pendingCandidates: number
+  message?: string
+}
+
 export type CandidateInviteResultCriterion = {
   id: string
   score?: number
@@ -140,6 +153,109 @@ export type PaginatedCandidateInvites = {
   pageSize: number
   total: number
   totalPages: number
+}
+
+export type DashboardMembersSummary = {
+  total: number
+  active: number
+  invited: number
+  owners: number
+  admins: number
+  members: number
+}
+
+export type DashboardProblemsSummary = {
+  total: number
+  draft: number
+  published: number
+  easy: number
+  medium: number
+  hard: number
+}
+
+export type DashboardTestsSummary = {
+  total: number
+  draft: number
+  public: number
+  withoutProblems: number
+  avgProblemsPerTest: number
+}
+
+export type DashboardSummary = {
+  members: DashboardMembersSummary
+  problems: DashboardProblemsSummary
+  tests: DashboardTestsSummary
+  generatedAt: number
+}
+
+export type DashboardTrendBucket = 'hour' | 'day' | 'week' | 'month'
+export type DashboardTrendMetric = 'both' | 'invites' | 'interviews'
+
+export type DashboardInviteTrendPoint = {
+  bucketKey: string
+  bucketStartAt: number
+  invitesSent: number
+  interviewStarts: number
+}
+
+export type DashboardInviteTrend = {
+  bucket: DashboardTrendBucket
+  metric: DashboardTrendMetric
+  range: number
+  from: number
+  to: number
+  points: DashboardInviteTrendPoint[]
+  generatedAt: number
+}
+
+export type DashboardPipelineStatusCount = {
+  status: string
+  count: number
+}
+
+export type DashboardPipelineSummary = {
+  total: number
+  queued: number
+  pending: number
+  sent: number
+  inProgress: number
+  evaluating: number
+  finished: number
+  failed: number
+  cancelled: number
+  active: number
+  completionRate: number
+  failedRate: number
+  breakdown: DashboardPipelineStatusCount[]
+}
+
+export type DashboardActionNeeded = {
+  draftProblems: number
+  draftTests: number
+  testsWithoutProblems: number
+  pendingInvites: number
+  stalledInterviewRuns: number
+  stalledEvaluationRuns: number
+  total: number
+}
+
+export type DashboardTopTest = {
+  testId: string
+  name: string
+  totalInvites: number
+  finishedInvites: number
+  completionRate: number
+  avgScore: number
+  lastInviteAt: number
+}
+
+export type DashboardInsights = {
+  from: number
+  to: number
+  pipeline: DashboardPipelineSummary
+  actionNeeded: DashboardActionNeeded
+  topTests: DashboardTopTest[]
+  generatedAt: number
 }
 
 export type TestSavePayload = {
@@ -195,6 +311,14 @@ export const workspaceApi = {
 
     return apiClient.get<PaginatedMembers>(`${API_PATHS.WORKSPACES}/${workspaceId}/members?${params.toString()}`)
   },
+  memberRoles: (workspaceId: string) =>
+    apiClient.get<MemberRolesResponse>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/roles`),
+  updateMemberRole: (workspaceId: string, memberId: string, role: WorkspaceMemberRole) =>
+    apiClient.put<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/${memberId}/role`, { role }),
+  updateMemberStatus: (workspaceId: string, memberId: string, status: WorkspaceMemberStatus) =>
+    apiClient.put<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/${memberId}/status`, { status }),
+  removeMember: (workspaceId: string, memberId: string) =>
+    apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/${memberId}`),
   inviteMember: (workspaceId: string, payload: { email: string; role: string; expiresInHours: number }) =>
     apiClient.post(`${API_PATHS.WORKSPACES}/${workspaceId}/invites`, payload),
   listProblems: (
@@ -263,6 +387,8 @@ export const workspaceApi = {
   },
   deleteTest: (workspaceId: string, id: string) =>
     apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}`),
+  getTestDeleteGuard: (workspaceId: string, id: string) =>
+    apiClient.get<DeletionGuard>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${id}/delete-check`),
   createCandidateInvites: (workspaceId: string, testId: string, emails: string[]) =>
     apiClient.post<{ invites: CandidateInvite[]; created: number; failed: number }>(
       `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites`,
@@ -300,6 +426,10 @@ export const workspaceApi = {
     apiClient.post<CandidateInvite>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites/${inviteId}/cancel`, {}),
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
+  deleteProblem: (workspaceId: string, id: string) =>
+    apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
+  getProblemDeleteGuard: (workspaceId: string, id: string) =>
+    apiClient.get<DeletionGuard>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}/delete-check`),
   publishProblem: (workspaceId: string, id: string) =>
     apiClient.put<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}/publish`, {}),
   createProblemVersion: (
@@ -371,4 +501,27 @@ export const workspaceApi = {
     return apiClient.post<{ url: string; key: string }>(`${API_PATHS.AUTH}/me/avatar`, formData)
   },
   deleteUserAvatar: () => apiClient.delete<{ message: string }>(`${API_PATHS.AUTH}/me/avatar`),
+  getDashboardSummary: (workspaceId: string) =>
+    apiClient.get<DashboardSummary>(`${API_PATHS.WORKSPACES}/${workspaceId}/dashboard/summary`),
+  getDashboardInviteTrend: (
+    workspaceId: string,
+    bucket: DashboardTrendBucket = 'day',
+    range?: number,
+    metric: DashboardTrendMetric = 'both',
+  ) => {
+    const params = new URLSearchParams({ bucket })
+    params.set('metric', metric)
+    if (range && range > 0) {
+      params.set('range', String(range))
+    }
+    return apiClient.get<DashboardInviteTrend>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/dashboard/invite-trend?${params.toString()}`,
+    )
+  },
+  getDashboardInsights: (workspaceId: string, rangeDays = 30) => {
+    const params = new URLSearchParams({ rangeDays: String(rangeDays) })
+    return apiClient.get<DashboardInsights>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/dashboard/insights?${params.toString()}`,
+    )
+  },
 }

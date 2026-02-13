@@ -19,8 +19,9 @@ type EvaluationQueuedResponse struct {
 }
 
 type RunCodeRequest struct {
-	Code     string `json:"code"`
-	Language string `json:"language"`
+	Code      string `json:"code"`
+	Language  string `json:"language"`
+	ProblemID string `json:"problem_id"`
 }
 
 type RunCodeResponse struct {
@@ -49,6 +50,35 @@ type JoinProblem struct {
 	Constraints      string              `json:"constraints"`
 	Tags             []string            `json:"tags,omitempty"`
 	Samples          []JoinProblemSample `json:"samples"`
+}
+
+type JoinRoomProblemSummary struct {
+	ID               string `json:"id"`
+	TimeLimitMinutes int    `json:"timeLimitMinutes"`
+}
+
+type JoinRoomMetadata struct {
+	JoinProblem
+	WorkspaceID      string                   `json:"workspace_id"`
+	InviteID         string                   `json:"invite_id"`
+	TestID           string                   `json:"test_id"`
+	ActiveProblemID  string                   `json:"active_problem_id"`
+	Problems         []JoinRoomProblemSummary `json:"problems,omitempty"`
+	ScoringCriterias []string                 `json:"scoring_criterias,omitempty"`
+}
+
+type RoomActiveProblemMetadata struct {
+	JoinProblem
+	WorkspaceID      string                   `json:"workspace_id"`
+	InviteID         string                   `json:"invite_id"`
+	TestID           string                   `json:"test_id"`
+	ActiveProblemID  string                   `json:"active_problem_id"`
+	Problems         []JoinRoomProblemSummary `json:"problems,omitempty"`
+	ScoringCriterias []string                 `json:"scoring_criterias,omitempty"`
+}
+
+type UpdateRoomProblemRequest struct {
+	ProblemID string `json:"problem_id"`
 }
 
 type JoinResponse struct {

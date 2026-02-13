@@ -23,6 +23,17 @@ export type SignupPayload = {
   name: string
   email: string
   password: string
+  verificationCode: string
+}
+
+export type SignupVerificationCodePayload = {
+  email: string
+}
+
+export type SignupVerificationCodeResponse = {
+  message: string
+  expiresInSeconds: number
+  codeLength: number
 }
 
 export type AcceptInvitePayload = {
@@ -45,6 +56,8 @@ export type AuthResponse = {
 }
 
 export const authApi = {
+  sendSignupVerificationCode: (payload: SignupVerificationCodePayload) =>
+    apiClient.post<SignupVerificationCodeResponse>(API_PATHS.AUTH_SIGNUP_VERIFICATION_CODE, payload),
   signup: (payload: SignupPayload) => apiClient.post<AuthResponse>(API_PATHS.AUTH_SIGNUP, payload),
   acceptInvite: (payload: AcceptInvitePayload) =>
     apiClient.post<AuthResponse>(API_PATHS.AUTH_ACCEPT_INVITE, payload),

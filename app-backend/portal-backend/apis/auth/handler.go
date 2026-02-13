@@ -18,7 +18,8 @@ import (
 	"github.com/apadlab/portal-backend/models/permissions"
 	"github.com/apadlab/portal-backend/models/user"
 	"github.com/apadlab/portal-backend/models/workspace"
-	"github.com/apadlab/portal-backend/pkg/auth"
+	authpkg "github.com/apadlab/portal-backend/pkg/auth"
+	emailverification "github.com/apadlab/portal-backend/pkg/auth/email_verification"
 	"github.com/apadlab/portal-backend/pkg/contextx"
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
@@ -31,6 +32,7 @@ const tokenTTL = 24 * time.Hour
 
 func RegisterRoutes(router *mux.Router) {
 	r := router.PathPrefix("/api/v1/auth").Subrouter()
+	r.HandleFunc("/signup/verification-code", signupVerificationCodeHandler).Methods("POST")
 	r.HandleFunc("/signup", signupHandler).Methods("POST")
 	r.HandleFunc("/login", loginHandler).Methods("POST")
 	r.HandleFunc("/accept-invite", acceptInviteHandler).Methods("POST")
@@ -63,15 +65,35 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	req.Email = strings.TrimSpace(strings.ToLower(req.Email))
+	req.Email = emailverification.NormalizeEmail(req.Email)
 	req.Name = strings.TrimSpace(req.Name)
+	req.VerificationCode = strings.ToUpper(strings.TrimSpace(req.VerificationCode))
 
 	if req.Email == "" || req.Password == "" || req.Name == "" {
 		httputil.RespondError(w, http.StatusBadRequest, "name, email, and password are required")
 		return
 	}
+	if !emailverification.IsValidEmailAddress(req.Email) {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid email address")
+		return
+	}
 	if len(req.Password) < 8 {
 		httputil.RespondError(w, http.StatusBadRequest, "password must be at least 8 characters")
+		return
+	}
+	if req.VerificationCode == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "verification code is required")
+		return
+	}
+
+	ok, err := emailverification.VerifySignupCode(r.Context(), req.Email, req.VerificationCode)
+	if err != nil {
+		log4v.WithError(err).Error("failed to validate signup verification code")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not verify email")
+		return
+	}
+	if !ok {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid or expired verification code")
 		return
 	}
 
@@ -146,6 +168,47 @@ func signupHandler(w http.ResponseWriter, r *http.Request) {
 		"token":       token,
 		"user":        u,
 		"memberships": memberResp,
+	})
+}
+
+// SignupVerificationCode godoc
+// @Summary Send signup email verification code
+// @Tags Auth
+// @Accept json
+// @Produce json
+// @Param payload body signupVerificationCodeRequest true "Verification request"
+// @Success 200 {object} map[string]interface{}
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/auth/signup/verification-code [post]
+func signupVerificationCodeHandler(w http.ResponseWriter, r *http.Request) {
+	var req signupVerificationCodeRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	req.Email = emailverification.NormalizeEmail(req.Email)
+	if req.Email == "" {
+		httputil.RespondError(w, http.StatusBadRequest, "email is required")
+		return
+	}
+	if !emailverification.IsValidEmailAddress(req.Email) {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid email address")
+		return
+	}
+
+	meta, err := emailverification.SendSignupCode(r.Context(), req.Email)
+	if err != nil {
+		log4v.WithError(err).Error("failed to send signup verification code")
+		httputil.RespondError(w, http.StatusInternalServerError, "could not send verification code")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"message":          "verification code sent",
+		"expiresInSeconds": int(meta.CodeTTL.Seconds()),
+		"codeLength":       meta.CodeLength,
 	})
 }
 
@@ -574,13 +637,13 @@ func updateUserHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func issueTokenWithWorkspacePerms(userID string, memberships []workspaceMembershipResponse, ttl time.Duration) (string, error) {
-	workspacePerms := make([]auth.WorkspacePermClaim, 0, len(memberships))
+	workspacePerms := make([]authpkg.WorkspacePermClaim, 0, len(memberships))
 	for _, m := range memberships {
 		perms := permissions.List(m.Role)
-		workspacePerms = append(workspacePerms, auth.WorkspacePermClaim{
+		workspacePerms = append(workspacePerms, authpkg.WorkspacePermClaim{
 			WorkspaceID: m.WorkspaceID,
 			Perms:       perms,
 		})
 	}
-	return auth.GenerateToken(userID, []string{}, workspacePerms, ttl)
+	return authpkg.GenerateToken(userID, []string{}, workspacePerms, ttl)
 }

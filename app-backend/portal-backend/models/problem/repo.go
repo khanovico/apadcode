@@ -10,10 +10,29 @@ import (
 	mongodriver "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/mongo/options"
 
+	"github.com/apadlab/portal-backend/models/candidateinvite"
 	dbmongo "github.com/apadlab/portal-backend/pkg/mongo"
 )
 
 const collection = "problems"
+
+var terminalInviteStatuses = []string{
+	candidateinvite.StatusFinished,
+	candidateinvite.StatusFailed,
+	candidateinvite.StatusCancelled,
+}
+
+type DeleteGuardPendingTest struct {
+	ID                primitive.ObjectID `bson:"_id"`
+	Name              string             `bson:"name"`
+	PendingCandidates int64              `bson:"pendingCandidates"`
+}
+
+type DeleteGuard struct {
+	Found             bool
+	PendingCandidates int64
+	PendingTests      []DeleteGuardPendingTest
+}
 
 func EnsureIndexes(ctx context.Context) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
@@ -79,6 +98,95 @@ type ListParams struct {
 	Skip        int64
 	Limit       int64
 	Sort        bson.D
+}
+
+type WorkspaceSummary struct {
+	Total     int64
+	Draft     int64
+	Published int64
+	Easy      int64
+	Medium    int64
+	Hard      int64
+}
+
+// GetWorkspaceSummary aggregates problem counts for a workspace.
+// Pipeline starts with workspace match to enforce tenant isolation.
+func GetWorkspaceSummary(ctx context.Context, workspaceID primitive.ObjectID) (WorkspaceSummary, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{"workspaceId": workspaceID}}},
+		bson.D{{Key: "$facet", Value: bson.M{
+			"total": []bson.M{
+				{"$count": "count"},
+			},
+			"status": []bson.M{
+				{"$group": bson.M{
+					"_id":   "$status",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+			"difficulty": []bson.M{
+				{"$group": bson.M{
+					"_id":   "$difficulty",
+					"count": bson.M{"$sum": 1},
+				}},
+			},
+		}}},
+	}
+
+	type bucketCount struct {
+		ID    string `bson:"_id"`
+		Count int64  `bson:"count"`
+	}
+	type totalCount struct {
+		Count int64 `bson:"count"`
+	}
+	type facetResult struct {
+		Total      []totalCount  `bson:"total"`
+		Status     []bucketCount `bson:"status"`
+		Difficulty []bucketCount `bson:"difficulty"`
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return WorkspaceSummary{}, err
+	}
+	defer cur.Close(ctx)
+
+	results := make([]facetResult, 0, 1)
+	if err := cur.All(ctx, &results); err != nil {
+		return WorkspaceSummary{}, err
+	}
+	if len(results) == 0 {
+		return WorkspaceSummary{}, nil
+	}
+
+	summary := WorkspaceSummary{}
+	if len(results[0].Total) > 0 {
+		summary.Total = results[0].Total[0].Count
+	}
+
+	for _, status := range results[0].Status {
+		switch strings.ToLower(strings.TrimSpace(status.ID)) {
+		case StatusDraft:
+			summary.Draft = status.Count
+		case StatusPublished:
+			summary.Published = status.Count
+		}
+	}
+
+	for _, level := range results[0].Difficulty {
+		switch strings.ToLower(strings.TrimSpace(level.ID)) {
+		case "easy":
+			summary.Easy = level.Count
+		case "medium":
+			summary.Medium = level.Count
+		case "hard":
+			summary.Hard = level.Count
+		}
+	}
+
+	return summary, nil
 }
 
 func buildMatch(params ListParams) bson.M {
@@ -239,7 +347,7 @@ func FindByIDs(ctx context.Context, ids []primitive.ObjectID, workspaceID primit
 
 	coll := dbmongo.GetDatabase().Collection(collection)
 	filter := bson.M{
-		"_id": bson.M{"$in": ids},
+		"_id":         bson.M{"$in": ids},
 		"workspaceId": workspaceID,
 	}
 
@@ -254,4 +362,124 @@ func FindByIDs(ctx context.Context, ids []primitive.ObjectID, workspaceID primit
 		return nil, err
 	}
 	return problems, nil
+}
+
+func Delete(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	res, err := coll.DeleteOne(ctx, bson.M{"_id": id, "workspaceId": workspaceID})
+	if err != nil {
+		return false, err
+	}
+	return res.DeletedCount > 0, nil
+}
+
+func GetDeleteGuard(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (*DeleteGuard, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+
+	pipeline := mongodriver.Pipeline{
+		bson.D{{Key: "$match", Value: bson.M{
+			"_id":         id,
+			"workspaceId": workspaceID,
+		}}},
+		bson.D{{Key: "$limit", Value: 1}},
+		bson.D{{Key: "$lookup", Value: bson.M{
+			"from": "tests",
+			"let": bson.M{
+				"workspaceId": "$workspaceId",
+				"problemId":   "$_id",
+			},
+			"pipeline": mongodriver.Pipeline{
+				bson.D{{Key: "$match", Value: bson.M{
+					"$expr": bson.M{"$and": []interface{}{
+						bson.M{"$eq": []interface{}{"$workspaceId", "$$workspaceId"}},
+						bson.M{"$in": []interface{}{"$$problemId", "$problemIds"}},
+					}},
+				}}},
+				bson.D{{Key: "$project", Value: bson.M{
+					"_id":         1,
+					"name":        1,
+					"workspaceId": 1,
+				}}},
+				bson.D{{Key: "$lookup", Value: bson.M{
+					"from": "candidate_invites",
+					"let": bson.M{
+						"workspaceId": "$workspaceId",
+						"testId":      "$_id",
+					},
+					"pipeline": mongodriver.Pipeline{
+						bson.D{{Key: "$match", Value: bson.M{
+							"status": bson.M{"$nin": terminalInviteStatuses},
+							"$expr": bson.M{"$and": []interface{}{
+								bson.M{"$eq": []interface{}{"$workspaceId", "$$workspaceId"}},
+								bson.M{"$eq": []interface{}{"$testId", "$$testId"}},
+							}},
+						}}},
+						bson.D{{Key: "$count", Value: "pendingCandidates"}},
+					},
+					"as": "pendingInviteStats",
+				}}},
+				bson.D{{Key: "$addFields", Value: bson.M{
+					"pendingCandidates": bson.M{"$ifNull": []interface{}{
+						bson.M{"$arrayElemAt": []interface{}{"$pendingInviteStats.pendingCandidates", 0}},
+						0,
+					}},
+				}}},
+				bson.D{{Key: "$match", Value: bson.M{
+					"pendingCandidates": bson.M{"$gt": 0},
+				}}},
+				bson.D{{Key: "$project", Value: bson.M{
+					"_id":               1,
+					"name":              1,
+					"pendingCandidates": 1,
+				}}},
+			},
+			"as": "pendingTests",
+		}}},
+		bson.D{{Key: "$project", Value: bson.M{
+			"pendingTests": 1,
+			"pendingCandidates": bson.M{
+				"$reduce": bson.M{
+					"input":        "$pendingTests",
+					"initialValue": 0,
+					"in":           bson.M{"$add": []interface{}{"$$value", "$$this.pendingCandidates"}},
+				},
+			},
+		}}},
+	}
+
+	cur, err := coll.Aggregate(ctx, pipeline)
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+
+	type guardDoc struct {
+		PendingCandidates int64                    `bson:"pendingCandidates"`
+		PendingTests      []DeleteGuardPendingTest `bson:"pendingTests"`
+	}
+
+	if !cur.Next(ctx) {
+		if err := cur.Err(); err != nil {
+			return nil, err
+		}
+		return &DeleteGuard{
+			Found:             false,
+			PendingCandidates: 0,
+			PendingTests:      []DeleteGuardPendingTest{},
+		}, nil
+	}
+
+	var doc guardDoc
+	if err := cur.Decode(&doc); err != nil {
+		return nil, err
+	}
+	if err := cur.Err(); err != nil {
+		return nil, err
+	}
+
+	return &DeleteGuard{
+		Found:             true,
+		PendingCandidates: doc.PendingCandidates,
+		PendingTests:      doc.PendingTests,
+	}, nil
 }

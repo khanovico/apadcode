@@ -132,7 +132,7 @@ const TestEditorPage = () => {
               </span>
               <span title={!canSave ? saveTooltip : ''}>
                 <Button className="small" variant="primary" disabled={!canSave} onClick={() => handleSave('public')}>
-                  Save
+                  Publish
                 </Button>
               </span>
             </>

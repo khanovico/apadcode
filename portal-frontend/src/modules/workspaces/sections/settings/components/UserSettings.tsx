@@ -78,6 +78,7 @@ const UserSettings = () => {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to upload avatar'
       push(msg, 'error')
+      throw err instanceof Error ? err : new Error(msg)
     } finally {
       setUploading(false)
     }
@@ -207,7 +208,7 @@ const UserSettings = () => {
           <div className="helper">Email cannot be changed. Contact support if you need to update your email.</div>
         </div>
 
-        <div style={{ marginTop: 24, paddingTop: 24, borderTop: '1px solid var(--border-soft)' }}>
+        <div style={{ marginTop: 0, paddingTop: 0, borderTop: '1px solid var(--border-soft)' }}>
           <h3 style={{ marginBottom: 16 }}>Change password</h3>
           <FormField
             label="New password"
