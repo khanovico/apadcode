@@ -19,6 +19,7 @@ type Props = {
   className?: string
   disabled?: boolean
   closeOnSelect?: boolean
+  size?: 'md' | 'sm'
 }
 
 const Dropdown = ({
@@ -29,6 +30,7 @@ const Dropdown = ({
   className = '',
   disabled = false,
   closeOnSelect = false,
+  size = 'md',
 }: Props) => {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
@@ -61,7 +63,7 @@ const Dropdown = ({
     <div className={`dropdown ${className}`} ref={ref}>
       <button
         type="button"
-        className="dropdown-trigger"
+        className={`dropdown-trigger ${size === 'sm' ? 'small' : ''}`}
         disabled={disabled}
         onClick={() => {
           if (disabled) return

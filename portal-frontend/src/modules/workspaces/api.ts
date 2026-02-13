@@ -44,6 +44,13 @@ export type PaginatedMembers = {
   totalPages: number
 }
 
+export type WorkspaceMemberRole = 'owner' | 'admin' | 'member' | (string & {})
+export type WorkspaceMemberStatus = 'active' | 'invited'
+export type MemberRolesResponse = {
+  roles: string[]
+  assignableRoles: string[]
+}
+
 export type Problem = {
   id: string
   workspaceId: string
@@ -201,6 +208,14 @@ export const workspaceApi = {
 
     return apiClient.get<PaginatedMembers>(`${API_PATHS.WORKSPACES}/${workspaceId}/members?${params.toString()}`)
   },
+  memberRoles: (workspaceId: string) =>
+    apiClient.get<MemberRolesResponse>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/roles`),
+  updateMemberRole: (workspaceId: string, memberId: string, role: WorkspaceMemberRole) =>
+    apiClient.put<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/${memberId}/role`, { role }),
+  updateMemberStatus: (workspaceId: string, memberId: string, status: WorkspaceMemberStatus) =>
+    apiClient.put<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/${memberId}/status`, { status }),
+  removeMember: (workspaceId: string, memberId: string) =>
+    apiClient.delete<void>(`${API_PATHS.WORKSPACES}/${workspaceId}/members/${memberId}`),
   inviteMember: (workspaceId: string, payload: { email: string; role: string; expiresInHours: number }) =>
     apiClient.post(`${API_PATHS.WORKSPACES}/${workspaceId}/invites`, payload),
   listProblems: (
