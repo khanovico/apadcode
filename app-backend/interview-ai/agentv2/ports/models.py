@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from typing import Protocol
+from typing import AsyncIterator, Protocol
 
 from agentv2.contracts import (
     ApprovedAction,
     ActiveProblemDetails,
+    AgentResponseDelta,
+    AgentResponseFinal,
     CandidateMessage,
     ChatTurn,
     IntentResult,
@@ -47,4 +49,17 @@ class Interviewer(Protocol):
         active_problem: ActiveProblemDetails | None = None,
         default_opening_line: str | None = None,
     ) -> AgentResponse:
+        ...
+
+    async def respond_stream(
+        self,
+        *,
+        state: InterviewState,
+        current_stage: ProblemStage | None,
+        chat_history: tuple[ChatTurn, ...] | None,
+        candidate_message: CandidateMessage | None,
+        approved_action: ApprovedAction | None,
+        active_problem: ActiveProblemDetails | None = None,
+        default_opening_line: str | None = None,
+    ) -> AsyncIterator[AgentResponseDelta | AgentResponseFinal]:
         ...

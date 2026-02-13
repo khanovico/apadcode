@@ -34,6 +34,8 @@ from agentv2.contracts.interview.guidance import (
 from agentv2.contracts.json_types import JsonObject, JsonValue
 from agentv2.contracts.messages import (
     AgentResponse,
+    AgentResponseDelta,
+    AgentResponseFinal,
     agent_response_payload,
     CriteriaEvaluation,
     CandidateCodeLogPayload,
@@ -52,6 +54,8 @@ __all__ = [
     "ActionType",
     "ApprovedAction",
     "AgentResponse",
+    "AgentResponseDelta",
+    "AgentResponseFinal",
     "agent_response_payload",
     "CriteriaEvaluation",
     "AgentState",

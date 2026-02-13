@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import logging
+import re
+import string
 from datetime import timezone
+from typing import AsyncIterator
 
 from agentv2.contracts import (
     ActiveProblemDetails,
     ApprovedAction,
     AgentResponse,
+    AgentResponseDelta,
+    AgentResponseFinal,
     CandidateMessage,
     ChatTurn,
     ProblemLogGroup,
@@ -21,6 +26,9 @@ from agentv2.interviewer.template import TemplateInterviewer
 from core.llm import (
     LLMEmptyContentError,
     LLMStructuredOutputError,
+    StructuredStreamDelta,
+    StructuredStreamFinal,
+    StructuredStreamingTextGenerator,
     StructuredTextGenerator,
     TextGenerator,
 )
@@ -43,8 +51,201 @@ from agentv2.interviewer.llm_interviewer.prompts import (
 )
 from agentv2.interviewer.llm_interviewer.output_contract import render_structured_output_contract
 from agentv2.interviewer.llm_interviewer.schema import LLMInterviewerStructuredOutputModel
+from core.env_parser import EnvParser
 
 logger = logging.getLogger(__name__)
+
+
+class _SpeakScriptDeltaExtractor:
+    """
+    Incrementally extract only `speak_script` characters from streamed JSON text.
+
+    OpenAI structured streaming emits raw JSON text deltas for the whole output
+    object. We only want the `speak_script` field for low-latency speech playout.
+    This parser tracks the first `"speak_script": "..."` value and returns newly
+    decoded characters as they arrive, including common JSON escapes.
+    """
+
+    __slots__ = (
+        "_buffer",
+        "_search_start",
+        "_cursor",
+        "_done",
+        "_escape",
+        "_unicode_remaining",
+        "_unicode_buffer",
+    )
+
+    _SPEAK_PATTERN = re.compile(r'"speak_script"\s*:\s*"')
+
+    def __init__(self) -> None:
+        self._buffer = ""
+        self._search_start = 0
+        self._cursor: int | None = None
+        self._done = False
+        self._escape = False
+        self._unicode_remaining = 0
+        self._unicode_buffer = ""
+
+    def feed(self, delta_text: str) -> str:
+        """
+        Consume one raw structured-output delta and return new speak text.
+
+        Returns an empty string when:
+        - `speak_script` has not appeared yet,
+        - or no newly decodable characters were emitted in this chunk.
+        """
+        if self._done or not delta_text:
+            return ""
+
+        self._buffer += delta_text
+        if self._cursor is None:
+            match = self._SPEAK_PATTERN.search(self._buffer, self._search_start)
+            if match is None:
+                # Keep only a small rolling search window until key appears.
+                self._search_start = max(0, len(self._buffer) - 64)
+                return ""
+            self._cursor = match.end()
+
+        out: list[str] = []
+        cursor = self._cursor
+        while cursor < len(self._buffer) and not self._done:
+            ch = self._buffer[cursor]
+            cursor += 1
+
+            if self._unicode_remaining > 0:
+                if ch in string.hexdigits:
+                    self._unicode_buffer += ch
+                    self._unicode_remaining -= 1
+                    if self._unicode_remaining == 0:
+                        out.append(chr(int(self._unicode_buffer, 16)))
+                        self._unicode_buffer = ""
+                    continue
+                # Malformed unicode sequence: degrade gracefully.
+                out.append("\\u")
+                out.append(self._unicode_buffer)
+                out.append(ch)
+                self._unicode_remaining = 0
+                self._unicode_buffer = ""
+                continue
+
+            if self._escape:
+                self._escape = False
+                if ch == "u":
+                    self._unicode_remaining = 4
+                    self._unicode_buffer = ""
+                    continue
+                escape_map = {
+                    '"': '"',
+                    "\\": "\\",
+                    "/": "/",
+                    "b": "\b",
+                    "f": "\f",
+                    "n": "\n",
+                    "r": "\r",
+                    "t": "\t",
+                }
+                out.append(escape_map.get(ch, ch))
+                continue
+
+            if ch == "\\":
+                self._escape = True
+                continue
+            if ch == '"':
+                self._done = True
+                break
+            out.append(ch)
+
+        self._cursor = cursor
+        return "".join(out)
+
+
+class _StreamingSpeechGate:
+    """
+    Gate `speak_script` streaming on `should_speak_confidence`.
+
+    Why this exists:
+    - Structured output streams emit the whole JSON object incrementally.
+    - We want low-latency TTS, but we also need a deterministic rule for
+      whether speech should start at all.
+    - This gate buffers script deltas until confidence is known and meets the
+      configured threshold, then releases buffered text and streams new deltas.
+
+    Behavior:
+    - If confidence arrives early and is below threshold: no deltas are emitted.
+    - If confidence arrives late but passes threshold: buffered deltas are
+      emitted immediately once the gate opens.
+    - If confidence never appears in deltas, final parsed confidence decides.
+    """
+
+    __slots__ = (
+        "_threshold",
+        "_speak_extractor",
+        "_pending_speak",
+        "_raw_buffer",
+        "_confidence",
+        "_confidence_search_start",
+    )
+
+    _CONFIDENCE_PATTERN = re.compile(
+        r'"should_speak_confidence"\s*:\s*(-?(?:\d+\.\d+|\d+))(?=\s*[,}])'
+    )
+
+    def __init__(self, *, threshold: float) -> None:
+        self._threshold = threshold
+        self._speak_extractor = _SpeakScriptDeltaExtractor()
+        self._pending_speak = ""
+        self._raw_buffer = ""
+        self._confidence: float | None = None
+        self._confidence_search_start = 0
+
+    def feed(self, raw_delta: str) -> str:
+        """
+        Consume one raw structured JSON delta and return speak text to emit now.
+        """
+        if not raw_delta:
+            return ""
+        self._raw_buffer += raw_delta
+        match = self._CONFIDENCE_PATTERN.search(self._raw_buffer, self._confidence_search_start)
+        if match is None:
+            self._confidence_search_start = max(0, len(self._raw_buffer) - 96)
+        else:
+            try:
+                self._confidence = float(match.group(1))
+            except ValueError:
+                self._confidence = None
+
+        speak_delta = self._speak_extractor.feed(raw_delta)
+        if not speak_delta:
+            return ""
+        self._pending_speak += speak_delta
+        if self._is_gate_open():
+            emitted = self._pending_speak
+            self._pending_speak = ""
+            return emitted
+        return ""
+
+    def finalize(self, *, final_confidence: float) -> tuple[bool, str]:
+        """
+        Finalize gate decision from parsed structured output.
+
+        Returns:
+        - whether the response should speak,
+        - any buffered speak text that must still be emitted.
+        """
+        # Final decision must use the parsed final confidence from structured
+        # output, not any provisional value seen in partial stream text.
+        should_speak = final_confidence >= self._threshold
+        if should_speak and self._pending_speak:
+            emitted = self._pending_speak
+            self._pending_speak = ""
+            return should_speak, emitted
+        self._pending_speak = ""
+        return should_speak, ""
+
+    def _is_gate_open(self) -> bool:
+        return self._confidence is not None and self._confidence >= self._threshold
+
 
 @dataclass(frozen=True, slots=True)
 class LLMInterviewer(TemplateInterviewer):
@@ -63,6 +264,12 @@ class LLMInterviewer(TemplateInterviewer):
 
     generator: TextGenerator
     prompt_provider: PromptProvider
+    min_should_speak_confidence: float = field(
+        default_factory=lambda: max(
+            0.0,
+            min(1.0, EnvParser.float("AGENT_MIN_SHOULD_SPEAK_CONFIDENCE", 0.5)),
+        )
+    )
 
     def __post_init__(self) -> None:
         logger.info(
@@ -94,6 +301,39 @@ class LLMInterviewer(TemplateInterviewer):
         model can preserve literal conversational continuity in addition to the
         structured per-problem reasoning log history.
         """
+        final_response: AgentResponse | None = None
+        async for event in self.respond_stream(
+            state=state,
+            current_stage=current_stage,
+            chat_history=chat_history,
+            candidate_message=candidate_message,
+            approved_action=approved_action,
+            active_problem=active_problem,
+            default_opening_line=default_opening_line,
+        ):
+            if isinstance(event, AgentResponseFinal):
+                final_response = event.response
+        if final_response is None:
+            raise RuntimeError("LLM interviewer stream completed without final response")
+        return final_response
+
+    async def respond_stream(
+        self,
+        *,
+        state: InterviewState,
+        current_stage: ProblemStage | None,
+        chat_history: tuple[ChatTurn, ...] | None,
+        candidate_message: CandidateMessage | None,
+        approved_action: ApprovedAction | None,
+        active_problem: ActiveProblemDetails | None = None,
+        default_opening_line: str | None = None,
+    ) -> AsyncIterator[AgentResponseDelta | AgentResponseFinal]:
+        """
+        Unified state-driven streaming response entrypoint.
+
+        Emits zero or more `AgentResponseDelta` events and exactly one
+        `AgentResponseFinal` event.
+        """
         base = await super(LLMInterviewer, self).respond(
             state=state,
             current_stage=current_stage,
@@ -104,7 +344,7 @@ class LLMInterviewer(TemplateInterviewer):
             default_opening_line=default_opening_line,
         )
         stage = current_stage if current_stage is not None else self._current_stage(state)
-        return await self._generate_state_driven_response(
+        async for event in self._generate_state_driven_response_stream(
             state=state,
             stage=stage,
             fallback=base,
@@ -112,9 +352,10 @@ class LLMInterviewer(TemplateInterviewer):
             candidate_message=candidate_message.text if candidate_message else None,
             approved_action=approved_action,
             active_problem=active_problem,
-        )
+        ):
+            yield event
 
-    async def _generate_state_driven_response(
+    async def _generate_state_driven_response_stream(
         self,
         *,
         state: InterviewState,
@@ -124,16 +365,12 @@ class LLMInterviewer(TemplateInterviewer):
         candidate_message: str | None,
         approved_action: ApprovedAction | None,
         active_problem: ActiveProblemDetails | None,
-    ) -> AgentResponse:
+    ) -> AsyncIterator[AgentResponseDelta | AgentResponseFinal]:
         """
-        Unified response generation path driven by InterviewState.
+        Streaming response generation path driven by InterviewState.
 
-        Internally this delegates stage-aware prompt composition to
-        `_select_prompt_render`, which builds a layered prompt from:
-        - global prompt,
-        - stage-group prompt,
-        - output contract,
-        - unified user payload prompt.
+        Emits model deltas when available, then emits the final validated
+        `AgentResponse`.
         """
         try:
             rendered = await self._select_prompt_render(
@@ -144,43 +381,66 @@ class LLMInterviewer(TemplateInterviewer):
                 approved_action=approved_action,
                 active_problem=active_problem,
             )
-            structured = await self._build_structured_output(
+            structured: StructuredAgentOutput | None = None
+            async for event in self._build_structured_output_stream(
                 rendered=rendered,
                 expected_criteria=state.scoring_criterias,
-            )
-            return AgentResponse(
-                speak=structured.speak_script,
-                log_summary=self._structured_log_summary(structured),
-                stage_update=self._structured_stage_update(
-                    state=state,
-                    structured=structured,
-                    active_problem=active_problem,
-                ),
-                system_hints={"agent_output": structured.to_json()},
+            ):
+                if isinstance(event, AgentResponseDelta):
+                    yield event
+                    continue
+                structured = event
+            if structured is None:
+                raise LLMStructuredOutputError("Structured generation stream completed without final output")
+            yield AgentResponseFinal(
+                response=AgentResponse(
+                    speak=structured.speak_script,
+                    log_summary=self._structured_log_summary(structured),
+                    stage_update=self._structured_stage_update(
+                        state=state,
+                        structured=structured,
+                        active_problem=active_problem,
+                    ),
+                    system_hints={"agent_output": structured.to_json()},
+                    should_speak=self._should_speak(structured.should_speak_confidence),
+                    speak_confidence=structured.should_speak_confidence,
+                )
             )
         except LLMEmptyContentError:
             logger.warning("LLM response returned empty content; using deterministic fallback")
-            return AgentResponse(
-                speak=fallback.speak,
-                log_summary=f"{fallback.log_summary}; llm=empty_fallback",
-                stage_update=fallback.stage_update,
-                system_hints=fallback.system_hints,
+            yield AgentResponseFinal(
+                response=AgentResponse(
+                    speak=fallback.speak,
+                    log_summary=f"{fallback.log_summary}; llm=empty_fallback",
+                    stage_update=fallback.stage_update,
+                    system_hints=fallback.system_hints,
+                    should_speak=fallback.should_speak,
+                    speak_confidence=fallback.speak_confidence,
+                )
             )
         except LLMStructuredOutputError:
             logger.exception("LLM structured output failed; using deterministic fallback")
-            return AgentResponse(
-                speak=fallback.speak,
-                log_summary=f"{fallback.log_summary}; llm=structured_fallback",
-                stage_update=fallback.stage_update,
-                system_hints=fallback.system_hints,
+            yield AgentResponseFinal(
+                response=AgentResponse(
+                    speak=fallback.speak,
+                    log_summary=f"{fallback.log_summary}; llm=structured_fallback",
+                    stage_update=fallback.stage_update,
+                    system_hints=fallback.system_hints,
+                    should_speak=fallback.should_speak,
+                    speak_confidence=fallback.speak_confidence,
+                )
             )
         except Exception:
             logger.exception("LLM response generation failed")
-            return AgentResponse(
-                speak=fallback.speak,
-                log_summary=f"{fallback.log_summary}; llm=fallback",
-                stage_update=fallback.stage_update,
-                system_hints=fallback.system_hints,
+            yield AgentResponseFinal(
+                response=AgentResponse(
+                    speak=fallback.speak,
+                    log_summary=f"{fallback.log_summary}; llm=fallback",
+                    stage_update=fallback.stage_update,
+                    system_hints=fallback.system_hints,
+                    should_speak=fallback.should_speak,
+                    speak_confidence=fallback.speak_confidence,
+                )
             )
 
     async def _select_prompt_render(
@@ -341,6 +601,91 @@ class LLMInterviewer(TemplateInterviewer):
             return generator  # type: ignore[return-value]
         raise RuntimeError("Configured generator does not support structured output")
 
+    @staticmethod
+    def _structured_streaming_generator(
+        generator: TextGenerator,
+    ) -> StructuredStreamingTextGenerator | None:
+        """
+        Return streaming structured generator when available.
+
+        Streaming is optional at the interface level for compatibility with
+        non-streaming providers; callers can fall back to `generate_structured`.
+        """
+        generate_structured_stream = getattr(generator, "generate_structured_stream", None)
+        if callable(generate_structured_stream):
+            return generator  # type: ignore[return-value]
+        return None
+
+    async def _build_structured_output_stream(
+        self,
+        *,
+        rendered: RenderedPrompt,
+        expected_criteria: tuple[str, ...],
+    ) -> AsyncIterator[AgentResponseDelta | StructuredAgentOutput]:
+        """
+        Run structured generation as a stream and emit final contract output.
+
+        Emits:
+        - `AgentResponseDelta` for each incremental LLM text delta (when
+          streaming is supported by the provider).
+        - one `StructuredAgentOutput` at completion.
+        """
+        structured_generator = self._structured_generator(self.generator)
+        streaming_generator = self._structured_streaming_generator(self.generator)
+
+        parsed: LLMInterviewerStructuredOutputModel
+        if streaming_generator is not None:
+            speech_gate = _StreamingSpeechGate(
+                threshold=self.min_should_speak_confidence,
+            )
+            parsed = None
+            streamed_speech_emitted = False
+            async for event in streaming_generator.generate_structured_stream(
+                system_prompt=rendered.system,
+                user_prompt=rendered.user,
+                response_model=LLMInterviewerStructuredOutputModel,
+            ):
+                if isinstance(event, StructuredStreamDelta):
+                    if event.text:
+                        speak_delta = speech_gate.feed(event.text)
+                        if speak_delta:
+                            streamed_speech_emitted = True
+                            yield AgentResponseDelta(text=speak_delta)
+                    continue
+                if isinstance(event, StructuredStreamFinal):
+                    should_speak, buffered_speak = speech_gate.finalize(
+                        final_confidence=event.parsed.should_speak_confidence,
+                    )
+                    if should_speak and buffered_speak:
+                        streamed_speech_emitted = True
+                        yield AgentResponseDelta(text=buffered_speak)
+                    elif (
+                        should_speak
+                        and not streamed_speech_emitted
+                        and event.parsed.speak_script.strip()
+                    ):
+                        # Safety net: if raw delta extraction missed speak_script,
+                        # still inject final script through the same delta channel
+                        # so agent layer can route it via TTS path consistently.
+                        streamed_speech_emitted = True
+                        yield AgentResponseDelta(text=event.parsed.speak_script)
+                    parsed = event.parsed
+            if parsed is None:
+                raise LLMStructuredOutputError(
+                    "Structured streaming completed without final parsed output"
+                )
+        else:
+            parsed = await structured_generator.generate_structured(
+                system_prompt=rendered.system,
+                user_prompt=rendered.user,
+                response_model=LLMInterviewerStructuredOutputModel,
+            )
+        output = self._to_contract_output(
+            parsed=parsed,
+            expected_criteria=expected_criteria,
+        )
+        yield output
+
     async def _build_structured_output(
         self,
         *,
@@ -348,20 +693,18 @@ class LLMInterviewer(TemplateInterviewer):
         expected_criteria: tuple[str, ...],
     ) -> StructuredAgentOutput:
         """
-        Run structured generation + contract validation.
+        Backward-compatible non-stream helper that returns only final output.
         """
-        structured_generator = self._structured_generator(self.generator)
-        parsed = await structured_generator.generate_structured(
-            system_prompt=rendered.system,
-            user_prompt=rendered.user,
-            response_model=LLMInterviewerStructuredOutputModel,
-        )
-        output = self._to_contract_output(
-            parsed=parsed,
+        final: StructuredAgentOutput | None = None
+        async for event in self._build_structured_output_stream(
+            rendered=rendered,
             expected_criteria=expected_criteria,
-        )
-
-        return output
+        ):
+            if isinstance(event, StructuredAgentOutput):
+                final = event
+        if final is None:
+            raise LLMStructuredOutputError("Structured output stream completed without final output")
+        return final
 
     @staticmethod
     def _build_chat_history(chat_history: tuple[ChatTurn, ...]) -> str:
@@ -548,6 +891,15 @@ class LLMInterviewer(TemplateInterviewer):
             problem_stage=problem_stage,
             active_problem_id=active_problem_id,
         )
+
+    def _should_speak(self, confidence: float) -> bool:
+        """
+        Decide whether this response should be spoken.
+
+        The threshold is configuration-driven so teams can tune behavior
+        without changing model prompts or output schema.
+        """
+        return confidence >= self.min_should_speak_confidence
 
 
 def _generator_provider(generator: TextGenerator) -> str:

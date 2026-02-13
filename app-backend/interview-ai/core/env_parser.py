@@ -59,3 +59,22 @@ class EnvParser:
         except ValueError:
             logger.warning("%s is not a valid int, using default", name)
             return default
+
+    @staticmethod
+    def bool(name: str, default: bool) -> bool:
+        """
+        Parse a boolean env var with fallback on missing/invalid values.
+
+        Accepted truthy values: `1`, `true`, `yes`, `y`, `on`.
+        Accepted falsy values: `0`, `false`, `no`, `n`, `off`.
+        """
+        value = os.getenv(name)
+        if value is None:
+            return default
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "y", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "n", "off"}:
+            return False
+        logger.warning("%s is not a valid bool, using default", name)
+        return default

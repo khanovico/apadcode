@@ -5,12 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import logging
+from typing import AsyncIterator, Callable
 from uuid import uuid4
 
 from agentv2.contracts import (
     ActionType,
     ActiveProblemDetails,
     AgentResponse,
+    AgentResponseDelta,
+    AgentResponseFinal,
     ApprovedAction,
     AuditInputs,
     AuditLogEntry,
@@ -66,7 +69,6 @@ class Orchestrator:
             -> interviewer.respond(...)
             -> state_store.save(...)
             -> audit_store.append(...)
-            -> chat_history_store.append(...)
             -> return AgentResponse
 
     *session_id* and *workspace_id* are the primary correlation IDs for the
@@ -131,6 +133,29 @@ class Orchestrator:
             default_opening_line=None,
         )
 
+    async def handle_candidate_message_stream(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        message: CandidateMessage,
+    ) -> AsyncIterator[AgentResponseDelta | AgentResponseFinal]:
+        """
+        Streaming variant of candidate-message handling.
+
+        Emits interviewer deltas as they are generated, then one final response
+        event after state/audit persistence succeeds.
+        """
+        async for event in self._run_turn_core_stream(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=message,
+            default_opening_line=None,
+        ):
+            yield event
+
     async def handle_session_start(
         self,
         *,
@@ -152,6 +177,29 @@ class Orchestrator:
             default_opening_line=default_opening_line,
         )
 
+    async def handle_session_start_stream(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        default_opening_line: str,
+    ) -> AsyncIterator[AgentResponseDelta | AgentResponseFinal]:
+        """
+        Streaming variant of session-start handling.
+
+        Emits interviewer deltas as they are generated, then one final response
+        event after state/audit persistence succeeds.
+        """
+        async for event in self._run_turn_core_stream(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=None,
+            default_opening_line=default_opening_line,
+        ):
+            yield event
+
     async def _run_turn_core(
         self,
         *,
@@ -162,12 +210,33 @@ class Orchestrator:
         default_opening_line: str | None,
     ) -> AgentResponse:
         """
-        Unified core for both session-start and candidate-message paths.
+        Non-streaming wrapper over streaming core.
+        """
+        final_response: AgentResponse | None = None
+        async for event in self._run_turn_core_stream(
+            context=context,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            candidate_message=candidate_message,
+            default_opening_line=default_opening_line,
+        ):
+            if isinstance(event, AgentResponseFinal):
+                final_response = event.response
+        if final_response is None:
+            raise RuntimeError("Orchestrator stream completed without final response")
+        return final_response
 
-        Behavior:
-        - Always load/initialize state from one place.
-        - Route opening/candidate behavior through one interviewer API.
-        - Persist and audit only when processing a real candidate message.
+    async def _run_turn_core_stream(
+        self,
+        *,
+        context: RoomContext,
+        session_id: str,
+        workspace_id: str,
+        candidate_message: CandidateMessage | None,
+        default_opening_line: str | None,
+    ) -> AsyncIterator[AgentResponseDelta | AgentResponseFinal]:
+        """
+        Unified streaming core for session-start and candidate-message turns.
         """
         state = await self._load_or_init_state(
             context=context,
@@ -185,38 +254,45 @@ class Orchestrator:
             limit=self.chat_history_limit,
         )
 
-        ###### TODO:
-        ## Update the logic of state_update of InterviewState (log) and AuditLog.
-        #################
-
         intent = self.intent_classifier.classify(candidate_message, state)
         proposal = self.proposer.propose(candidate_message, state, intent)
         approved_action = self.policy_engine.approve(state, proposal)
 
-        #################
-
-        response = await self.interviewer.respond(
-            state=state,
-            current_stage=current_stage,
-            chat_history=chat_history,
-            candidate_message=candidate_message,
-            approved_action=approved_action,
-            active_problem=problem,
-            default_opening_line=default_opening_line,
-        )
+        response: AgentResponse | None = None
+        interviewer_stream = self._interviewer_stream()
+        if interviewer_stream is None:
+            response = await self.interviewer.respond(
+                state=state,
+                current_stage=current_stage,
+                chat_history=chat_history,
+                candidate_message=candidate_message,
+                approved_action=approved_action,
+                active_problem=problem,
+                default_opening_line=default_opening_line,
+            )
+        else:
+            async for event in interviewer_stream(
+                state=state,
+                current_stage=current_stage,
+                chat_history=chat_history,
+                candidate_message=candidate_message,
+                approved_action=approved_action,
+                active_problem=problem,
+                default_opening_line=default_opening_line,
+            ):
+                if isinstance(event, AgentResponseDelta):
+                    yield event
+                    continue
+                if isinstance(event, AgentResponseFinal):
+                    response = event.response
+            if response is None:
+                raise RuntimeError("Interviewer stream completed without final response")
 
         updated_state = self._update_state(
             state=state,
             now=now,
             response=response,
             approved_action=approved_action,
-        )
-        self._log_state_switch_status(
-            workspace_id=workspace_id,
-            session_id=session_id,
-            previous_state=state,
-            updated_state=updated_state,
-            has_candidate_message=candidate_message is not None,
         )
 
         audit_entry = AuditLogEntry(
@@ -236,54 +312,46 @@ class Orchestrator:
 
         await self.state_store.save(workspace_id, session_id, updated_state)
         await self.audit_store.append(audit_entry)
-        await self._append_chat_turns(
-            workspace_id=workspace_id,
-            session_id=session_id,
-            now=now,
-            candidate_message=candidate_message,
-            response=response,
-        )
-        return response
+        yield AgentResponseFinal(response=response)
 
-    def _log_state_switch_status(
+    async def append_chat_turns_after_publish(
         self,
         *,
         workspace_id: str,
         session_id: str,
-        previous_state: InterviewState,
-        updated_state: InterviewState,
-        has_candidate_message: bool,
+        candidate_message: CandidateMessage | None,
+        response: AgentResponse,
     ) -> None:
         """
-        Emit one concise per-turn log for state switching verification.
+        Persist chat turns only after response publish/speak succeeds.
 
-        This log is intentionally narrow: only active problem/stage before and
-        after the turn plus whether a switch happened.
+        Why this is separate from `_run_turn_core`:
+        - `_run_turn_core` can produce responses that are later canceled or
+          dropped due to interruption/stale-turn guards.
+        - Chat history should represent committed conversation continuity only,
+          i.e., what was actually accepted for speaking.
         """
-        prev_problem_id = previous_state.active_problem_id
-        prev_stage = self.active_problem_stage(previous_state)
-        next_problem_id = updated_state.active_problem_id
-        next_stage = self.active_problem_stage(updated_state)
-        problem_switched = prev_problem_id != next_problem_id
-        stage_switched = prev_stage != next_stage
-        turn_kind = "candidate_turn" if has_candidate_message else "system_turn"
-
-        logger.info(
-            (
-                "State switch status kind=%s workspace=%s session=%s "
-                "problem=%s->%s stage=%s->%s "
-                "problem_switched=%s stage_switched=%s"
-            ),
-            turn_kind,
-            workspace_id,
-            session_id,
-            prev_problem_id,
-            next_problem_id,
-            prev_stage.value,
-            next_stage.value,
-            problem_switched,
-            stage_switched,
+        await self._append_chat_turns(
+            workspace_id=workspace_id,
+            session_id=session_id,
+            now=self.clock.now_utc(),
+            candidate_message=candidate_message,
+            response=response,
         )
+
+    def _interviewer_stream(
+        self,
+    ) -> Callable[..., AsyncIterator[AgentResponseDelta | AgentResponseFinal]] | None:
+        """
+        Return interviewer streaming entrypoint when implemented.
+
+        This keeps orchestrator compatible with both streaming and
+        non-streaming interviewer implementations.
+        """
+        respond_stream = getattr(self.interviewer, "respond_stream", None)
+        if callable(respond_stream):
+            return respond_stream
+        return None
 
     async def _load_or_init_state(
         self,
