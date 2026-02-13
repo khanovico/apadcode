@@ -1,3 +1,4 @@
+import Icon from './Icon'
 import { useTheme } from '../hooks/useTheme'
 
 type Props = {
@@ -14,9 +15,23 @@ const ThemeToggle = ({ theme: themeProp, onToggle }: Props) => {
     return null
   }
 
+  const nextTheme = theme === 'light' ? 'dark' : 'light'
+
   return (
-    <button className="theme-toggle" type="button" onClick={toggle}>
-      <span aria-hidden="true">{theme === 'light' ? '🌞' : '🌙'}</span>
+    <button
+      className={`theme-toggle ${theme === 'dark' ? 'is-dark' : 'is-light'}`}
+      type="button"
+      onClick={toggle}
+      aria-label={`Switch to ${nextTheme} theme`}
+      aria-pressed={theme === 'dark'}
+      title={`Switch to ${nextTheme} theme`}
+    >
+      <span className="theme-toggle-option theme-toggle-option-light" aria-hidden="true">
+        <Icon name="sun" className="theme-toggle-icon" />
+      </span>
+      <span className="theme-toggle-option theme-toggle-option-dark" aria-hidden="true">
+        <Icon name="moon" className="theme-toggle-icon" />
+      </span>
     </button>
   )
 }
