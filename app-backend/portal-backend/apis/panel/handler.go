@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -511,7 +512,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 // @Failure 500 {object} httputil.ErrorResponse
 // @Router /api/v1/panel/run [post]
 func RunCode(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 
 	var req RunCodeRequest
@@ -535,6 +536,7 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Language = strings.TrimSpace(strings.ToLower(req.Language))
 	if req.Language == "" {
 		req.Language = "python"
 	}
@@ -588,17 +590,17 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 	}
 
 	startTime := time.Now()
-	var cmd *exec.Cmd
-	var output []byte
-	var execErr error
-
-	switch strings.ToLower(req.Language) {
-	case "python", "py":
-		cmd = exec.CommandContext(ctx, "python3", "-c", req.Code)
-	default:
-		httputil.RespondError(w, http.StatusBadRequest, fmt.Sprintf("Language '%s' is not supported yet", req.Language))
+	cmd, statusCode, buildErr := buildCodeExecutionCommand(ctx, req.Language, req.Code)
+	if buildErr != nil {
+		if statusCode >= 500 {
+			log4v.WithError(buildErr).WithField("language", req.Language).Error("Code runtime unavailable")
+		}
+		httputil.RespondError(w, statusCode, buildErr.Error())
 		return
 	}
+
+	var output []byte
+	var execErr error
 
 	output, execErr = cmd.CombinedOutput()
 	outputStr := strings.TrimSpace(string(output))
@@ -657,6 +659,74 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		Output:  outputStr,
 		Error:   "",
 	})
+}
+
+func buildCodeExecutionCommand(ctx context.Context, language, code string) (*exec.Cmd, int, error) {
+	switch language {
+	case "python", "py":
+		pythonRuntime, ok := firstAvailableCommand("python3", "python")
+		if !ok {
+			return nil, http.StatusInternalServerError, fmt.Errorf("python runtime is unavailable on server")
+		}
+		return exec.CommandContext(ctx, pythonRuntime, "-c", code), http.StatusOK, nil
+	case "javascript", "js":
+		nodeRuntime, ok := firstAvailableCommand("node")
+		if !ok {
+			return nil, http.StatusInternalServerError, fmt.Errorf("javascript runtime is unavailable on server")
+		}
+		return exec.CommandContext(ctx, nodeRuntime, "-e", code), http.StatusOK, nil
+	case "typescript", "ts":
+		if tsxRuntime, ok := firstAvailableCommand("tsx"); ok {
+			return exec.CommandContext(ctx, tsxRuntime, "-e", code), http.StatusOK, nil
+		}
+		if tsNodeRuntime, ok := firstAvailableCommand("ts-node"); ok {
+			return exec.CommandContext(ctx, tsNodeRuntime, "--transpile-only", "-e", code), http.StatusOK, nil
+		}
+		if bunRuntime, ok := firstAvailableCommand("bun"); ok {
+			return exec.CommandContext(ctx, bunRuntime, "-e", code), http.StatusOK, nil
+		}
+		if nodeRuntime, ok := firstAvailableCommand("node"); ok {
+			if supportsNodeStripTypes(nodeRuntime) {
+				return exec.CommandContext(ctx, nodeRuntime, "--experimental-strip-types", "-e", code), http.StatusOK, nil
+			}
+		}
+		if npxRuntime, ok := firstAvailableCommand("npx"); ok {
+			return exec.CommandContext(ctx, npxRuntime, "--yes", "tsx", "-e", code), http.StatusOK, nil
+		}
+		return nil, http.StatusInternalServerError, fmt.Errorf(
+			"typescript runtime is unavailable on server (install tsx, ts-node, bun, or node with strip-types support)",
+		)
+	default:
+		return nil, http.StatusBadRequest, fmt.Errorf("language '%s' is not supported yet", language)
+	}
+}
+
+func firstAvailableCommand(candidates ...string) (string, bool) {
+	for _, candidate := range candidates {
+		if runtimePath, err := exec.LookPath(candidate); err == nil {
+			return runtimePath, true
+		}
+	}
+	return "", false
+}
+
+var stripTypesSupportCache sync.Map
+
+func supportsNodeStripTypes(nodeRuntime string) bool {
+	if cached, ok := stripTypesSupportCache.Load(nodeRuntime); ok {
+		supported, typeOK := cached.(bool)
+		if typeOK {
+			return supported
+		}
+	}
+
+	probeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	probeErr := exec.CommandContext(probeCtx, nodeRuntime, "--experimental-strip-types", "-e", "0").Run()
+	supported := probeErr == nil
+	stripTypesSupportCache.Store(nodeRuntime, supported)
+	return supported
 }
 
 func convertToJoinProblem(p *problem.Problem) JoinProblem {
