@@ -27,13 +27,17 @@ export const HomePage = () => {
     cameras,
     microphones,
     speakers,
+    microphoneLevel,
+    isNoisyEnvironment,
     selectedCameraId,
     selectedMicrophoneId,
     selectedSpeakerId,
-    setSelectedMicrophoneId,
+    selectMicrophone,
     setSelectedSpeakerId,
     selectCamera,
     requestCameraAccess,
+    startMicrophoneMeter,
+    stopMicrophoneMeter,
     refreshDevices,
   } = usePrejoinMedia();
 
@@ -41,8 +45,12 @@ export const HomePage = () => {
     const nextPermissions = await requestPermissions();
     if (nextPermissions.microphone === 'denied') {
       setError('Microphone access is blocked. Allow it in browser site settings and retry.');
+      stopMicrophoneMeter();
     } else {
       setError(null);
+      if (nextPermissions.microphone === 'granted') {
+        await startMicrophoneMeter();
+      }
     }
     await refreshDevices();
   };
@@ -59,8 +67,11 @@ export const HomePage = () => {
   useEffect(() => {
     if (permissions.microphone === 'granted') {
       void refreshDevices();
+      void startMicrophoneMeter();
+      return;
     }
-  }, [permissions.microphone, refreshDevices]);
+    stopMicrophoneMeter();
+  }, [permissions.microphone, refreshDevices, startMicrophoneMeter, stopMicrophoneMeter]);
 
   useEffect(() => {
     setError(null);
@@ -94,6 +105,10 @@ export const HomePage = () => {
     }
     if (!candidateName.trim()) {
       setError('Please enter your name to continue');
+      return;
+    }
+    if (isNoisyEnvironment) {
+      setError('Background noise is too high. Please move to a quieter place.');
       return;
     }
 
@@ -160,11 +175,12 @@ export const HomePage = () => {
             cameras={cameras}
             microphones={microphones}
             speakers={speakers}
+            microphoneLevel={microphoneLevel}
             selectedCameraId={selectedCameraId}
             selectedMicrophoneId={selectedMicrophoneId}
             selectedSpeakerId={selectedSpeakerId}
             onCameraChange={selectCamera}
-            onMicrophoneChange={setSelectedMicrophoneId}
+            onMicrophoneChange={selectMicrophone}
             onSpeakerChange={setSelectedSpeakerId}
           />
           <HomeSessionPanel
@@ -173,6 +189,7 @@ export const HomePage = () => {
             candidateName={candidateName}
             onCandidateNameChange={setCandidateName}
             allGranted={allGranted}
+            isNoisyEnvironment={isNoisyEnvironment}
             error={error}
             isLoading={isLoading}
             onJoin={handleJoin}

@@ -5,3 +5,4 @@ export { TerminalBar, TerminalOutput } from './Terminal';
 export { InviteError } from './InviteError';
 export { MarkdownBlock } from './MarkdownBlock';
 export { Dropdown, type DropdownOption } from './Dropdown';
+export { NoiseLevelBar } from './NoiseLevelBar';

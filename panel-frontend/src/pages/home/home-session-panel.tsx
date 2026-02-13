@@ -7,6 +7,7 @@ interface HomeSessionPanelProps {
   candidateName: string;
   onCandidateNameChange: (nextName: string) => void;
   allGranted: boolean;
+  isNoisyEnvironment: boolean;
   error: string | null;
   isLoading: boolean;
   onJoin: () => void;
@@ -19,12 +20,19 @@ export const HomeSessionPanel = ({
   candidateName,
   onCandidateNameChange,
   allGranted,
+  isNoisyEnvironment,
   error,
   isLoading,
   onJoin,
   onDecline,
 }: HomeSessionPanelProps) => {
-  const joinDisabled = isLoading || inviteLoading || !invite || !allGranted || !candidateName.trim();
+  const joinDisabled =
+    isLoading ||
+    inviteLoading ||
+    !invite ||
+    !allGranted ||
+    isNoisyEnvironment ||
+    !candidateName.trim();
   const durationLabel = formatExpectedDuration(invite?.expectedDurationMinutes ?? null);
 
   return (
@@ -70,6 +78,9 @@ export const HomeSessionPanel = ({
 
         {!allGranted ? (
           <p className="text-xs text-amber-300">Allow microphone and speaker access to enable joining.</p>
+        ) : null}
+        {isNoisyEnvironment ? (
+          <p className="text-xs text-red-400">High background noise detected. Move to a quieter place before joining.</p>
         ) : null}
         {error ? <p className="text-xs text-red-400">{error}</p> : null}
 

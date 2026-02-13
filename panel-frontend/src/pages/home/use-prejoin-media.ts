@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNoiseGate } from '../../hooks';
 import type { PermissionStatus as MediaPermissionState } from '../../hooks/useMediaPermissions';
 
 export interface MediaDeviceOption {
@@ -46,10 +47,21 @@ const toCameraErrorMessage = (error: unknown): string => {
 export const usePrejoinMedia = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const microphoneStreamRef = useRef<MediaStream | null>(null);
+  const microphoneAudioContextRef = useRef<AudioContext | null>(null);
+  const microphoneAnimationRef = useRef<number | null>(null);
+  const microphoneMeterActiveRef = useRef(false);
+  const selectedMicrophoneIdRef = useRef('');
 
   const [cameraStatus, setCameraStatus] = useState<MediaPermissionState>('checking');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [previewStream, setPreviewStream] = useState<MediaStream | null>(null);
+  const {
+    normalizedLevel: microphoneLevel,
+    isNoisy: isNoisyEnvironment,
+    ingestLevel: ingestNoiseLevel,
+    reset: resetNoiseGate,
+  } = useNoiseGate();
 
   const [microphones, setMicrophones] = useState<MediaDeviceOption[]>([]);
   const [speakers, setSpeakers] = useState<MediaDeviceOption[]>([]);
@@ -66,6 +78,91 @@ export const usePrejoinMedia = () => {
     streamRef.current = nextStream;
     setPreviewStream(nextStream);
   }, []);
+
+  const stopMicrophoneMeter = useCallback(() => {
+    microphoneMeterActiveRef.current = false;
+    if (microphoneAnimationRef.current !== null) {
+      cancelAnimationFrame(microphoneAnimationRef.current);
+      microphoneAnimationRef.current = null;
+    }
+    if (microphoneStreamRef.current) {
+      microphoneStreamRef.current.getTracks().forEach((track) => track.stop());
+      microphoneStreamRef.current = null;
+    }
+    if (microphoneAudioContextRef.current) {
+      void microphoneAudioContextRef.current.close().catch(() => undefined);
+      microphoneAudioContextRef.current = null;
+    }
+    resetNoiseGate();
+  }, [resetNoiseGate]);
+
+  const startMicrophoneMeter = useCallback(async (microphoneId?: string) => {
+    if (!supportsMediaDevices()) {
+      return;
+    }
+
+    try {
+      stopMicrophoneMeter();
+
+      const targetMicrophoneId = microphoneId || selectedMicrophoneIdRef.current;
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: targetMicrophoneId ? { deviceId: { exact: targetMicrophoneId } } : true,
+        video: false,
+      });
+
+      const audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 1024;
+      analyser.smoothingTimeConstant = 0.8;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.fftSize);
+
+      microphoneStreamRef.current = stream;
+      microphoneAudioContextRef.current = audioContext;
+      microphoneMeterActiveRef.current = true;
+
+      const activeMicrophoneId = stream.getAudioTracks()[0]?.getSettings().deviceId;
+      if (activeMicrophoneId) {
+        setSelectedMicrophoneId(activeMicrophoneId);
+      }
+
+      const updateLevel = () => {
+        if (!microphoneMeterActiveRef.current) {
+          return;
+        }
+
+        const now = performance.now();
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let index = 0; index < data.length; index += 1) {
+          const normalized = (data[index] - 128) / 128;
+          sum += normalized * normalized;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const rawLevel = Math.min(100, Math.round(rms * 180));
+        ingestNoiseLevel(rawLevel, now);
+
+        microphoneAnimationRef.current = requestAnimationFrame(updateLevel);
+      };
+
+      microphoneAnimationRef.current = requestAnimationFrame(updateLevel);
+    } catch (error) {
+      stopMicrophoneMeter();
+    }
+  }, [ingestNoiseLevel, stopMicrophoneMeter]);
+
+  const selectMicrophone = useCallback((microphoneId: string) => {
+    setSelectedMicrophoneId(microphoneId);
+    if (microphoneMeterActiveRef.current) {
+      void startMicrophoneMeter(microphoneId);
+    }
+  }, [startMicrophoneMeter]);
+
+  useEffect(() => {
+    selectedMicrophoneIdRef.current = selectedMicrophoneId;
+  }, [selectedMicrophoneId]);
 
   const refreshDevices = useCallback(async () => {
     if (!supportsMediaDevices()) {
@@ -164,8 +261,9 @@ export const usePrejoinMedia = () => {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
       streamRef.current = null;
+      stopMicrophoneMeter();
     };
-  }, [refreshDevices]);
+  }, [refreshDevices, stopMicrophoneMeter]);
 
   useEffect(() => {
     const videoElement = videoRef.current;
@@ -188,13 +286,17 @@ export const usePrejoinMedia = () => {
     microphones,
     speakers,
     cameras,
+    microphoneLevel,
+    isNoisyEnvironment,
     selectedMicrophoneId,
     selectedSpeakerId,
     selectedCameraId,
-    setSelectedMicrophoneId,
+    selectMicrophone,
     setSelectedSpeakerId,
     selectCamera,
     requestCameraAccess,
+    startMicrophoneMeter,
+    stopMicrophoneMeter,
     refreshDevices,
   };
 };

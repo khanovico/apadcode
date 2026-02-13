@@ -15,6 +15,7 @@ interface HomeAccessPanelProps {
   cameras: MediaDeviceOption[];
   microphones: MediaDeviceOption[];
   speakers: MediaDeviceOption[];
+  microphoneLevel: number;
   selectedCameraId: string;
   selectedMicrophoneId: string;
   selectedSpeakerId: string;
@@ -47,6 +48,7 @@ export const HomeAccessPanel = ({
   cameras,
   microphones,
   speakers,
+  microphoneLevel,
   selectedCameraId,
   selectedMicrophoneId,
   selectedSpeakerId,
@@ -112,6 +114,7 @@ export const HomeAccessPanel = ({
             type="microphone"
             status={permissions.microphone}
             options={microphones}
+            microphoneLevel={microphoneLevel}
             selectedId={selectedMicrophoneId}
             onChange={onMicrophoneChange}
             emptyLabel="No microphone found"
