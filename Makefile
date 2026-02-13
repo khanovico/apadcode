@@ -192,7 +192,7 @@ docker-run-interview-ai: check-doppler-token
 	@docker rm -f apad-interview-ai >/dev/null 2>&1 || true; \
 	docker run -d $(DOCKER_RUN_FLAGS_BACKEND) --restart unless-stopped --name apad-interview-ai \
 		--env-file $(DOCKER_ENV_BACKEND) \
-		apad/interview-ai
+		apad/interview-ai uv run python -m run_agentv2 start
 
 docker-run-portal-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
