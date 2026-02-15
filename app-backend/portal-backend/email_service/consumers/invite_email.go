@@ -20,6 +20,7 @@ import (
 
 type NoReplyMailer interface {
 	Send(to []string, subject, body string) error
+	SendRich(to []string, subject, textBody, htmlBody string) error
 }
 
 type InviteEmailConsumer struct {

@@ -27,13 +27,13 @@ func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 	}
 
 	client, err := NewClient(Config{
-		Host:     host,
-		Port:     port,
-		Username: username,
-		Password: password,
-		From:     username,
-		TLSMode:  tlsMode,
-		AuthMode: authMode,
+		Host:      host,
+		Port:      port,
+		Username:  username,
+		Password:  password,
+		From:      username,
+		TLSMode:   tlsMode,
+		AuthMode:  authMode,
 		HelloName: helloName,
 	})
 	if err != nil {
@@ -46,4 +46,9 @@ func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 // Send delegates to the underlying mail client.
 func (m *NoReplyMailer) Send(to []string, subject, body string) error {
 	return m.client.Send(to, subject, body)
+}
+
+// SendRich delegates to the underlying mail client with text/html alternatives.
+func (m *NoReplyMailer) SendRich(to []string, subject, textBody, htmlBody string) error {
+	return m.client.SendRich(to, subject, textBody, htmlBody)
 }
