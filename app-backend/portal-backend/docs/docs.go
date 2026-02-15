@@ -2849,6 +2849,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/workspaces/{workspaceId}/test-config/voice-preview": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "audio/wav"
+                ],
+                "tags": [
+                    "Tests"
+                ],
+                "summary": "Get AI voice preview audio for a workspace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "AI voice option ID",
+                        "name": "voiceId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "binary audio stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/workspaces/{workspaceId}/tests": {
             "get": {
                 "security": [
@@ -4375,6 +4445,9 @@ const docTemplate = `{
             "properties": {
                 "problem_id": {
                     "type": "string"
+                }
+            }
+        },
         "problems.deletionGuardResponse": {
             "type": "object",
             "properties": {

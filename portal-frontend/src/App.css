@@ -2848,6 +2848,10 @@ textarea.input:disabled,
   padding: 6px;
   display: grid;
   gap: 4px;
+  max-height: min(320px, calc(100vh - 140px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   z-index: 40;
 }
 
@@ -2932,6 +2936,13 @@ textarea.input:disabled,
 .dropdown-item.inactive:hover,
 .dropdown-item.inactive.active {
   background: transparent;
+}
+
+.dropdown-empty {
+  padding: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
 }
 
 .drawer {

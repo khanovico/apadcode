@@ -7,13 +7,7 @@ var defaultTrackNames = []string{"Frontend", "Backend", "Fullstack", "Data"}
 var defaultAIVoiceSeeds = []struct {
 	Name string
 	URL  string
-}{
-	{Name: "Calm", URL: ""},
-	{Name: "Clarity", URL: ""},
-	{Name: "Focused", URL: ""},
-	{Name: "Balanced", URL: ""},
-	{Name: "Precise", URL: ""},
-}
+}{}
 
 var defaultScoringAgendaSeeds = []struct {
 	Agenda      string

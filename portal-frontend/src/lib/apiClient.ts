@@ -35,6 +35,24 @@ const handleResponse = async <T>(resp: Response): Promise<T> => {
   return body as T
 }
 
+const handleBlobResponse = async (resp: Response): Promise<Blob> => {
+  if (!resp.ok) {
+    if (resp.status === 401) {
+      handleUnauthorized()
+      return new Promise<Blob>(() => {})
+    }
+    const contentType = resp.headers.get('Content-Type') || ''
+    const isJSON = contentType.includes('application/json')
+    const body = isJSON ? await resp.json() : await resp.text()
+    const message = (body && (body as any).message) || resp.statusText || 'Request failed'
+    const error = new Error(message) as Error & { status?: number; body?: unknown }
+    error.status = resp.status
+    error.body = body
+    throw error
+  }
+  return resp.blob()
+}
+
 const buildHeaders = (): Record<string, string> => {
   const headers = { ...defaultHeaders }
   const token = authState.getToken()
@@ -54,6 +72,16 @@ export const apiClient = {
       headers: buildHeaders(),
     })
     return handleResponse<T>(resp)
+  },
+  async getBlob(path: string): Promise<Blob> {
+    if (!API_BASE_URL) {
+      throw new Error('Backend URL is not configured (set VITE_PORTAL_BACKEND_URL)')
+    }
+    const resp = await fetch(`${API_BASE_URL}${API_PREFIX}${path}`, {
+      method: 'GET',
+      headers: buildHeaders(),
+    })
+    return handleBlobResponse(resp)
   },
   async post<T = unknown>(path: string, payload: Record<string, JSONValue> | FormData, options?: { headers?: Record<string, string> }): Promise<T> {
     if (!API_BASE_URL) {

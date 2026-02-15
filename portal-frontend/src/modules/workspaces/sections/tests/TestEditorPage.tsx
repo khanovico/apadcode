@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router-dom'
 import Button from '@ui/components/Button'
 import { PERMISSIONS } from '@consts/permissions'
 import { useToast } from '@ui/components/ToastContext'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
-import type { WorkspaceMembership } from '@modules/workspaces/api'
+import { workspaceApi, type WorkspaceMembership } from '@modules/workspaces/api'
 import { hasPermission as hasRolePermission } from '@modules/workspaces/permissions'
 import { useWorkspaceBreadcrumb } from '@modules/workspaces/context/BreadcrumbContext'
 import useTestEditor from './hooks/useTestEditor'
@@ -23,6 +23,9 @@ const TestEditorPage = () => {
   const { push } = useToast()
   const listPath = WORKSPACE_ROUTES.tests(workspace.workspaceId)
   const canEdit = hasRolePermission(workspace.role, PERMISSIONS.TEST_EDIT)
+  const [voicePreviewLoading, setVoicePreviewLoading] = useState(false)
+  const voicePreviewAudioRef = useRef<HTMLAudioElement | null>(null)
+  const voicePreviewUrlRef = useRef<string | null>(null)
 
   const {
     isNew,
@@ -103,6 +106,49 @@ const TestEditorPage = () => {
   }
 
   const saveTooltip = validationIssues.length ? validationIssues.join(' ') : ''
+
+  useEffect(() => {
+    return () => {
+      if (voicePreviewAudioRef.current) {
+        voicePreviewAudioRef.current.pause()
+        voicePreviewAudioRef.current.src = ''
+      }
+      if (voicePreviewUrlRef.current) {
+        URL.revokeObjectURL(voicePreviewUrlRef.current)
+      }
+    }
+  }, [])
+
+  const handlePlayVoice = async () => {
+    if (!workspace.workspaceId || !aiVoice || voicePreviewLoading) return
+    setVoicePreviewLoading(true)
+    try {
+      const blob = await workspaceApi.getTestVoicePreview(workspace.workspaceId, aiVoice)
+      if (!blob || blob.size === 0) {
+        throw new Error('Voice preview is empty')
+      }
+
+      if (voicePreviewAudioRef.current) {
+        voicePreviewAudioRef.current.pause()
+        voicePreviewAudioRef.current.src = ''
+      }
+      if (voicePreviewUrlRef.current) {
+        URL.revokeObjectURL(voicePreviewUrlRef.current)
+        voicePreviewUrlRef.current = null
+      }
+
+      const objectURL = URL.createObjectURL(blob)
+      voicePreviewUrlRef.current = objectURL
+      const audio = new Audio(objectURL)
+      voicePreviewAudioRef.current = audio
+      await audio.play()
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to play voice sample'
+      push(msg, 'error')
+    } finally {
+      setVoicePreviewLoading(false)
+    }
+  }
 
   return (
     <div className="panel">
@@ -192,6 +238,7 @@ const TestEditorPage = () => {
             scoringAgendaDescription={scoringAgendaDescription}
             allowInterviewerResults={allowInterviewerResults}
             isReadOnly={isReadOnly}
+            voicePreviewLoading={voicePreviewLoading}
             aiVoiceOptions={aiVoiceOptions}
             scoringAgendaOptions={scoringAgendaOptions}
             criteriaOptions={scoringCriteriaOptions}
@@ -203,7 +250,9 @@ const TestEditorPage = () => {
             onToggleCriteriaExpanded={toggleCriteriaExpanded}
             onToggleCriterion={toggleCriterion}
             onAllowInterviewerResultsChange={setAllowInterviewerResults}
-            onPlayVoice={() => push('Voice preview coming soon.', 'success')}
+            onPlayVoice={() => {
+              void handlePlayVoice()
+            }}
           />
         </div>
 

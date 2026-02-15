@@ -534,6 +534,7 @@ definitions:
     properties:
       problem_id:
         type: string
+    type: object
   problems.deletionGuardResponse:
     properties:
       canDelete:
@@ -2713,6 +2714,51 @@ paths:
       security:
       - BearerAuth: []
       summary: Update test configuration for a workspace
+      tags:
+      - Tests
+  /api/v1/workspaces/{workspaceId}/test-config/voice-preview:
+    get:
+      parameters:
+      - description: Workspace ID
+        in: path
+        name: workspaceId
+        required: true
+        type: string
+      - description: AI voice option ID
+        in: query
+        name: voiceId
+        required: true
+        type: string
+      produces:
+      - audio/wav
+      responses:
+        "200":
+          description: binary audio stream
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get AI voice preview audio for a workspace
       tags:
       - Tests
   /api/v1/workspaces/{workspaceId}/tests:
