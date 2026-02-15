@@ -13,10 +13,11 @@ type Props = {
 
 const WorkspaceSidebar = ({ workspace: workspaceProp, navItems, isOpen = false, onNavigate }: Props) => {
   const location = useLocation()
-  const { workspace: contextWorkspace } = useWorkspaceContext()
+  const { workspace: contextWorkspace, refreshWorkspace } = useWorkspaceContext()
   const workspace = contextWorkspace || workspaceProp
   const initial = workspace?.workspaceName ? workspace.workspaceName.charAt(0).toUpperCase() : 'W'
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
+  const [logoLoadFailed, setLogoLoadFailed] = useState(false)
   const isActive = (to: string, exact?: boolean) => {
     if (exact) {
       return location.pathname === to
@@ -84,10 +85,16 @@ const WorkspaceSidebar = ({ workspace: workspaceProp, navItems, isOpen = false, 
     setOpenMap(next)
   }, [location.pathname, navItems])
 
+  useEffect(() => {
+    setLogoLoadFailed(false)
+  }, [workspace?.logoUrl])
+
+  const hasLogo = !!workspace?.logoUrl && workspace.logoUrl.trim() !== '' && !logoLoadFailed
+
   return (
     <aside className={`workspace-sidebar ${isOpen ? 'open' : ''}`}>
       <div className="workspace-brand">
-        {workspace?.logoUrl && workspace.logoUrl.trim() !== '' ? (
+        {hasLogo ? (
           <div
             className="workspace-logo"
             style={{
@@ -114,7 +121,8 @@ const WorkspaceSidebar = ({ workspace: workspaceProp, navItems, isOpen = false, 
                 display: 'block',
               }}
               onError={() => {
-                // Image failed to load, will fallback to initial via CSS or state
+                setLogoLoadFailed(true)
+                void refreshWorkspace()
               }}
             />
           </div>
