@@ -7,6 +7,7 @@ import Drawer from '@ui/components/Drawer'
 import Checkbox from '@ui/components/Checkbox'
 import Dropdown from '@ui/components/Dropdown'
 import IconButton from '@ui/components/IconButton'
+import LoadingState from '@ui/components/LoadingState'
 import type { Problem } from '@modules/workspaces/api'
 import ProblemPreview from '@modules/workspaces/sections/problems/components/ProblemPreview'
 
@@ -186,7 +187,7 @@ const TestProblemsSection = ({
         </div>
         <div className="problem-library-list" onMouseDown={handleLibraryInteract}>
           {isLoading ? (
-            <div className="helper">Loading problems...</div>
+            <LoadingState message="Loading problems..." variant="inline" />
           ) : allProblems.length === 0 ? (
             <div className="helper">No problems available.</div>
           ) : filteredProblems.length === 0 ? (

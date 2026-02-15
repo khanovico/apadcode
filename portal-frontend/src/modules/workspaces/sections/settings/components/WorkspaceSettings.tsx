@@ -5,6 +5,7 @@ import { useToast } from '@ui/components/ToastContext'
 import Button from '@ui/components/Button'
 import FormField from '@ui/components/FormField'
 import AvatarUpload from '@ui/components/AvatarUpload'
+import LoadingState from '@ui/components/LoadingState'
 
 type Props = {
   workspace: WorkspaceMembership
@@ -105,13 +106,13 @@ const WorkspaceSettings = ({ workspace }: Props) => {
         await workspaceApi.updateWorkspace(workspace.workspaceId, payload)
       }
 
-        push('Workspace settings updated successfully', 'success')
-        setBaseline({
-          name: name.trim(),
-          slug: slug.trim(),
-          logoUrl: logoUrl,
-        })
-        await refreshWorkspace()
+      push('Workspace settings updated successfully', 'success')
+      setBaseline({
+        name: name.trim(),
+        slug: slug.trim(),
+        logoUrl: logoUrl,
+      })
+      await refreshWorkspace()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update workspace settings'
       push(msg, 'error')
@@ -127,7 +128,7 @@ const WorkspaceSettings = ({ workspace }: Props) => {
           <div>
             <div className="eyebrow">Settings</div>
             <h2 style={{ margin: '6px 0' }}>Workspace settings</h2>
-            <p className="helper">Loading...</p>
+            <LoadingState message="Loading..." variant="inline" />
           </div>
         </div>
       </div>

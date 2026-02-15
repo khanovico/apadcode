@@ -7,6 +7,7 @@ import WorkspaceSidebar from '@modules/workspaces/components/WorkspaceSidebar'
 import WorkspaceTopbar from '@modules/workspaces/components/WorkspaceTopbar'
 import { useWorkspaceAccess } from '@modules/workspaces/hooks/useWorkspaceAccess'
 import { buildWorkspaceNav } from '@modules/workspaces/nav'
+import LoadingState from '@ui/components/LoadingState'
 
 const WorkspaceLayout = () => {
   const location = useLocation()
@@ -113,7 +114,7 @@ const WorkspaceLayout = () => {
                     </div>
                   </>
                 ) : (
-                  <div className="helper">Loading workspace...</div>
+                  <LoadingState message="Loading workspace..." variant="inline" />
                 )}
               </div>
             ) : (
