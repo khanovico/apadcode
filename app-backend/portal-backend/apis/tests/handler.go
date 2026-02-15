@@ -1,6 +1,7 @@
 package tests
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -52,7 +53,7 @@ func getTestConfigHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	respondTestConfig(w, cfg)
+	respondTestConfig(r.Context(), w, cfg)
 }
 
 // UpdateTestConfig godoc
@@ -95,7 +96,7 @@ func updateTestConfigHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	respondTestConfig(w, saved)
+	respondTestConfig(r.Context(), w, saved)
 }
 
 func buildTestConfig(req testConfigRequest, workspaceID primitive.ObjectID) (*testconfig.TestConfig, error) {
@@ -201,12 +202,12 @@ func normalizeScoringCriteria(items []scoringCriteriaRequest) ([]testconfig.Scor
 	return out, nil
 }
 
-func respondTestConfig(w http.ResponseWriter, cfg *testconfig.TestConfig) {
+func respondTestConfig(ctx context.Context, w http.ResponseWriter, cfg *testconfig.TestConfig) {
 	resp := testConfigResponse{
 		ID:              cfg.ID,
 		WorkspaceID:     cfg.WorkspaceID,
 		Tracks:          make([]trackOptionResponse, 0, len(cfg.Tracks)),
-		AIVoices:        make([]aiVoiceResponse, 0, len(cfg.AIVoices)),
+		AIVoices:        buildAIVoiceResponses(ctx, cfg),
 		ScoringAgendas:  make([]scoringAgendaResponse, 0, len(cfg.ScoringAgendas)),
 		ScoringCriteria: make([]scoringCriteriaResponse, 0, len(cfg.ScoringCriteria)),
 		UpdatedAtUnix:   cfg.UpdatedAt.Unix(),
@@ -217,13 +218,6 @@ func respondTestConfig(w http.ResponseWriter, cfg *testconfig.TestConfig) {
 		resp.Tracks = append(resp.Tracks, trackOptionResponse{
 			ID:   item.ID,
 			Name: item.Name,
-		})
-	}
-	for _, item := range cfg.AIVoices {
-		resp.AIVoices = append(resp.AIVoices, aiVoiceResponse{
-			ID:   item.ID,
-			Name: item.Name,
-			URL:  item.URL,
 		})
 	}
 	for _, item := range cfg.ScoringAgendas {
