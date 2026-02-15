@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useOutletContext, useParams } from 'react-router-dom'
 import { WORKSPACE_ROUTES } from '@consts/routePaths'
 import { workspaceApi, type CandidateInvite, type TestConfig, type TestTemplate, type WorkspaceMembership } from '@modules/workspaces/api'
+import LoadingState from '@ui/components/LoadingState'
 import StarRating from '@ui/components/StarRating'
 import Table, { Column } from '@ui/components/table'
 import { useToast } from '@ui/components/ToastContext'
@@ -249,7 +250,7 @@ const ResultDetailPage = () => {
 
       {loading && !invite ? (
         <div className="subtle-card" style={{ marginTop: 12 }}>
-          Loading result details...
+          <LoadingState message="Loading result details..." variant="inline" />
         </div>
       ) : null}
 

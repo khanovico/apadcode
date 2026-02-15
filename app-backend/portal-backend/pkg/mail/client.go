@@ -29,13 +29,13 @@ var errStartTLSNotSupported = errors.New("mail: smtp server does not support STA
 
 // Config holds SMTP connection details.
 type Config struct {
-	Host     string
-	Port     int
-	Username string
-	Password string
-	From     string
-	TLSMode  string
-	AuthMode string
+	Host      string
+	Port      int
+	Username  string
+	Password  string
+	From      string
+	TLSMode   string
+	AuthMode  string
 	HelloName string
 }
 
@@ -63,12 +63,17 @@ func NewClient(cfg Config) (*Client, error) {
 
 // Send delivers a plain-text email to the provided recipients.
 func (c *Client) Send(to []string, subject, body string) error {
+	return c.SendRich(to, subject, body, "")
+}
+
+// SendRich delivers an email with explicit text/html alternatives.
+func (c *Client) SendRich(to []string, subject, textBody, htmlBody string) error {
 	recipients := normalizeRecipients(to)
 	if len(recipients) == 0 {
 		return errors.New("mail: no recipients provided")
 	}
 
-	msg := buildMessage(c.cfg.From, recipients, subject, body)
+	msg := buildMessage(c.cfg.From, recipients, subject, textBody, htmlBody)
 
 	switch c.cfg.TLSMode {
 	case TLSModeNone:
@@ -363,10 +368,16 @@ func (c *Client) sendWithClient(client *smtp.Client, to []string, msg string) er
 	return nil
 }
 
-func buildMessage(from string, to []string, subject, body string) string {
+func buildMessage(from string, to []string, subject, textBody, htmlBody string) string {
 	boundary := fmt.Sprintf("apadcode-boundary-%d", time.Now().UnixNano())
-	plainBody := normalizeLineEndings(body)
-	htmlBody := renderHTMLBody(body)
+	plainBody := normalizeLineEndings(strings.TrimSpace(textBody))
+	if plainBody == "" {
+		plainBody = normalizeLineEndings(strings.TrimSpace(subject))
+	}
+	htmlAlternative := strings.TrimSpace(htmlBody)
+	if htmlAlternative == "" {
+		htmlAlternative = renderHTMLBody(plainBody)
+	}
 
 	headers := []string{
 		fmt.Sprintf("From: %s", from),
@@ -391,8 +402,8 @@ func buildMessage(from string, to []string, subject, body string) string {
 	builder.WriteString(fmt.Sprintf("--%s\r\n", boundary))
 	builder.WriteString("Content-Type: text/html; charset=\"UTF-8\"\r\n")
 	builder.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
-	builder.WriteString(htmlBody)
-	if !strings.HasSuffix(htmlBody, "\r\n") {
+	builder.WriteString(htmlAlternative)
+	if !strings.HasSuffix(htmlAlternative, "\r\n") {
 		builder.WriteString("\r\n")
 	}
 	builder.WriteString(fmt.Sprintf("--%s--", boundary))
