@@ -15,8 +15,8 @@ services:
     image: rabbitmq:3.13-management
     restart: unless-stopped
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     environment:
       RMQ_CONN_STR: ${RMQ_CONN_STR}
     command:
@@ -40,8 +40,8 @@ services:
     image: minio/minio:latest
     restart: unless-stopped
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     environment:
       MINIO_ROOT_USER: ${AWS_ACCESS_KEY_ID}
       MINIO_ROOT_PASSWORD: ${AWS_SECRET_ACCESS_KEY}
@@ -76,7 +76,7 @@ services:
     environment:
       <<: *doppler-env-backend
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     networks:
       default:
         aliases:
@@ -124,7 +124,7 @@ services:
     environment:
       <<: *doppler-env-frontend
     ports:
-      - "${PORTAL_FRONTEND_PORT:-5173}:${PORTAL_FRONTEND_PORT:-5173}"
+      - "127.0.0.1:${PORTAL_FRONTEND_PORT:-5173}:${PORTAL_FRONTEND_PORT:-5173}"
 
   panel-frontend:
     build:
@@ -136,7 +136,7 @@ services:
     environment:
       <<: *doppler-env-frontend
     ports:
-      - "${PANEL_FRONTEND_PORT:-5174}:${PANEL_FRONTEND_PORT:-5174}"
+      - "127.0.0.1:${PANEL_FRONTEND_PORT:-5174}:${PANEL_FRONTEND_PORT:-5174}"
 
 volumes:
   minio-data:

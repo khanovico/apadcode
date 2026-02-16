@@ -169,7 +169,7 @@ docker-run-portal-backend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_BACKEND) ]; then echo "$(DOCKER_ENV_BACKEND) not found. Run: make docker-env-backend"; exit 1; fi
 	@port=$$(grep -m1 '^PANEL_BACKEND_PORT=' $(DOCKER_ENV_BACKEND) | sed 's/^PANEL_BACKEND_PORT=//'); \
 	docker rm -f apad-portal-backend >/dev/null 2>&1 || true; \
-	docker run -d $(DOCKER_RUN_FLAGS_BACKEND) --restart unless-stopped --name apad-portal-backend -p $${port:-8080}:$${port:-8080} \
+	docker run -d $(DOCKER_RUN_FLAGS_BACKEND) --restart unless-stopped --name apad-portal-backend -p 127.0.0.1:$${port:-8080}:$${port:-8080} \
 		--env-file $(DOCKER_ENV_BACKEND) \
 		apad/portal-backend
 
@@ -198,7 +198,7 @@ docker-run-portal-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
 	@port=$$(grep -m1 '^PORTAL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PORTAL_FRONTEND_PORT=//'); \
 	docker rm -f apad-portal-frontend >/dev/null 2>&1 || true; \
-	docker run -d $(DOCKER_RUN_FLAGS_FRONTEND) --restart unless-stopped --name apad-portal-frontend -p $${port:-5173}:80 \
+	docker run -d $(DOCKER_RUN_FLAGS_FRONTEND) --restart unless-stopped --name apad-portal-frontend -p 127.0.0.1:$${port:-5173}:80 \
 		--env-file $(DOCKER_ENV_FRONTEND) \
 		apad/portal-frontend
 
@@ -206,6 +206,10 @@ docker-run-panel-frontend: check-doppler-token
 	@if [ ! -f $(DOCKER_ENV_FRONTEND) ]; then echo "$(DOCKER_ENV_FRONTEND) not found. Run: make docker-env-frontend"; exit 1; fi
 	@port=$$(grep -m1 '^PANEL_FRONTEND_PORT=' $(DOCKER_ENV_FRONTEND) | sed 's/^PANEL_FRONTEND_PORT=//'); \
 	docker rm -f apad-panel-frontend >/dev/null 2>&1 || true; \
-	docker run -d $(DOCKER_RUN_FLAGS_FRONTEND) --restart unless-stopped --name apad-panel-frontend -p $${port:-5174}:80 \
+	docker run -d $(DOCKER_RUN_FLAGS_FRONTEND) --restart unless-stopped --name apad-panel-frontend -p 127.0.0.1:$${port:-5174}:80 \
 		--env-file $(DOCKER_ENV_FRONTEND) \
 		apad/panel-frontend
+
+docker-run-all: docker-run-portal-backend docker-run-email-service docker-run-evaluation-service docker-run-interview-ai docker-run-portal-frontend docker-run-panel-frontend
+docker-run-frontend: docker-run-portal-frontend docker-run-panel-frontend
+docker-run-backend: docker-run-portal-backend docker-run-email-service docker-run-evaluation-service
