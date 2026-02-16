@@ -3,6 +3,7 @@ import type { Problem, TestTemplate, WorkspaceMembership } from '@modules/worksp
 import { workspaceApi } from '@modules/workspaces/api'
 import Input from '@ui/components/Input'
 import Icon from '@ui/components/Icon'
+import LoadingState from '@ui/components/LoadingState'
 
 type Props = {
   tests: TestTemplate[]
@@ -88,7 +89,7 @@ const ResultsSidebar = ({ tests, loading, selectedTestId, onSelectTest, workspac
       </div>
       <div className="results-sidebar-list">
         {loading ? (
-          <div className="helper">Loading tests...</div>
+          <LoadingState message="Loading tests..." variant="inline" />
         ) : filteredTests.length === 0 ? (
           <div className="helper">No tests found.</div>
         ) : (
@@ -124,4 +125,3 @@ const ResultsSidebar = ({ tests, loading, selectedTestId, onSelectTest, workspac
 }
 
 export default ResultsSidebar
-

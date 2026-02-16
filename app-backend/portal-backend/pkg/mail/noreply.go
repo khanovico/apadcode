@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"strconv"
-	"strings"
 )
 
 // NoReplyMailer wraps the mail client for no-reply sender flows.
@@ -16,8 +15,11 @@ type NoReplyMailer struct {
 func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 	host := os.Getenv("SMTP_SERVER")
 	portStr := os.Getenv("SMTP_PORT")
-	username := firstNonEmptyEnv("NO_REPLY_EMAIL_SENDER", "EMAIL_SENDER")
-	password := firstNonEmptyEnv("NO_REPLY_EMAIL_PWD", "EMAIL_PWD")
+	tlsMode := os.Getenv("SMTP_TLS_MODE")
+	authMode := os.Getenv("SMTP_AUTH_MODE")
+	helloName := os.Getenv("SMTP_HELO_NAME")
+	username := os.Getenv("EMAIL_SENDER")
+	password := os.Getenv("EMAIL_PWD")
 
 	port, err := strconv.Atoi(portStr)
 	if err != nil {
@@ -25,11 +27,14 @@ func NewNoReplyMailerFromEnv() (*NoReplyMailer, error) {
 	}
 
 	client, err := NewClient(Config{
-		Host:     host,
-		Port:     port,
-		Username: username,
-		Password: password,
-		From:     username,
+		Host:      host,
+		Port:      port,
+		Username:  username,
+		Password:  password,
+		From:      username,
+		TLSMode:   tlsMode,
+		AuthMode:  authMode,
+		HelloName: helloName,
 	})
 	if err != nil {
 		return nil, err
@@ -43,12 +48,7 @@ func (m *NoReplyMailer) Send(to []string, subject, body string) error {
 	return m.client.Send(to, subject, body)
 }
 
-func firstNonEmptyEnv(keys ...string) string {
-	for _, key := range keys {
-		value := strings.TrimSpace(os.Getenv(key))
-		if value != "" {
-			return value
-		}
-	}
-	return ""
+// SendRich delegates to the underlying mail client with text/html alternatives.
+func (m *NoReplyMailer) SendRich(to []string, subject, textBody, htmlBody string) error {
+	return m.client.SendRich(to, subject, textBody, htmlBody)
 }

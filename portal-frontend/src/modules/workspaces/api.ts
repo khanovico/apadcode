@@ -349,6 +349,10 @@ export const workspaceApi = {
   },
   getTestConfig: (workspaceId: string) =>
     apiClient.get<TestConfig>(`${API_PATHS.WORKSPACES}/${workspaceId}/test-config`),
+  getTestVoicePreview: (workspaceId: string, voiceId: string) =>
+    apiClient.getBlob(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/test-config/voice-preview?voiceId=${encodeURIComponent(voiceId)}`,
+    ),
   updateTestConfig: (workspaceId: string, payload: TestConfigPayload) =>
     apiClient.put<TestConfig>(`${API_PATHS.WORKSPACES}/${workspaceId}/test-config`, payload),
   listTests: (

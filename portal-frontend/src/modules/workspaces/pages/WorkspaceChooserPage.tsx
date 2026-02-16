@@ -5,6 +5,7 @@ import { authState } from '@state/auth'
 import { workspaceState } from '@state/workspace'
 import { WorkspaceMembership, workspaceApi } from '@modules/workspaces/api'
 import FormField from '@ui/components/FormField'
+import LoadingState from '@ui/components/LoadingState'
 import ThemeToggle from '@ui/components/ThemeToggle'
 
 const WorkspaceChooserPage = () => {
@@ -110,7 +111,7 @@ const WorkspaceChooserPage = () => {
 
         <section>
           <div className="eyebrow">Your workspaces</div>
-          {loading ? <div className="helper">Loading memberships...</div> : null}
+          {loading ? <LoadingState message="Loading your workspaces..." count={3} /> : null}
           {!loading && memberships.length === 0 ? (
             <div className="subtle-card">
               No workspaces yet. Create one below or accept an invite sent to your email.

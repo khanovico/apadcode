@@ -1,4 +1,5 @@
 import { ReactNode } from 'react'
+import LoadingState from '@ui/components/LoadingState'
 
 export type Column<T> = {
   key: string
@@ -62,8 +63,8 @@ function Table<T>({
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={columns.length} className="helper">
-                  Loading...
+                <td colSpan={columns.length}>
+                  <LoadingState message="Loading..." variant="inline" className="loading-state-table" />
                 </td>
               </tr>
             ) : rows.length === 0 ? (

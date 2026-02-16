@@ -1,6 +1,7 @@
 import Input from '@ui/components/Input'
 import Dropdown from '@ui/components/Dropdown'
 import TagInput from '@modules/workspaces/sections/problems/components/TagInput'
+import LoadingState from '@ui/components/LoadingState'
 import type { SelectOption } from '../constants'
 
 type Props = {
@@ -47,7 +48,7 @@ const TestDetailsSection = ({
         </div>
         <span className="chip subtle">{status === 'public' ? 'Public' : 'Draft'}</span>
       </div>
-      {loading ? <div className="helper">Loading test...</div> : null}
+      {loading ? <LoadingState message="Loading test..." variant="inline" /> : null}
       <div className="field-row">
         <label className="field">
           <span>Test name</span>

@@ -8,6 +8,7 @@ import Button from '@ui/components/Button'
 import FormField from '@ui/components/FormField'
 import Input from '@ui/components/Input'
 import AvatarUpload from '@ui/components/AvatarUpload'
+import LoadingState from '@ui/components/LoadingState'
 
 type User = {
   id: string
@@ -126,17 +127,17 @@ const UserSettings = () => {
         await workspaceApi.updateUser(payload)
       }
 
-        push('User settings updated successfully', 'success')
-        setBaseline({
-          name: name.trim(),
-          avatarUrl: avatarUrl,
-          password: '',
-        })
-        setNewPassword('')
-        setConfirmPassword('')
-        if (name.trim() !== baseline.name) {
-          await refreshUser()
-        }
+      push('User settings updated successfully', 'success')
+      setBaseline({
+        name: name.trim(),
+        avatarUrl: avatarUrl,
+        password: '',
+      })
+      setNewPassword('')
+      setConfirmPassword('')
+      if (name.trim() !== baseline.name) {
+        await refreshUser()
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to update user settings'
       push(msg, 'error')
@@ -152,7 +153,7 @@ const UserSettings = () => {
           <div>
             <div className="eyebrow">Settings</div>
             <h2 style={{ margin: '6px 0' }}>User settings</h2>
-            <p className="helper">Loading...</p>
+            <LoadingState message="Loading..." variant="inline" />
           </div>
         </div>
       </div>

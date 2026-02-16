@@ -29,7 +29,7 @@ const Dropdown = ({
   placeholder = 'Select…',
   className = '',
   disabled = false,
-  closeOnSelect = false,
+  closeOnSelect = true,
   size = 'md',
 }: Props) => {
   const [open, setOpen] = useState(false)
@@ -75,42 +75,46 @@ const Dropdown = ({
       </button>
       {open ? (
         <div className="dropdown-menu">
-          {options.map((opt) => {
-            const isOptionActive = opt.active !== false
-            const inactiveReason = opt.inactiveReason || opt.inactive_reason
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                className={`dropdown-item ${opt.value === value ? 'active' : ''} ${isOptionActive ? '' : 'inactive'}`}
-                aria-disabled={!isOptionActive}
-                title={!isOptionActive && inactiveReason ? inactiveReason : undefined}
-                onClick={(event) => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  if (!isOptionActive) return
-                  onChange(opt.value)
-                  if (closeOnSelect) setOpen(false)
-                }}
-              >
-                <span className="dropdown-item-content">
-                  <span className="dropdown-item-label">{opt.label}</span>
-                  {isOptionActive ? (
-                    opt.metaLabel ? (
-                      <span
-                        className={opt.metaClassName ? `${opt.metaClassName} dropdown-item-meta` : 'chip subtle dropdown-item-meta'}
-                        title={opt.metaTitle}
-                      >
-                        {opt.metaLabel}
-                      </span>
-                    ) : null
-                  ) : (
-                    inactiveReason ? <span className="dropdown-item-reason">{inactiveReason}</span> : null
-                  )}
-                </span>
-              </button>
-            )
-          })}
+          {options.length === 0 ? (
+            <div className="dropdown-empty">No options are available</div>
+          ) : (
+            options.map((opt) => {
+              const isOptionActive = opt.active !== false
+              const inactiveReason = opt.inactiveReason || opt.inactive_reason
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`dropdown-item ${opt.value === value ? 'active' : ''} ${isOptionActive ? '' : 'inactive'}`}
+                  aria-disabled={!isOptionActive}
+                  title={!isOptionActive && inactiveReason ? inactiveReason : undefined}
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    if (!isOptionActive) return
+                    onChange(opt.value)
+                    if (closeOnSelect) setOpen(false)
+                  }}
+                >
+                  <span className="dropdown-item-content">
+                    <span className="dropdown-item-label">{opt.label}</span>
+                    {isOptionActive ? (
+                      opt.metaLabel ? (
+                        <span
+                          className={opt.metaClassName ? `${opt.metaClassName} dropdown-item-meta` : 'chip subtle dropdown-item-meta'}
+                          title={opt.metaTitle}
+                        >
+                          {opt.metaLabel}
+                        </span>
+                      ) : null
+                    ) : (
+                      inactiveReason ? <span className="dropdown-item-reason">{inactiveReason}</span> : null
+                    )}
+                  </span>
+                </button>
+              )
+            })
+          )}
         </div>
       ) : null}
     </div>

@@ -10,6 +10,7 @@ import ConfirmDialog from '@ui/components/ConfirmDialog'
 import Dropdown from '@ui/components/Dropdown'
 import Icon from '@ui/components/Icon'
 import IconButton from '@ui/components/IconButton'
+import LoadingState from '@ui/components/LoadingState'
 import { useToast } from '@ui/components/ToastContext'
 import ProblemLanguagesSection from './components/ProblemLanguagesSection'
 import ProblemPreview from './components/ProblemPreview'
@@ -220,7 +221,7 @@ const ProblemEditorPage = () => {
         })}
       >
         <div className="problem-form">
-          {loading ? <div className="helper">Loading...</div> : null}
+          {loading ? <LoadingState message="Loading..." variant="inline" /> : null}
           <label className="field">
             <span>Title</span>
             <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Two Sum" />

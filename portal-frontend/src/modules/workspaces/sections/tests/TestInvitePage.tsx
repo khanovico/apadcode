@@ -8,6 +8,7 @@ import type { Problem, TestTemplate, WorkspaceMembership } from '@modules/worksp
 import { workspaceApi } from '@modules/workspaces/api'
 import { hasPermission } from '@modules/workspaces/permissions'
 import { useWorkspaceBreadcrumb } from '@modules/workspaces/context/BreadcrumbContext'
+import LoadingState from '@ui/components/LoadingState'
 import EmailTagInput from './components/EmailTagInput'
 
 type OutletCtx = { workspace: WorkspaceMembership }
@@ -115,7 +116,7 @@ const TestInvitePage = () => {
         <div className="panel-header">
           <div className="eyebrow">Tests</div>
           <h2 style={{ margin: '6px 0' }}>Invite to test</h2>
-          <p className="helper">Loading test information...</p>
+          <LoadingState message="Loading test information..." variant="inline" />
         </div>
       </div>
     )
@@ -277,4 +278,3 @@ const TestInvitePage = () => {
 }
 
 export default TestInvitePage
-

@@ -18,7 +18,6 @@ export const useWorkspaceAccess = () => {
   const loadedIdRef = useRef<string | null>(null)
   const [state, setState] = useState<WorkspaceAccessState>(() => {
     if (cached && cached.id === workspaceIdParam) {
-      loadedIdRef.current = workspaceIdParam
       return {
         workspace: {
           workspaceId: cached.id,
@@ -41,7 +40,7 @@ export const useWorkspaceAccess = () => {
     }
 
     let cancelled = false
-    setState((prev) => ({ ...prev, loading: true }))
+    setState((prev) => ({ ...prev, loading: prev.workspace ? false : true }))
     workspaceApi
       .list()
       .then((list) => {

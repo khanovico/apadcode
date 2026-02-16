@@ -22,6 +22,7 @@ import (
 	"github.com/apadlab/portal-backend/middlewares"
 	"github.com/apadlab/portal-backend/models"
 	"github.com/apadlab/portal-backend/pkg/ably"
+	"github.com/apadlab/portal-backend/pkg/cartesia"
 	"github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/mongo"
@@ -61,6 +62,10 @@ func runServer(cmd *cobra.Command, args []string) {
 
 	if err := openai.Init(); err != nil {
 		log4v.WithError(err).Warn("Failed to initialize OpenAI (evaluation features will be disabled)")
+	}
+
+	if err := cartesia.Init(); err != nil {
+		log4v.WithError(err).Warn("Failed to initialize Cartesia (voice preview features will be disabled)")
 	}
 
 	if err := s3.Init(); err != nil {

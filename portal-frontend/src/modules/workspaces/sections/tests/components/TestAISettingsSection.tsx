@@ -15,6 +15,7 @@ type Props = {
   scoringAgendaDescription: string
   allowInterviewerResults: boolean
   isReadOnly: boolean
+  voicePreviewLoading: boolean
   aiVoiceOptions: SelectOption[]
   scoringAgendaOptions: SelectOption[]
   criteriaOptions: ScoringCriterionOption[]
@@ -39,6 +40,7 @@ const TestAISettingsSection = ({
   scoringAgendaDescription,
   allowInterviewerResults,
   isReadOnly,
+  voicePreviewLoading,
   aiVoiceOptions,
   scoringAgendaOptions,
   criteriaOptions,
@@ -67,11 +69,11 @@ const TestAISettingsSection = ({
             <Dropdown value={aiVoice} options={aiVoiceOptions} onChange={onAiVoiceChange} disabled={isReadOnly} />
             <IconButton
               icon={<Icon name="speaker" />}
-              label="Play voice sample"
+              label={voicePreviewLoading ? 'Loading voice sample' : 'Play voice sample'}
               variant="ghost"
               className="ai-voice-play"
               onClick={onPlayVoice}
-              disabled={isReadOnly}
+              disabled={isReadOnly || voicePreviewLoading || !aiVoice}
             />
           </div>
         </label>
