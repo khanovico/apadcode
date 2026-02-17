@@ -434,6 +434,11 @@ class Orchestrator:
             timestamp_utc=now,
             reasoning=reasoning,
             action=action,
+            tool_calls=(
+                structured_output.tool_calls
+                if structured_output is not None
+                else tuple()
+            ),
         )
 
         global_criteria_evaluations = dict[str, tuple[CriteriaEvaluationEntry, ...]](state.global_criteria_evaluations)

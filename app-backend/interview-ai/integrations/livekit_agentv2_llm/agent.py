@@ -17,10 +17,12 @@ from agentv2.contracts import (
     AgentState,
     CandidateMessage,
     EventEnvelope,
+    StructuredAgentOutput,
 )
 from agentv2.contracts.context import RoomContext
 from agentv2.interviewer import CodeLogBook
 from agentv2.orchestrator import Orchestrator
+from agentv2.tools import tool_event_from_call
 from agentv2.worker.identity import SessionIdentity
 from integrations.livekit_agentv2_llm.turn_coordinator import TurnCoordinator
 
@@ -348,6 +350,7 @@ class AgentV2Interviewer(Agent):
                     )
 
             if not should_speak or speech_scheduled:
+                await self._publish_tool_calls(response)
                 try:
                     await self.orchestrator.append_chat_turns_after_publish(
                         workspace_id=self.identity.workspace_id,
@@ -545,3 +548,68 @@ class AgentV2Interviewer(Agent):
             asyncio.create_task(_send())
         except Exception:
             logger.exception("Failed to schedule agent state publish")
+
+    async def _publish_tool_calls(self, response: AgentResponse) -> None:
+        """
+        Publish structured tool-call side effects to LiveKit data channel.
+
+        Lifecycle and commit semantics:
+        - This is invoked only for accepted (non-stale) turns in the candidate
+          turn loop.
+        - It runs only after the response has passed the same commit gate used
+          for chat persistence (`not should_speak` or speech scheduled).
+        - Failed tool dispatch does not abort the turn; the failure is logged
+          per tool call so one bad tool does not block unrelated side effects.
+
+        Data contract:
+        - Reads canonical structured output from `response.system_hints`.
+        - Maps each `ToolCall` through tool registry (`tool_event_from_call`)
+          to obtain transport event type + payload.
+        - Publishes envelope JSON matching frontend listener contract:
+          `{ "type": "<event_type>", "payload": { ... } }`.
+        """
+        structured_output = self._extract_structured_output(response)
+        if structured_output is None or not structured_output.tool_calls:
+            return
+        try:
+            room = self.session.room_io.room
+        except Exception:
+            logger.error("Room IO not available for tool-call publish")
+            return
+
+        for tool_call in structured_output.tool_calls:
+            try:
+                event_type, payload = tool_event_from_call(
+                    tool_name=tool_call.name,
+                    arguments=tool_call.arguments,
+                )
+                message = json.dumps(
+                    EventEnvelope(
+                        event_type=event_type,
+                        payload=payload,
+                    ).to_json()
+                )
+                await room.local_participant.publish_data(message, reliable=True)
+            except Exception:
+                logger.exception("Failed to publish tool call event tool=%s", tool_call.name)
+
+    @staticmethod
+    def _extract_structured_output(response: AgentResponse) -> StructuredAgentOutput | None:
+        """
+        Parse typed structured output from response hints.
+
+        The interviewer writes canonical structured payload to:
+        `response.system_hints["agent_output"]`.
+        This helper keeps parsing centralized for both tool dispatch and any
+        future transport side effects tied to structured output.
+        """
+        if response.system_hints is None:
+            return None
+        raw = response.system_hints.get("agent_output")
+        if raw is None:
+            return None
+        try:
+            return StructuredAgentOutput.from_json(raw)
+        except Exception:
+            logger.exception("Failed to parse structured output for tool dispatch")
+            return None

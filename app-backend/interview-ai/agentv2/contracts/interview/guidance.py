@@ -14,6 +14,7 @@ reuse these constants without coupling to a specific LLM implementation.
 """
 
 from agentv2.contracts.enums import ActionType, ProblemStage
+from agentv2.tools.allow_candidate_start_coding import TOOL_NAME as ALLOW_CANDIDATE_START_CODING_TOOL
 
 
 STAGE_DESCRIPTIONS: dict[ProblemStage, str] = {
@@ -125,7 +126,7 @@ STAGE_ALLOWED_TOOLS: dict[ProblemStage, tuple[str, ...]] = {
     ProblemStage.NOT_YET_STARTED: tuple(),
     ProblemStage.PROBLEM_EXPLANATION: tuple(),
     ProblemStage.CLARIFICATION: tuple(),
-    ProblemStage.DESIGN: ("allow_candidate_start_coding",),
+    ProblemStage.DESIGN: (ALLOW_CANDIDATE_START_CODING_TOOL,),
     ProblemStage.CODING: tuple(),
     ProblemStage.DEBUGGING: tuple(),
     ProblemStage.OPTIMIZATION: tuple(),
