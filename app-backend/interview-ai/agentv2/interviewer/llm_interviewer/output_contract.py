@@ -67,10 +67,10 @@ async def render_structured_output_contract(
                     value=STAGE_TRANSITION_POLICIES[stage],
                 ),
                 PromptValue(key="allowed_actions_for_stage", value=allowed_action_lines),
-                PromptValue(
-                    key="stage_transition_catalog",
-                    value=STAGE_TRANSITION_CATALOG_LINES,
-                ),
+                # PromptValue(
+                #     key="stage_transition_catalog",
+                #     value=STAGE_TRANSITION_CATALOG_LINES,
+                # ),
                 PromptValue(key="stage_catalog", value=STAGE_CATALOG_LINES),
             )
         ),

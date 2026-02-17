@@ -102,12 +102,12 @@ OUTPUT_CONTRACT_PROMPT = PromptSpec(
                 "stage with short descriptions."
             ),
         ),
-        PromptVariable(
-            key="stage_transition_catalog",
-            description=(
-                "Bullet-list text of transition policies for all stages."
-            ),
-        ),
+        # PromptVariable(
+        #     key="stage_transition_catalog",
+        #     description=(
+        #         "Bullet-list text of transition policies for all stages."
+        #     ),
+        # ),
         PromptVariable(
             key="stage_catalog",
             description=(
