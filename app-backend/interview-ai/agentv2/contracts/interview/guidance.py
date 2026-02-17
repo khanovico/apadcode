@@ -54,7 +54,7 @@ ACTION_DESCRIPTIONS: dict[ActionType, str] = {
     ActionType.ASK_EDGE_CASES: "Prompt candidate to reason about edge cases.",
     ActionType.PROMPT_TEST_CASES: "Ask candidate to propose validating test cases.",
     ActionType.REQUEST_CODE_START: "Prompt candidate to begin implementation.",
-    ActionType.REQUEST_CODE_EXPLANATION: "Ask candidate to explain code logic.",
+    ActionType.REQUEST_CODE_EXPLANATION: "Ask candidate to explain logic of code he has written.",
     ActionType.POINT_OUT_ISSUE_HIGH_LEVEL: "Highlight an issue at high level without full solution.",
     ActionType.NUDGE_LEVEL_1: "Light hint toward the next step.",
     ActionType.NUDGE_LEVEL_2: "Stronger hint when candidate remains stuck.",
@@ -76,17 +76,14 @@ STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
     ),
     ProblemStage.PROBLEM_EXPLANATION: (
         ActionType.PROBLEM_EXPLANATION,
-        ActionType.CLARIFICATION,
-        ActionType.ASK_CLARIFYING_QUESTION,
-        ActionType.ASK_FOR_APPROACH_SUMMARY,
+        ActionType.CLARIFICATION
     ),
     ProblemStage.CLARIFICATION: (
         ActionType.CLARIFICATION,
-        ActionType.ASK_CLARIFYING_QUESTION,
-        ActionType.ASK_FOR_APPROACH_SUMMARY,
     ),
     ProblemStage.DESIGN: (
         ActionType.ASK_FOR_APPROACH_SUMMARY,
+        ActionType.ASK_CLARIFYING_QUESTION,
         ActionType.ASK_COMPLEXITY,
         ActionType.ASK_EDGE_CASES,
         ActionType.REQUEST_CODE_START,
@@ -135,12 +132,12 @@ STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
         "CLARIFICATION when candidate starts asking requirement questions."
     ),
     ProblemStage.CLARIFICATION: (
-        "Stay while ambiguity remains; move to DESIGN once requirements and "
-        "constraints are clearly understood."
+        "Remain while the candidate is asking problem-related questions."
+        "Transition to DESIGN once the candidate signals readiness or begins describing an approach."
     ),
     ProblemStage.DESIGN: (
-        "Stay while approach/tradeoffs are incomplete; move to CODING once "
-        "candidate has a coherent plan."
+        "Stay only if the core approach is unclear or fundamentally flawed.",
+        "Move to CODING once the candidate presents a coherent and directionally sound plan."
     ),
     ProblemStage.CODING: (
         "Stay during active implementation. Move to DEBUGGING for correctness "
