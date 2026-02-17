@@ -758,6 +758,8 @@ definitions:
         type: integer
       id:
         type: string
+      maxProblemsPerTest:
+        type: integer
       scoringAgendas:
         items:
           $ref: '#/definitions/tests.scoringAgendaResponse'

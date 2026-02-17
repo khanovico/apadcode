@@ -276,6 +276,7 @@ export type TestSavePayload = {
 export type TestConfig = {
   id: string
   workspaceId: string
+  maxProblemsPerTest: number
   tracks: { id: string; name: string }[]
   aiVoices: { id: string; name: string; url: string }[]
   scoringAgendas: { id: string; agenda: string; description: string }[]

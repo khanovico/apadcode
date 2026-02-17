@@ -14,6 +14,7 @@ import ProblemPreview from '@modules/workspaces/sections/problems/components/Pro
 type Props = {
   selectedProblems: Problem[]
   allProblems: Problem[]
+  maxProblemsPerTest: number
   isLoading: boolean
   isReadOnly: boolean
   onAddProblems: (ids: string[]) => void
@@ -24,6 +25,7 @@ type Props = {
 const TestProblemsSection = ({
   selectedProblems,
   allProblems,
+  maxProblemsPerTest,
   isLoading,
   isReadOnly,
   onAddProblems,
@@ -39,6 +41,10 @@ const TestProblemsSection = ({
   const [previewId, setPreviewId] = useState<string | null>(null)
 
   const selectedIdSet = useMemo(() => new Set(selectedProblems.map((problem) => problem.id)), [selectedProblems])
+  const hasProblemLimit = maxProblemsPerTest > 0
+  const remainingSlots = hasProblemLimit ? Math.max(0, maxProblemsPerTest - selectedProblems.length) : null
+  const reachedProblemLimit = remainingSlots === 0 && hasProblemLimit
+  const selectionLimitReached = remainingSlots !== null && librarySelection.length >= remainingSlots
   const difficultyOptions = useMemo(() => {
     const unique = Array.from(new Set(allProblems.map((problem) => problem.difficulty).filter(Boolean)))
     unique.sort()
@@ -82,7 +88,7 @@ const TestProblemsSection = ({
   }
 
   const toggleLibrary = () => {
-    if (isReadOnly) return
+    if (isReadOnly || reachedProblemLimit) return
     setLibraryOpen((prev) => {
       const next = !prev
       if (!next) {
@@ -100,7 +106,15 @@ const TestProblemsSection = ({
   const toggleLibrarySelection = (id: string) => {
     if (isReadOnly) return
     if (selectedIdSet.has(id)) return
-    setLibrarySelection((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]))
+    setLibrarySelection((prev) => {
+      if (prev.includes(id)) {
+        return prev.filter((item) => item !== id)
+      }
+      if (remainingSlots !== null && selectedProblems.length + prev.length >= maxProblemsPerTest) {
+        return prev
+      }
+      return [...prev, id]
+    })
   }
 
   const handleAddSelected = () => {
@@ -114,9 +128,18 @@ const TestProblemsSection = ({
       <div className="test-section-header">
         <div>
           <h3>Problems</h3>
-          <p className="helper">Pick problems and order them for the session.</p>
+          <p className="helper">
+            Pick problems and order them for the session.
+            {hasProblemLimit ? ` ${selectedProblems.length}/${maxProblemsPerTest} selected.` : ''}
+          </p>
         </div>
-        <Button variant="primary" className="small" onClick={toggleLibrary} disabled={isReadOnly}>
+        <Button
+          variant="primary"
+          className="small"
+          onClick={toggleLibrary}
+          disabled={isReadOnly || reachedProblemLimit}
+          title={reachedProblemLimit ? `Maximum ${maxProblemsPerTest} problems per test reached.` : undefined}
+        >
           {libraryOpen ? 'Close' : 'Add problem'}
         </Button>
       </div>
@@ -130,7 +153,10 @@ const TestProblemsSection = ({
           <div className="problem-library-header" onMouseDown={handleLibraryInteract}>
             <div className="problem-library-header-main">
               <h3 style={{ margin: '0' }}>Select problems</h3>
-              <span className="helper">{librarySelection.length} selected</span>
+              <span className="helper">
+                {librarySelection.length} selected
+                {remainingSlots !== null ? ` · ${Math.max(0, remainingSlots - librarySelection.length)} slots left` : ''}
+              </span>
             </div>
             <div className="problem-library-actions">
               <Button
@@ -218,7 +244,9 @@ const TestProblemsSection = ({
                     <Checkbox
                       checked={isChecked}
                       onChange={() => toggleLibrarySelection(problem.id)}
-                      disabled={isReadOnly || isSelected}
+                      disabled={
+                        isReadOnly || isSelected || (selectionLimitReached && !librarySelection.includes(problem.id))
+                      }
                     />
                   </div>
                   <div className="problem-library-info">

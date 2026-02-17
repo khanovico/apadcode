@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gorilla/mux"
 	"go.mongodb.org/mongo-driver/bson"
@@ -16,6 +18,13 @@ import (
 	httputil "github.com/apadlab/portal-backend/pkg/http"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/utils"
+)
+
+const maxProblemPerTestEnvKey = "MAX_PROBLEM_PER_TEST"
+
+var (
+	maxProblemsPerTestOnce sync.Once
+	maxProblemsPerTest     int
 )
 
 // CreateTest godoc
@@ -78,6 +87,10 @@ func createTestHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(problemIDs) == 0 {
 		httputil.RespondError(w, http.StatusBadRequest, "problemIds is required")
+		return
+	}
+	if err := validateProblemCount(problemIDs); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -363,6 +376,10 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "problemIds is required")
 		return
 	}
+	if err := validateProblemCount(problemIDs); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 
 	status := strings.ToLower(strings.TrimSpace(req.Status))
 	if status == "" {
@@ -552,6 +569,40 @@ func normalizeStatus(status string) string {
 		return testtemplate.StatusPublic
 	}
 	return status
+}
+
+func maxProblemsPerTestLimit() int {
+	maxProblemsPerTestOnce.Do(func() {
+		raw := strings.TrimSpace(os.Getenv(maxProblemPerTestEnvKey))
+		if raw == "" {
+			maxProblemsPerTest = 0
+			return
+		}
+
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit <= 0 {
+			log4v.WithField("env", maxProblemPerTestEnvKey).
+				WithField("value", raw).
+				Warn("Invalid MAX_PROBLEM_PER_TEST; problem limit check is disabled")
+			maxProblemsPerTest = 0
+			return
+		}
+
+		maxProblemsPerTest = limit
+	})
+
+	return maxProblemsPerTest
+}
+
+func validateProblemCount(problemIDs []primitive.ObjectID) error {
+	limit := maxProblemsPerTestLimit()
+	if limit <= 0 {
+		return nil
+	}
+	if len(problemIDs) <= limit {
+		return nil
+	}
+	return fmt.Errorf("a test can include at most %d problems", limit)
 }
 
 func parseObjectID(value string) (primitive.ObjectID, error) {

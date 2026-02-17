@@ -204,14 +204,15 @@ func normalizeScoringCriteria(items []scoringCriteriaRequest) ([]testconfig.Scor
 
 func respondTestConfig(ctx context.Context, w http.ResponseWriter, cfg *testconfig.TestConfig) {
 	resp := testConfigResponse{
-		ID:              cfg.ID,
-		WorkspaceID:     cfg.WorkspaceID,
-		Tracks:          make([]trackOptionResponse, 0, len(cfg.Tracks)),
-		AIVoices:        buildAIVoiceResponses(ctx, cfg),
-		ScoringAgendas:  make([]scoringAgendaResponse, 0, len(cfg.ScoringAgendas)),
-		ScoringCriteria: make([]scoringCriteriaResponse, 0, len(cfg.ScoringCriteria)),
-		UpdatedAtUnix:   cfg.UpdatedAt.Unix(),
-		CreatedAtUnix:   cfg.CreatedAt.Unix(),
+		ID:                 cfg.ID,
+		WorkspaceID:        cfg.WorkspaceID,
+		MaxProblemsPerTest: maxProblemsPerTestLimit(),
+		Tracks:             make([]trackOptionResponse, 0, len(cfg.Tracks)),
+		AIVoices:           buildAIVoiceResponses(ctx, cfg),
+		ScoringAgendas:     make([]scoringAgendaResponse, 0, len(cfg.ScoringAgendas)),
+		ScoringCriteria:    make([]scoringCriteriaResponse, 0, len(cfg.ScoringCriteria)),
+		UpdatedAtUnix:      cfg.UpdatedAt.Unix(),
+		CreatedAtUnix:      cfg.CreatedAt.Unix(),
 	}
 
 	for _, item := range cfg.Tracks {
