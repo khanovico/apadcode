@@ -2,7 +2,6 @@ from __future__ import annotations
 
 """Control loop for a single interview session."""
 
-from agentv2.contracts.interview.state import CriteriaEvaluationEntry
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import logging

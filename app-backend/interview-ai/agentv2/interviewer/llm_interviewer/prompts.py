@@ -11,6 +11,15 @@ composition pipeline:
 
 from core.llm.prompts import PromptSpec, PromptVariable
 
+STAGE_PROMPT_VARIABLES = (
+    PromptVariable(
+        key="available_tools",
+        description=(
+            "Bullet-list of tools available in this stage, with descriptions "
+            "and argument contracts. Use '(none)' when unavailable."
+        ),
+    ),
+)
 
 GLOBAL_PROMPT = PromptSpec(
     name="agentv2-global",
@@ -29,7 +38,7 @@ STAGE_PROBLEM_CLARIFICATION_PROMPT = PromptSpec(
 
 STAGE_DESIGN_PROMPT = PromptSpec(
     name="agentv2-stage-design",
-    variables=tuple(),
+    variables=STAGE_PROMPT_VARIABLES,
 )
 
 STAGE_EXECUTION_LOOP_PROMPT = PromptSpec(

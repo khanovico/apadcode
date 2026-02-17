@@ -121,6 +121,17 @@ STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
     ),
 }
 
+STAGE_ALLOWED_TOOLS: dict[ProblemStage, tuple[str, ...]] = {
+    ProblemStage.NOT_YET_STARTED: tuple(),
+    ProblemStage.PROBLEM_EXPLANATION: tuple(),
+    ProblemStage.CLARIFICATION: tuple(),
+    ProblemStage.DESIGN: ("allow_candidate_start_coding",),
+    ProblemStage.CODING: tuple(),
+    ProblemStage.DEBUGGING: tuple(),
+    ProblemStage.OPTIMIZATION: tuple(),
+    ProblemStage.FINISHED: tuple(),
+}
+
 
 STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
     ProblemStage.NOT_YET_STARTED: (
@@ -168,3 +179,13 @@ def allowed_actions_for_stage(stage: ProblemStage) -> tuple[ActionType, ...]:
     enum-based constants), not via runtime coercion or guard branches.
     """
     return STAGE_ALLOWED_ACTIONS[stage]
+
+
+def allowed_tools_for_stage(stage: ProblemStage) -> tuple[str, ...]:
+    """
+    Return stage-allowed tools from the typed guidance table.
+
+    Tool metadata (description/arguments/runtime behavior) belongs to tool
+    definitions, while this guidance module only owns stage-level mapping.
+    """
+    return STAGE_ALLOWED_TOOLS[stage]
