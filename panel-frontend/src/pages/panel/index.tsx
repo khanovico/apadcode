@@ -493,6 +493,7 @@ export const PanelPage = () => {
                   <TerminalBar
                     onRun={handleRunCode}
                     isRunning={isRunning}
+                    runEnabled={runEnabled}
                     executionTime={executionTime}
                     result={executionResult}
                   />
