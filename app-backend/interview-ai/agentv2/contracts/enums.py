@@ -118,3 +118,4 @@ class EventType(str, Enum):
     CANDIDATE_MESSAGE = "candidate_message"
     AGENT_RESPONSE = "agent_response"
     AGENT_STATE = "agent_state"
+    ALLOW_CANDIDATE_START_CODING = "allow_candidate_start_coding"

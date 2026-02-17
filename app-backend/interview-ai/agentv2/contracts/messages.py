@@ -342,6 +342,11 @@ def agent_response_payload(response: AgentResponse) -> JsonObject:
     }
 
 
+def allow_candidate_start_coding_payload() -> JsonObject:
+    """Payload for allow-candidate-start-coding tool/event."""
+    return {"allowed": True}
+
+
 def _parse_json_object_from_text(text: str) -> Mapping[str, object]:
     stripped = _strip_markdown_fence(text)
     direct = _try_parse_json_object(stripped)
