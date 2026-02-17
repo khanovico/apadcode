@@ -56,14 +56,15 @@ type scoringCriteriaResponse struct {
 }
 
 type testConfigResponse struct {
-	ID              primitive.ObjectID        `json:"id" swaggertype:"string"`
-	WorkspaceID     primitive.ObjectID        `json:"workspaceId" swaggertype:"string"`
-	Tracks          []trackOptionResponse     `json:"tracks"`
-	AIVoices        []aiVoiceResponse         `json:"aiVoices"`
-	ScoringAgendas  []scoringAgendaResponse   `json:"scoringAgendas"`
-	ScoringCriteria []scoringCriteriaResponse `json:"scoringCriteria"`
-	UpdatedAtUnix   int64                     `json:"updatedAt"`
-	CreatedAtUnix   int64                     `json:"createdAt"`
+	ID                 primitive.ObjectID        `json:"id" swaggertype:"string"`
+	WorkspaceID        primitive.ObjectID        `json:"workspaceId" swaggertype:"string"`
+	MaxProblemsPerTest int                       `json:"maxProblemsPerTest"`
+	Tracks             []trackOptionResponse     `json:"tracks"`
+	AIVoices           []aiVoiceResponse         `json:"aiVoices"`
+	ScoringAgendas     []scoringAgendaResponse   `json:"scoringAgendas"`
+	ScoringCriteria    []scoringCriteriaResponse `json:"scoringCriteria"`
+	UpdatedAtUnix      int64                     `json:"updatedAt"`
+	CreatedAtUnix      int64                     `json:"createdAt"`
 }
 
 type testRequest struct {

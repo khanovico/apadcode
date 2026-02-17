@@ -4790,6 +4790,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "maxProblemsPerTest": {
+                    "type": "integer"
+                },
                 "scoringAgendas": {
                     "type": "array",
                     "items": {
