@@ -20,11 +20,17 @@ import (
 	"github.com/apadlab/portal-backend/utils"
 )
 
-const maxProblemPerTestEnvKey = "MAX_PROBLEM_PER_TEST"
+const (
+    maxProblemPerTestEnvKey  = "MAX_PROBLEM_PER_TEST"
+    maxCriteriaPerTestEnvKey = "MAX_CRITERIA_PER_TEST"
+)
 
 var (
 	maxProblemsPerTestOnce sync.Once
 	maxProblemsPerTest     int
+
+	maxCriteriaPerTestOnce sync.Once
+	maxCriteriaPerTest     int
 )
 
 // CreateTest godoc
@@ -78,6 +84,10 @@ func createTestHandler(w http.ResponseWriter, r *http.Request) {
 	scoringCriteriaIDs, err := parseObjectIDList(req.ScoringCriteria)
 	if err != nil {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid scoring criteria id")
+		return
+	}
+	if err := validateCriteriaCount(scoringCriteriaIDs); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	problemIDs, err := parseObjectIDList(req.ProblemIDs)
@@ -367,6 +377,10 @@ func updateTestHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid scoring criteria id")
 		return
 	}
+	if err := validateCriteriaCount(scoringCriteriaIDs); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	problemIDs, err := parseObjectIDList(req.ProblemIDs)
 	if err != nil {
 		httputil.RespondError(w, http.StatusBadRequest, "invalid problem id")
@@ -594,6 +608,29 @@ func maxProblemsPerTestLimit() int {
 	return maxProblemsPerTest
 }
 
+func maxCriteriaPerTestLimit() int {
+	maxCriteriaPerTestOnce.Do(func() {
+		raw := strings.TrimSpace(os.Getenv(maxCriteriaPerTestEnvKey))
+		if raw == "" {
+			maxCriteriaPerTest = 0
+			return
+		}
+
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit <= 0 {
+			log4v.WithField("env", maxCriteriaPerTestEnvKey).
+				WithField("value", raw).
+				Warn("Invalid MAX_CRITERIA_PER_TEST; scoring criteria limit check is disabled")
+			maxCriteriaPerTest = 0
+			return
+		}
+
+		maxCriteriaPerTest = limit
+	})
+
+	return maxCriteriaPerTest
+}
+
 func validateProblemCount(problemIDs []primitive.ObjectID) error {
 	limit := maxProblemsPerTestLimit()
 	if limit <= 0 {
@@ -603,6 +640,17 @@ func validateProblemCount(problemIDs []primitive.ObjectID) error {
 		return nil
 	}
 	return fmt.Errorf("a test can include at most %d problems", limit)
+}
+
+func validateCriteriaCount(criteriaIDs []primitive.ObjectID) error {
+	limit := maxCriteriaPerTestLimit()
+	if limit <= 0 {
+		return nil
+	}
+	if len(criteriaIDs) <= limit {
+		return nil
+	}
+	return fmt.Errorf("a test can include at most %d scoring criteria", limit)
 }
 
 func parseObjectID(value string) (primitive.ObjectID, error) {

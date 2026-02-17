@@ -4790,6 +4790,9 @@ const docTemplate = `{
                 "id": {
                     "type": "string"
                 },
+                "maxCriteriaPerTest": {
+                    "type": "integer"
+                },
                 "maxProblemsPerTest": {
                     "type": "integer"
                 },

@@ -207,6 +207,7 @@ func respondTestConfig(ctx context.Context, w http.ResponseWriter, cfg *testconf
 		ID:                 cfg.ID,
 		WorkspaceID:        cfg.WorkspaceID,
 		MaxProblemsPerTest: maxProblemsPerTestLimit(),
+		MaxCriteriaPerTest: maxCriteriaPerTestLimit(),
 		Tracks:             make([]trackOptionResponse, 0, len(cfg.Tracks)),
 		AIVoices:           buildAIVoiceResponses(ctx, cfg),
 		ScoringAgendas:     make([]scoringAgendaResponse, 0, len(cfg.ScoringAgendas)),

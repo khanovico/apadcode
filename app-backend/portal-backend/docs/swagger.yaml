@@ -758,6 +758,8 @@ definitions:
         type: integer
       id:
         type: string
+      maxCriteriaPerTest:
+        type: integer
       maxProblemsPerTest:
         type: integer
       scoringAgendas:
