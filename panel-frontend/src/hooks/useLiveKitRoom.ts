@@ -7,6 +7,9 @@ export type RoomConnectionStatus = 'disconnected' | 'connecting' | 'connected' |
 
 export type AgentState = 'initializing' | 'idle' | 'listening' | 'thinking' | 'speaking';
 
+type AllowStartCodingEvent = { type: 'allow_candidate_start_coding'; payload: { allowed: boolean } };
+type AgentDataEvent = AgentStateEvent | AllowStartCodingEvent;
+
 interface AgentStateEventPayload {
   state: AgentState;
 }
@@ -21,6 +24,7 @@ export interface UseLiveKitRoomReturn {
   status: RoomConnectionStatus;
   error: string | null;
   agentState: AgentState | null;
+  runEnabled: boolean;
   connect: (config: LiveKitConnectionConfig, metadata?: RoomCreationMetadata) => Promise<void>;
   disconnect: () => Promise<void>;
 }
@@ -38,6 +42,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
   const [status, setStatus] = useState<RoomConnectionStatus>('disconnected');
   const [error, setError] = useState<string | null>(null);
   const [agentState, setAgentState] = useState<AgentState | null>(null);
+  const [runEnabled, setRunEnabled] = useState(false);
   const isConnectingRef = useRef(false);
   const eventHandlersRef = useRef<{ room: Room; handlers: Array<() => void> } | null>(null);
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -188,22 +193,26 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
         }
       };
 
-      const handleDataReceived = (payload: Uint8Array) => {
-        try {
-          const decoded = new TextDecoder().decode(payload);
-          const data = JSON.parse(decoded) as AgentStateEvent;
-          if (data.type !== 'agent_state') {
-            return;
-          }
-          const nextState = data.payload?.state;
-          if (!nextState) {
-            return;
-          }
-          setAgentState(nextState);
-        } catch {
-          // ignore malformed data
+  const handleDataReceived = (payload: Uint8Array) => {
+    try {
+      const decoded = new TextDecoder().decode(payload);
+      const data = JSON.parse(decoded) as AgentDataEvent;
+      if (data.type === 'agent_state') {
+        const nextState = data.payload?.state;
+        if (!nextState) {
+          return;
         }
-      };
+        setAgentState(nextState);
+        return;
+      }
+      if (data.type === 'allow_candidate_start_coding' && data.payload?.allowed) {
+        setRunEnabled(true);
+        return;
+      }
+    } catch {
+      // ignore malformed data
+    }
+  };
 
       const handleDisconnected = () => {
         setStatus('disconnected');
@@ -304,6 +313,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
     status,
     error,
     agentState,
+    runEnabled,
     connect,
     disconnect,
   };
