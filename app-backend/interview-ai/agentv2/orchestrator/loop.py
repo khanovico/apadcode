@@ -2,6 +2,7 @@ from __future__ import annotations
 
 """Control loop for a single interview session."""
 
+from agentv2.contracts.interview.state import CriteriaEvaluationEntry
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 import logging
@@ -15,6 +16,7 @@ from agentv2.contracts import (
     AgentResponseDelta,
     AgentResponseFinal,
     ApprovedAction,
+    CriteriaEvaluationEntry,
     AuditInputs,
     AuditLogEntry,
     build_initial_interview_state,
@@ -390,7 +392,8 @@ class Orchestrator:
         - Policy-approved action is the deterministic fallback action source.
         - A new `ProblemLogEntry` is appended for the active problem every turn.
         - Per-problem and total elapsed times are incremented consistently.
-        - Global criteria evaluations are intentionally left untouched for now.
+        - Global criteria evaluations persist only evaluated criteria; per-turn
+          updates are appended with reference to the turn log id.
         """
         elapsed_sec = int((now - state.time_started_utc).total_seconds())
         previous_elapsed = state.time_elapsed_sec or 0
@@ -433,6 +436,21 @@ class Orchestrator:
             reasoning=reasoning,
             action=action,
         )
+
+        global_criteria_evaluations = dict[str, tuple[CriteriaEvaluationEntry, ...]](state.global_criteria_evaluations)
+        if structured_output is not None and structured_output.criteria_evaluation:
+            for criterion, evaluation in structured_output.criteria_evaluation.items():
+                if not evaluation.evaluated:
+                    continue
+                existing = global_criteria_evaluations.get(criterion, tuple())
+                global_criteria_evaluations[criterion] = (
+                    *existing,
+                    CriteriaEvaluationEntry(
+                        reference_log=log_entry.log_id,
+                        score=evaluation.score,
+                        reason=evaluation.reason or "",
+                    ),
+                )
         logs[active_problem_id] = ProblemLogGroup(
             time_elapsed_sec=active_log.time_elapsed_sec + elapsed_delta,
             last_active_stage=next_stage,
@@ -449,6 +467,7 @@ class Orchestrator:
             logs=logs,
             time_elapsed_sec=elapsed_sec,
             time_ended_utc=ended_utc,
+            global_criteria_evaluations=global_criteria_evaluations,
         )
 
     @staticmethod
