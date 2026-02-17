@@ -63,6 +63,28 @@ class LLMCriteriaEvaluationEntryModel(LLMCriteriaEvaluationModel):
     )
 
 
+class LLMToolCallModel(BaseModel):
+    """
+    Structured tool call emitted by the LLM for side-effect actions.
+    """
+
+    name: str = Field(
+        min_length=1,
+        description=(
+            "Tool name to invoke. Must be one of the tools listed in the "
+            "current stage prompt."
+        ),
+    )
+    arguments: dict[str, bool | int | float | str] = Field(
+        default_factory=dict,
+        description=(
+            "Tool argument object. Keys/values must match the selected tool's "
+            "argument contract."
+        ),
+    )
+    model_config = ConfigDict(extra="forbid")
+
+
 class LLMInterviewerStructuredOutputModel(BaseModel):
     """
     Strict schema for LLM interviewer output across AgentV2 turns.
@@ -108,6 +130,13 @@ class LLMInterviewerStructuredOutputModel(BaseModel):
             "be evaluated from current turn context. Each entry's `criterion` "
             "must be one of the configured scoring criteria."
         )
+    )
+    tool_calls: list[LLMToolCallModel] = Field(
+        default_factory=list,
+        description=(
+            "Optional list of tool calls to invoke this turn. Each call must "
+            "use a tool listed in the current stage prompt."
+        ),
     )
     next_stage_proposal: ProblemStage = Field(
         description=(

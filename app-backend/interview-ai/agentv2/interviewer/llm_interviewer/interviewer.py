@@ -22,7 +22,10 @@ from agentv2.contracts import (
     StructuredAgentOutput,
     CriteriaEvaluation,
 )
+from agentv2.contracts.interview.guidance import allowed_tools_for_stage
 from agentv2.interviewer.template import TemplateInterviewer
+from agentv2.tools import normalize_tool_arguments, render_available_tools
+from agentv2.tools.types import ToolCall
 from core.llm import (
     LLMEmptyContentError,
     LLMStructuredOutputError,
@@ -383,6 +386,7 @@ class LLMInterviewer(TemplateInterviewer):
             )
             structured: StructuredAgentOutput | None = None
             async for event in self._build_structured_output_stream(
+                stage=stage,
                 rendered=rendered,
                 expected_criteria=state.scoring_criterias,
             ):
@@ -476,7 +480,7 @@ class LLMInterviewer(TemplateInterviewer):
         )
         stage_render = await render_prompt(
             spec=self._stage_prompt_spec(stage),
-            variables=PromptVariables(values=tuple()),
+            variables=self._stage_prompt_variables(stage),
             provider=self.prompt_provider,
         )
         user_render = await render_prompt(
@@ -521,6 +525,47 @@ class LLMInterviewer(TemplateInterviewer):
         if stage in (ProblemStage.CODING, ProblemStage.DEBUGGING, ProblemStage.OPTIMIZATION):
             return STAGE_EXECUTION_LOOP_PROMPT
         return STAGE_FINISHED_PROMPT
+
+    @staticmethod
+    def _stage_prompt_variables(stage: ProblemStage) -> PromptVariables:
+        """
+        Build stage-specific prompt variables for stage behavior templates.
+
+        Purpose:
+        - Provide a single place to decide which stage prompts receive dynamic
+          variables beyond global/user payloads.
+        - Keep stage-level prompt wiring explicit and easy to audit as stage
+          policies evolve.
+
+        Current behavior:
+        - Only `DESIGN` receives `available_tools`.
+        - All other stages receive an empty variable set so their prompt
+          contracts remain unchanged.
+
+        Why this conditional injection exists:
+        - Tool invocation is intentionally gated to the design phase in the
+          current product flow.
+        - Non-design stages should not see tool availability hints, which
+          prevents accidental tool-call generation outside allowed flow.
+
+        Inputs:
+        - `stage`: active problem stage resolved from InterviewState.
+
+        Output:
+        - `PromptVariables` with either:
+          - one `available_tools` entry (for DESIGN), or
+          - no entries (all other stages).
+        """
+        if stage == ProblemStage.DESIGN:
+            return PromptVariables(
+                values=(
+                    PromptValue(
+                        key="available_tools",
+                        value=render_available_tools(allowed_tools_for_stage(stage)),
+                    ),
+                ),
+            )
+        return PromptVariables(values=tuple())
 
     def _unified_user_prompt_variables(
         self,
@@ -619,6 +664,7 @@ class LLMInterviewer(TemplateInterviewer):
     async def _build_structured_output_stream(
         self,
         *,
+        stage: ProblemStage,
         rendered: RenderedPrompt,
         expected_criteria: tuple[str, ...],
     ) -> AsyncIterator[AgentResponseDelta | StructuredAgentOutput]:
@@ -683,12 +729,14 @@ class LLMInterviewer(TemplateInterviewer):
         output = self._to_contract_output(
             parsed=parsed,
             expected_criteria=expected_criteria,
+            allowed_tools=allowed_tools_for_stage(stage),
         )
         yield output
 
     async def _build_structured_output(
         self,
         *,
+        stage: ProblemStage,
         rendered: RenderedPrompt,
         expected_criteria: tuple[str, ...],
     ) -> StructuredAgentOutput:
@@ -697,6 +745,7 @@ class LLMInterviewer(TemplateInterviewer):
         """
         final: StructuredAgentOutput | None = None
         async for event in self._build_structured_output_stream(
+            stage=stage,
             rendered=rendered,
             expected_criteria=expected_criteria,
         ):
@@ -803,6 +852,7 @@ class LLMInterviewer(TemplateInterviewer):
         *,
         parsed: LLMInterviewerStructuredOutputModel,
         expected_criteria: tuple[str, ...],
+        allowed_tools: tuple[str, ...],
     ) -> StructuredAgentOutput:
         """
         Convert pydantic parsed output into domain contract and validate keys.
@@ -837,6 +887,31 @@ class LLMInterviewer(TemplateInterviewer):
                 reason=item.reason,
             )
 
+        tool_calls: list[ToolCall] = []
+        seen_tools: set[str] = set()
+        for tool_call in parsed.tool_calls:
+            if tool_call.name not in allowed_tools:
+                raise ValueError(
+                    "tool_calls contains disallowed tool for stage: "
+                    f"{tool_call.name}"
+                )
+            if tool_call.name in seen_tools:
+                raise ValueError(
+                    "tool_calls contains duplicate tool: "
+                    f"{tool_call.name}"
+                )
+            seen_tools.add(tool_call.name)
+            normalized_arguments = normalize_tool_arguments(
+                tool_name=tool_call.name,
+                arguments=tool_call.arguments,
+            )
+            tool_calls.append(
+                ToolCall(
+                    name=tool_call.name,
+                    arguments=normalized_arguments,
+                )
+            )
+
         return StructuredAgentOutput(
             reasoning=parsed.reasoning,
             action=parsed.action,
@@ -844,6 +919,7 @@ class LLMInterviewer(TemplateInterviewer):
             should_speak_confidence=parsed.should_speak_confidence,
             speak_script=parsed.speak_script,
             next_stage_proposal=parsed.next_stage_proposal,
+            tool_calls=tuple(tool_calls),
         )
 
     @staticmethod
