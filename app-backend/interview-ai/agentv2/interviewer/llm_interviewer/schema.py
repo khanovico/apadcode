@@ -63,6 +63,31 @@ class LLMCriteriaEvaluationEntryModel(LLMCriteriaEvaluationModel):
     )
 
 
+class LLMToolArgumentEntryModel(BaseModel):
+    """
+    One tool-argument key/value pair.
+
+    Why this array shape is used:
+    - It is schema-stable for OpenAI strict structured output.
+    - It remains generic as new tools and argument keys are added.
+    - Runtime still reconstructs a JSON-object argument map per tool.
+    """
+
+    key: str = Field(
+        min_length=1,
+        description=(
+            "Argument key name for this tool call."
+        ),
+    )
+    value: bool | int | float | str | None = Field(
+        default=None,
+        description=(
+            "Argument value for this key. Primitive JSON values only."
+        ),
+    )
+    model_config = ConfigDict(extra="forbid")
+
+
 class LLMToolCallModel(BaseModel):
     """
     Structured tool call emitted by the LLM for side-effect actions.
@@ -75,14 +100,31 @@ class LLMToolCallModel(BaseModel):
             "current stage prompt."
         ),
     )
-    arguments: dict[str, bool | int | float | str] = Field(
-        default_factory=dict,
+    arguments: list[LLMToolArgumentEntryModel] = Field(
+        default_factory=list,
         description=(
-            "Tool argument object. Keys/values must match the selected tool's "
-            "argument contract."
+            "Tool argument entries. Convert this list into an argument object "
+            "using each item's `key` and `value`."
         ),
     )
     model_config = ConfigDict(extra="forbid")
+
+    def arguments_as_object(self) -> dict[str, object]:
+        """
+        Reconstruct tool arguments as a JSON-object map.
+
+        This keeps duplicate-key validation close to tool-call schema parsing
+        so caller code can consume one canonical argument object.
+        """
+        raw_arguments: dict[str, object] = {}
+        for argument in self.arguments:
+            if argument.key in raw_arguments:
+                raise ValueError(
+                    "tool_calls contains duplicate argument key: "
+                    f"{self.name}.{argument.key}"
+                )
+            raw_arguments[argument.key] = argument.value
+        return raw_arguments
 
 
 class LLMInterviewerStructuredOutputModel(BaseModel):

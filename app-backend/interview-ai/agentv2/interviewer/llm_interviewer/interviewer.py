@@ -903,7 +903,7 @@ class LLMInterviewer(TemplateInterviewer):
             seen_tools.add(tool_call.name)
             normalized_arguments = normalize_tool_arguments(
                 tool_name=tool_call.name,
-                arguments=tool_call.arguments,
+                arguments=tool_call.arguments_as_object(),
             )
             tool_calls.append(
                 ToolCall(
