@@ -48,6 +48,7 @@ const TestEditorPage = () => {
     criteriaExpanded,
     selectedProblems,
     allProblems,
+    maxProblemsPerTest,
     selectedLanguages,
     totalProblemMinutes,
     trackLabel,
@@ -221,6 +222,7 @@ const TestEditorPage = () => {
           <TestProblemsSection
             selectedProblems={selectedProblems}
             allProblems={allProblems}
+            maxProblemsPerTest={maxProblemsPerTest}
             isLoading={problemsLoading}
             isReadOnly={isReadOnly}
             onAddProblems={addProblems}
