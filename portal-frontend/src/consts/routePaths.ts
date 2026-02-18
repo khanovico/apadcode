@@ -51,6 +51,10 @@ export const WORKSPACE_ROUTES = {
   tests: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.tests.path),
   testInvite: (workspaceId: string, testId: string) => `${buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.tests.path)}/${testId}/invite`,
   results: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.results.path),
+  resultDetail: (workspaceId: string, resultId: string) =>
+    `${buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.results.path)}/${resultId}`,
+  resultProcess: (workspaceId: string, resultId: string) =>
+    `${buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.results.path)}/${resultId}/process`,
   settings: (workspaceId: string) => buildWorkspacePath(workspaceId, WORKSPACE_ROUTE_DEFS.settings.path),
 } as const
 

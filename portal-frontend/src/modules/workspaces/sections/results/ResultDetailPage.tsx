@@ -181,6 +181,9 @@ const ResultDetailPage = () => {
           invitesState: undefined,
         }
       : undefined)
+  const resultSearch = resolvedTestId ? `?testId=${encodeURIComponent(resolvedTestId)}` : ''
+  const processPath = resultId ? WORKSPACE_ROUTES.resultProcess(workspace.workspaceId, resultId) : ''
+  const canOpenProcess = Boolean(processPath) && status === 'finished'
 
   const criteriaColumns: Column<CriterionRow>[] = useMemo(
     () => [
@@ -230,6 +233,11 @@ const ResultDetailPage = () => {
           </p>
         </div>
         <div className="editor-actions">
+          {canOpenProcess ? (
+            <Link className="button success small" to={`${processPath}${resultSearch}`} state={{ ...state, testId: resolvedTestId }}>
+              Process
+            </Link>
+          ) : null}
           <Link className="button ghost small" to={WORKSPACE_ROUTES.results(workspace.workspaceId)} state={backState}>
             Back to results
           </Link>
