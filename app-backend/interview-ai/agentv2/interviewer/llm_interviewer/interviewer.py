@@ -58,6 +58,12 @@ from core.env_parser import EnvParser
 
 logger = logging.getLogger(__name__)
 
+GLOBAL_FINISH_INTERVIEW_TOOL_INSTRUCTION = (
+    "Global tool rule: If the candidate clearly asks to end/finish/stop the "
+    "interview, call tool `finish_interview` with empty arguments `{}` and "
+    "proceed to finish safely, regardless of current stage."
+)
+
 
 class _SpeakScriptDeltaExtractor:
     """
@@ -538,14 +544,14 @@ class LLMInterviewer(TemplateInterviewer):
           policies evolve.
 
         Current behavior:
-        - Only `DESIGN` receives `available_tools`.
+        - `DESIGN` and `FINISHED` receive `available_tools`.
         - All other stages receive an empty variable set so their prompt
           contracts remain unchanged.
 
         Why this conditional injection exists:
-        - Tool invocation is intentionally gated to the design phase in the
-          current product flow.
-        - Non-design stages should not see tool availability hints, which
+        - Tool invocation is stage-gated by policy. We expose tool metadata in
+          stages that currently permit tool calls.
+        - Other stages should not see tool availability hints, which
           prevents accidental tool-call generation outside allowed flow.
 
         Inputs:
@@ -553,10 +559,10 @@ class LLMInterviewer(TemplateInterviewer):
 
         Output:
         - `PromptVariables` with either:
-          - one `available_tools` entry (for DESIGN), or
+          - one `available_tools` entry (for DESIGN/FINISHED), or
           - no entries (all other stages).
         """
-        if stage == ProblemStage.DESIGN:
+        if stage in (ProblemStage.DESIGN, ProblemStage.FINISHED):
             return PromptVariables(
                 values=(
                     PromptValue(
@@ -610,6 +616,7 @@ class LLMInterviewer(TemplateInterviewer):
         """
         system_sections = [
             LLMInterviewer._rendered_to_text(global_render),
+            # GLOBAL_FINISH_INTERVIEW_TOOL_INSTRUCTION,
             LLMInterviewer._rendered_to_text(stage_render),
             output_contract.strip(),
         ]

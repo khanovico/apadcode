@@ -3,10 +3,12 @@ from __future__ import annotations
 from agentv2.contracts.enums import EventType
 from agentv2.contracts.json_types import JsonObject, require_json_object
 from agentv2.tools.allow_candidate_start_coding import TOOL_DEFINITION as ALLOW_CANDIDATE_START_CODING_TOOL
+from agentv2.tools.finish_interview import TOOL_DEFINITION as FINISH_INTERVIEW_TOOL
 from agentv2.tools.types import ToolDefinition
 
 TOOL_DEFINITIONS: dict[str, ToolDefinition] = {
     ALLOW_CANDIDATE_START_CODING_TOOL.name: ALLOW_CANDIDATE_START_CODING_TOOL,
+    FINISH_INTERVIEW_TOOL.name: FINISH_INTERVIEW_TOOL,
 }
 
 

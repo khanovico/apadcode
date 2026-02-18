@@ -73,6 +73,7 @@ async def _handle_job(ctx: JobContext) -> None:
 
         allow_interruptions = resolve_allow_interruptions()
         session = build_default_voice_session(allow_interruptions=allow_interruptions)
+        job_stop_event = asyncio.Event()
         redis_client = await _get_redis_client()
         state_store = RedisSessionStateStore(redis_client)
         audit_store = RedisAuditLogStore(redis_client)
@@ -103,6 +104,7 @@ async def _handle_job(ctx: JobContext) -> None:
             context=context,
             code_log_book=code_log_book,
             allow_interruptions=allow_interruptions,
+            on_finish_requested=job_stop_event.set,
         )
 
         await session.start(agent=agent, room=room)
@@ -182,7 +184,7 @@ async def _handle_job(ctx: JobContext) -> None:
             except Exception:
                 logger.exception("Failed to delete Redis interview session data")
         ctx.add_shutdown_callback(shutdown_handler)
-        await asyncio.Event().wait()
+        await job_stop_event.wait()
     except Exception:
         logger.exception("LiveKit v2 LLM worker crashed")
     finally:

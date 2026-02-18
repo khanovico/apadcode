@@ -108,6 +108,7 @@ class AgentState(str, Enum):
     LISTENING = "listening"
     THINKING = "thinking"
     SPEAKING = "speaking"
+    LEFT_ROOM = "left_room"
 
 
 class EventType(str, Enum):
@@ -119,3 +120,4 @@ class EventType(str, Enum):
     AGENT_RESPONSE = "agent_response"
     AGENT_STATE = "agent_state"
     ALLOW_CANDIDATE_START_CODING = "allow_candidate_start_coding"
+    FINISH_INTERVIEW = "finish_interview"

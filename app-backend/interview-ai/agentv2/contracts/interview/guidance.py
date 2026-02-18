@@ -15,6 +15,7 @@ reuse these constants without coupling to a specific LLM implementation.
 
 from agentv2.contracts.enums import ActionType, ProblemStage
 from agentv2.tools.allow_candidate_start_coding import TOOL_NAME as ALLOW_CANDIDATE_START_CODING_TOOL
+from agentv2.tools.finish_interview import TOOL_NAME as FINISH_INTERVIEW_TOOL
 
 
 STAGE_DESCRIPTIONS: dict[ProblemStage, str] = {
@@ -130,8 +131,12 @@ STAGE_ALLOWED_TOOLS: dict[ProblemStage, tuple[str, ...]] = {
     ProblemStage.CODING: tuple(),
     ProblemStage.DEBUGGING: tuple(),
     ProblemStage.OPTIMIZATION: tuple(),
-    ProblemStage.FINISHED: tuple(),
+    ProblemStage.FINISHED: (FINISH_INTERVIEW_TOOL,),
 }
+
+GLOBAL_ALLOWED_TOOLS: tuple[str, ...] = (
+    FINISH_INTERVIEW_TOOL,
+)
 
 
 STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
@@ -191,7 +196,14 @@ def allowed_tools_for_stage(stage: ProblemStage) -> tuple[str, ...]:
     """
     Return stage-allowed tools from the typed guidance table.
 
-    Tool metadata (description/arguments/runtime behavior) belongs to tool
-    definitions, while this guidance module only owns stage-level mapping.
+    Design:
+    - `STAGE_ALLOWED_TOOLS` contains stage-specific tools.
+    - `GLOBAL_ALLOWED_TOOLS` are always permitted regardless of stage.
+    - Return value is deduplicated while preserving deterministic order.
     """
-    return STAGE_ALLOWED_TOOLS[stage]
+    stage_tools = STAGE_ALLOWED_TOOLS[stage]
+    merged: list[str] = []
+    for tool_name in (*stage_tools, *GLOBAL_ALLOWED_TOOLS):
+        if tool_name not in merged:
+            merged.append(tool_name)
+    return tuple(merged)

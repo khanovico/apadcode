@@ -48,7 +48,7 @@ STAGE_EXECUTION_LOOP_PROMPT = PromptSpec(
 
 STAGE_FINISHED_PROMPT = PromptSpec(
     name="agentv2-stage-finished",
-    variables=tuple(),
+    variables=STAGE_PROMPT_VARIABLES,
 )
 
 UNIFIED_USER_PROMPT = PromptSpec(

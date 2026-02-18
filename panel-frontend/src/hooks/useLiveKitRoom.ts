@@ -217,7 +217,6 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
             return;
           }
           if (data.type === 'finish_interview' && data.payload?.requested) {
-            setAgentState('left_room');
             setRunEnabled(false);
             return;
           }
