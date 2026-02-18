@@ -159,11 +159,16 @@ STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
         "Stay while isolating/fixing failures. Move back to CODING for "
         "implementation updates, or to OPTIMIZATION when root cause indicates "
         "structural/performance refinement."
+        "Or move to FINISHED when:"
+        "- The solution is correct, reasonably efficient, and no critical issues remain, OR"
+        "- Meaningful signal has plateaued and further probing is unlikely to change evaluation."
     ),
     ProblemStage.OPTIMIZATION: (
         "Stay while meaningful improvements remain. Move to CODING when "
-        "candidate needs to implement agreed optimization changes, or to "
-        "FINISHED when practical optimization closure is reached."
+        "candidate needs to implement agreed optimization changes,"
+        "Or move to FINISHED when:"
+        "- The solution is correct, reasonably efficient, and no critical issues remain, OR"
+        "- Meaningful signal has plateaued and further probing is unlikely to change evaluation."
     ),
     ProblemStage.FINISHED: (
         "Stay for final validation and wrap-up checks. Propose interview end "
