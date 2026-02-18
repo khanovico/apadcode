@@ -14,10 +14,11 @@ from agentv2.contracts import build_initial_interview_state
 from agentv2.contracts.context import RoomContext
 from agentv2.storage import RedisAuditLogStore, RedisSessionStateStore
 from agentv2.storage import RedisChatHistoryStore
+from agentv2.worker.finalization import persist_session_snapshot_and_enqueue_evaluation
 from integrations.livekit_agentv2.identity import RoomMetadataIdentityResolver
 from agentv2.interviewer import CodeLogBook, CodeLogSubscriber
 from integrations.livekit_agentv2_llm.agent import AgentV2Interviewer
- 
+
 from integrations.livekit_agentv2_llm.session import (
     build_default_voice_session,
     resolve_allow_interruptions,
@@ -74,6 +75,8 @@ async def _handle_job(ctx: JobContext) -> None:
         allow_interruptions = resolve_allow_interruptions()
         session = build_default_voice_session(allow_interruptions=allow_interruptions)
         job_stop_event = asyncio.Event()
+        finalization_lock = asyncio.Lock()
+        finalization_done = False
         redis_client = await _get_redis_client()
         state_store = RedisSessionStateStore(redis_client)
         audit_store = RedisAuditLogStore(redis_client)
@@ -109,6 +112,23 @@ async def _handle_job(ctx: JobContext) -> None:
 
         await session.start(agent=agent, room=room)
         logger.info("AgentV2 LLM-compatible session started for room: %s", room.name)
+
+        @session.on("close")
+        def on_session_close() -> None:
+            """
+            Trigger worker finalization when AgentSession closes.
+
+            Why this hook exists:
+            - The interviewer can leave the room for reasons beyond explicit
+              `finish_interview` tool calls (room teardown, transport issues,
+              remote disconnect cascades, worker stop).
+            - Final snapshot persistence/evaluation dispatch must happen for all
+              leave paths, not only tool-driven shutdown.
+
+            This callback only sets an event; actual finalization remains
+            centralized and idempotent in `finalize_session()`.
+            """
+            job_stop_event.set()
 
         async def handle_evaluate_code_run(rpc_invocation: object) -> str:
             """
@@ -165,7 +185,46 @@ async def _handle_job(ctx: JobContext) -> None:
         room.local_participant.register_rpc_method("evaluate_code_run", handle_evaluate_code_run)
         logger.info("Registered RPC method: evaluate_code_run")
 
-        async def shutdown_handler() -> None:
+        async def finalize_session() -> None:
+            """
+            Finalize one interview room lifecycle exactly once.
+
+            Responsibilities:
+            - Persist final AgentV2 runtime artifacts (`InterviewState`,
+              `ChatHistory`) into the corresponding `candidate_invites` document.
+            - Mark invite as `evaluating` and enqueue evaluation job so the
+              downstream evaluation service starts without requiring panel-side
+              manual trigger.
+            - Close session resources and detach code-log routing.
+            - Clean Redis session state after persistence/dispatch.
+
+            Concurrency model:
+            - Protected by `finalization_lock` + `finalization_done` guard to
+              stay idempotent across multiple callers (finish callback, shutdown
+              callback, and normal return path).
+            """
+            nonlocal finalization_done
+            async with finalization_lock:
+                if finalization_done:
+                    return
+                finalization_done = True
+            try:
+                await persist_session_snapshot_and_enqueue_evaluation(
+                    state_store=state_store,
+                    chat_history_store=chat_history_store,
+                    workspace_id=identity.workspace_id,
+                    session_id=identity.session_id,
+                    room_name=room.name,
+                    room_metadata=room.metadata,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to persist final interview snapshot and enqueue evaluation "
+                    "workspace=%s session=%s room=%s",
+                    identity.workspace_id,
+                    identity.session_id,
+                    room.name,
+                )
             try:
                 close = getattr(session, "aclose", None) or getattr(session, "close", None)
                 if callable(close):
@@ -183,8 +242,9 @@ async def _handle_job(ctx: JobContext) -> None:
                 await chat_history_store.delete(identity.workspace_id, identity.session_id)
             except Exception:
                 logger.exception("Failed to delete Redis interview session data")
-        ctx.add_shutdown_callback(shutdown_handler)
+        ctx.add_shutdown_callback(finalize_session)
         await job_stop_event.wait()
+        await finalize_session()
     except Exception:
         logger.exception("LiveKit v2 LLM worker crashed")
     finally:
