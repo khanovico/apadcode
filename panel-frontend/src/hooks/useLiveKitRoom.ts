@@ -5,10 +5,11 @@ import { publishMessage } from '../utils/ably';
 
 export type RoomConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
-export type AgentState = 'initializing' | 'idle' | 'listening' | 'thinking' | 'speaking';
+export type AgentState = 'initializing' | 'idle' | 'listening' | 'thinking' | 'speaking' | 'left_room';
 
 type AllowStartCodingEvent = { type: 'allow_candidate_start_coding'; payload: { allowed: boolean } };
-type AgentDataEvent = AgentStateEvent | AllowStartCodingEvent;
+type FinishInterviewEvent = { type: 'finish_interview'; payload: { requested: boolean } };
+type AgentDataEvent = AgentStateEvent | AllowStartCodingEvent | FinishInterviewEvent;
 
 interface AgentStateEventPayload {
   state: AgentState;
@@ -99,6 +100,10 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
       audioElement.remove();
       audioElementsRef.current.delete(elementId);
     }
+    if (participant.identity.startsWith('agent') || participant.isAgent) {
+      setAgentState('left_room');
+      setRunEnabled(false);
+    }
   }, []);
 
   const connect = useCallback(async (config: LiveKitConnectionConfig, metadata?: RoomCreationMetadata) => {
@@ -111,6 +116,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
       setStatus('connecting');
       setError(null);
       setRunEnabled(false);
+      setAgentState(null);
       
       try {
         if (!audioContextRef.current) {
@@ -210,6 +216,11 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
             setRunEnabled(true);
             return;
           }
+          if (data.type === 'finish_interview' && data.payload?.requested) {
+            setAgentState('left_room');
+            setRunEnabled(false);
+            return;
+          }
         } catch {
           // ignore malformed data
         }
@@ -219,7 +230,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
         setStatus('disconnected');
         setRoom(null);
         eventHandlersRef.current = null;
-        setAgentState(null);
+        setAgentState((prev) => (prev === 'left_room' ? prev : null));
         setRunEnabled(false);
         audioElementsRef.current.forEach((element) => element.remove());
         audioElementsRef.current.clear();

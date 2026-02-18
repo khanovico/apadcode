@@ -68,7 +68,9 @@ export const PanelLayout = ({
     label: language.charAt(0).toUpperCase() + language.slice(1),
     value: language,
   }));
-  const agentStateLabel = agentState
+  const agentStateLabel = agentState === 'left_room'
+    ? 'Interviewer left room'
+    : agentState
     ? agentState.charAt(0).toUpperCase() + agentState.slice(1)
     : null;
   const agentStateColor = agentState === 'speaking'
@@ -77,6 +79,8 @@ export const PanelLayout = ({
     ? 'bg-blue-500'
     : agentState === 'thinking'
     ? 'bg-yellow-500'
+    : agentState === 'left_room'
+    ? 'bg-orange-500'
     : agentState === 'idle'
     ? 'bg-gray-500'
     : 'bg-gray-500';
@@ -114,7 +118,9 @@ export const PanelLayout = ({
             {agentStateLabel && (
               <div className="flex items-center gap-1.5 rounded-full bg-gray-700 px-2 py-0.5">
                 <span className={`h-1.5 w-1.5 rounded-full ${agentStateColor}`} />
-                <span className="text-xs text-gray-200">Agent: {agentStateLabel}</span>
+                <span className="text-xs text-gray-200">
+                  {agentState === 'left_room' ? agentStateLabel : `Agent: ${agentStateLabel}`}
+                </span>
               </div>
             )}
           </div>
