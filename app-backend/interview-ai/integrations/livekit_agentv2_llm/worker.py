@@ -108,6 +108,61 @@ async def _handle_job(ctx: JobContext) -> None:
         await session.start(agent=agent, room=room)
         logger.info("AgentV2 LLM-compatible session started for room: %s", room.name)
 
+        async def handle_evaluate_code_run(rpc_invocation: object) -> str:
+            """
+            Handle panel RPC event after candidate presses Run.
+
+            This mirrors v1 entrypoint behavior by accepting run results over
+            LiveKit RPC, but delegates response generation to AgentV2 by
+            enqueueing a forced turn on `AgentV2Interviewer`.
+            """
+            try:
+                raw_payload = getattr(rpc_invocation, "payload", None)
+                if not isinstance(raw_payload, str):
+                    return json.dumps({"error": "Invalid RPC payload"})
+                payload = json.loads(raw_payload)
+                if not isinstance(payload, dict):
+                    return json.dumps({"error": "RPC payload must be a JSON object"})
+
+                code_raw = payload.get("code", "")
+                language_raw = payload.get("language", "python")
+                success_raw = payload.get("success", False)
+                output_raw = payload.get("output")
+                error_raw = payload.get("error")
+
+                code = code_raw.strip() if isinstance(code_raw, str) else ""
+                if not code:
+                    return json.dumps({"error": "No code provided"})
+
+                language = (
+                    language_raw.strip()
+                    if isinstance(language_raw, str) and language_raw.strip()
+                    else "python"
+                )
+                success = bool(success_raw)
+                output = output_raw if isinstance(output_raw, str) else None
+                error = error_raw if isinstance(error_raw, str) else None
+
+                await agent.enqueue_code_run_turn(
+                    code=code,
+                    language=language,
+                    success=success,
+                    output=output,
+                    error=error,
+                )
+                return json.dumps(
+                    {
+                        "success": True,
+                        "message": "Code run result queued for interviewer turn",
+                    }
+                )
+            except Exception as exc:
+                logger.exception("Failed to handle evaluate_code_run RPC")
+                return json.dumps({"error": str(exc)})
+
+        room.local_participant.register_rpc_method("evaluate_code_run", handle_evaluate_code_run)
+        logger.info("Registered RPC method: evaluate_code_run")
+
         async def shutdown_handler() -> None:
             try:
                 close = getattr(session, "aclose", None) or getattr(session, "close", None)
