@@ -35,12 +35,18 @@ export const PanelLayout = ({
   onFinish
 }: PanelLayoutProps) => {
   const [showFinishConfirm, setShowFinishConfirm] = useState(false);
+  const shouldConfirmMidInterviewFinish =
+    roomStatus === 'connected' && agentState !== 'left_room';
 
   const handleFinishClick = () => {
     if (!onFinish || isLoading) {
       return;
     }
-    setShowFinishConfirm(true);
+    if (shouldConfirmMidInterviewFinish) {
+      setShowFinishConfirm(true);
+      return;
+    }
+    onFinish();
   };
 
   const handleFinishConfirm = () => {
@@ -201,9 +207,9 @@ export const PanelLayout = ({
         </div>
       </header>
       <ConfirmDialog
-        open={showFinishConfirm}
+        open={showFinishConfirm && shouldConfirmMidInterviewFinish}
         title="Finish interview?"
-        message="This will end the interview session and proceed to results. You cannot rejoin this session."
+        message="The interviewer is still in the room. Finishing now will stop the interview mid-session and proceed to results. You cannot rejoin this session."
         confirmLabel="Finish now"
         cancelLabel="Keep session"
         isConfirmDisabled={isLoading}
