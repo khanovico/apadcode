@@ -15,9 +15,11 @@ from agentv2.contracts import (
     AgentResponseDelta,
     AgentResponseFinal,
     AgentState,
+    CandidateCodeLogPayload,
     CandidateMessage,
     EventEnvelope,
     StructuredAgentOutput,
+    ActiveProblemDetails,
 )
 from agentv2.contracts.context import RoomContext
 from agentv2.interviewer import CodeLogBook
@@ -220,10 +222,57 @@ class AgentV2Interviewer(Agent):
             return
         if self._is_duplicate_finalized_transcript_fragment(text):
             return
+        self._enqueue_transcript_turn(text)
+
+    async def enqueue_code_run_turn(
+        self,
+        *,
+        code: str,
+        language: str,
+        success: bool,
+        output: str | None,
+        error: str | None,
+    ) -> None:
+        """
+        Enqueue a forced candidate turn from code-run execution result.
+
+        Purpose:
+        - Trigger interviewer reasoning immediately when panel Run completes,
+          without waiting for VAD/STT finalized user speech callbacks.
+        - Keep event ingestion modular by exposing one method that worker-level
+          RPC handlers can call.
+
+        Behavior:
+        - Persist the raw code-run payload in `CodeLogBook` for this session.
+        - Convert execution outcome into a compact, deterministic synthetic
+          candidate message.
+        - Push that message through the same latest-wins turn queue used for
+          normal candidate speech turns.
+        """
+        normalized_code = code.strip()
+        if not normalized_code:
+            return
+
+        problem_id = self._active_problem_id()
+        entry = CandidateCodeLogPayload(
+            problem_id=problem_id,
+            language=(language or "python").strip() or "python",
+            code=normalized_code,
+            success=success,
+            output=output,
+            error=error,
+        )
+        self.code_log_book.append(entry)
+        synthetic_turn = self._code_run_turn_text(entry)
+        self._enqueue_forced_turn(synthetic_turn)
+
+    def _enqueue_transcript_turn(self, text: str) -> None:
+        """
+        Queue one finalized transcript fragment through debounce coalescing.
+        """
         # Revision is advanced on each finalized callback so any older in-flight
         # generation becomes stale immediately.
         self._input_revision += 1
-        revision = self._input_revision
         merged = (
             f"{self._candidate_fragment_buffer} {text}".strip()
             if self._candidate_fragment_buffer
@@ -238,6 +287,117 @@ class AgentV2Interviewer(Agent):
             debounce_task.cancel()
         self._candidate_debounce_task = asyncio.create_task(
             self._flush_candidate_buffer_after_debounce()
+        )
+
+    def _enqueue_forced_turn(self, text: str) -> None:
+        """
+        Queue a non-speech-triggered turn immediately.
+
+        This bypasses transcript debounce and lets external events (for example
+        code-run results) force the same latest-wins orchestration pipeline.
+        """
+        normalized = text.strip()
+        if not normalized:
+            return
+        self._input_revision += 1
+        self._pending_response = True
+        self._publish_state(AgentState.THINKING)
+        self.turn_coordinator.cancel_inflight_turn(reason="forced_turn")
+        self._interrupt_speech_for_forced_turn()
+        debounce_task = self._candidate_debounce_task
+        if debounce_task is not None and not debounce_task.done():
+            debounce_task.cancel()
+        self._candidate_fragment_buffer = None
+        self._append_pending_candidate_text(normalized)
+        self._ensure_candidate_turn_task()
+
+    def _interrupt_speech_for_forced_turn(self) -> None:
+        """
+        Best-effort interruption for externally forced turns.
+
+        Run-result-triggered turns should react immediately even if the agent
+        is currently speaking older content. This mirrors latest-wins behavior
+        used for candidate speech turns at generation layer.
+        """
+        interrupt = getattr(self.session, "interrupt", None)
+        if not callable(interrupt):
+            return
+
+        async def _run_interrupt() -> None:
+            try:
+                await interrupt(force=True)
+            except TypeError:
+                await interrupt()
+            except Exception:
+                logger.exception("Failed to interrupt session speech for forced turn")
+
+        try:
+            asyncio.create_task(_run_interrupt())
+        except Exception:
+            logger.exception("Failed to schedule forced-turn speech interrupt")
+
+    def _append_pending_candidate_text(self, text: str) -> None:
+        """
+        Merge incoming candidate text into the pending-turn buffer.
+
+        Responsibilities:
+        - Keep one normalized pending text blob consumed by the latest-wins
+          turn loop.
+        - Preserve existing pending content while appending new evidence from
+          transcript fragments or forced external triggers (for example run
+          results).
+        - Update `_latest_candidate_text` mirror used by stale-result guards.
+        """
+        normalized = text.strip()
+        if not normalized:
+            return
+        merged_pending = (
+            f"{self._pending_candidate_text} {normalized}".strip()
+            if self._pending_candidate_text
+            else normalized
+        )
+        self._pending_candidate_text = merged_pending
+        self._latest_candidate_text = merged_pending
+
+    def _ensure_candidate_turn_task(self) -> None:
+        """
+        Ensure the background candidate-turn runner is active.
+
+        This centralizes the scheduling pattern used by multiple enqueue paths
+        so all entrypoints reuse identical task-lifecycle behavior.
+        """
+        if self._candidate_turn_task is None or self._candidate_turn_task.done():
+            self._candidate_turn_task = asyncio.create_task(self._run_candidate_turn_loop())
+
+    def _active_problem_id(self) -> str:
+        """
+        Resolve active problem id from latest room context metadata.
+        """
+        context = self._current_context()
+        details = ActiveProblemDetails.from_room_metadata(context.room_metadata)
+        if details is not None and details.problem_id.strip():
+            return details.problem_id
+        return "problem1"
+
+    @staticmethod
+    def _code_run_turn_text(entry: CandidateCodeLogPayload) -> str:
+        """
+        Build a compact synthetic candidate message from run result.
+
+        This text is intentionally concise so it carries execution signal
+        without flooding prompt context with raw code content.
+        """
+        status = "success" if entry.success else "failure"
+        output = (entry.output or "").strip()
+        error = (entry.error or "").strip()
+        output_line = output if output else "(none)"
+        error_line = error if error else "(none)"
+        return (
+            "CODE_RUN_RESULT:\n"
+            f"- language: {entry.language}\n"
+            f"- status: {status}\n"
+            f"- output: {output_line}\n"
+            f"- error: {error_line}"
         )
 
     async def _flush_candidate_buffer_after_debounce(self) -> None:
@@ -258,17 +418,9 @@ class AgentV2Interviewer(Agent):
         fragment = (self._candidate_fragment_buffer or "").strip()
         if not fragment:
             return
-        revision = self._input_revision
         self._candidate_fragment_buffer = None
-        merged_pending = (
-            f"{self._pending_candidate_text} {fragment}".strip()
-            if self._pending_candidate_text
-            else fragment
-        )
-        self._pending_candidate_text = merged_pending
-        self._latest_candidate_text = merged_pending
-        if self._candidate_turn_task is None or self._candidate_turn_task.done():
-            self._candidate_turn_task = asyncio.create_task(self._run_candidate_turn_loop())
+        self._append_pending_candidate_text(fragment)
+        self._ensure_candidate_turn_task()
 
     def _is_duplicate_finalized_transcript_fragment(self, text: str) -> bool:
         """
