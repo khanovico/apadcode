@@ -358,6 +358,49 @@ func UpdateStatus(ctx context.Context, id primitive.ObjectID, workspaceID primit
 	return err
 }
 
+func TryMarkInProgressFromPending(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID) (bool, error) {
+	coll := dbmongo.GetDatabase().Collection(collection)
+	now := time.Now().UTC()
+
+	update := bson.M{
+		"status":    StatusInProgress,
+		"updatedAt": now,
+	}
+
+	res, err := coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+		"status":      StatusPending,
+	}, bson.M{
+		"$set": update,
+	})
+	if err != nil {
+		return false, err
+	}
+
+	if res.ModifiedCount == 0 {
+		return false, nil
+	}
+
+	_, err = coll.UpdateOne(ctx, bson.M{
+		"_id":         id,
+		"workspaceId": workspaceID,
+		"$or": []bson.M{
+			{"interviewStartedAt": bson.M{"$exists": false}},
+			{"interviewStartedAt": nil},
+		},
+	}, bson.M{
+		"$set": bson.M{
+			"interviewStartedAt": now,
+		},
+	})
+	if err != nil {
+		return false, err
+	}
+
+	return true, nil
+}
+
 func UpdateResultAndStatus(ctx context.Context, id primitive.ObjectID, workspaceID primitive.ObjectID, result map[string]interface{}, status string) error {
 	coll := dbmongo.GetDatabase().Collection(collection)
 	update := bson.M{

@@ -89,6 +89,21 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	inv, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to fetch invite for join")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to fetch invite")
+		return
+	}
+	if inv == nil {
+		httputil.RespondError(w, http.StatusNotFound, "invite not found")
+		return
+	}
+	if strings.TrimSpace(inv.Status) != candidateinvite.StatusPending {
+		httputil.RespondError(w, http.StatusForbidden, "invite is not joinable")
+		return
+	}
+
 	test, err := testtemplate.FindByID(ctx, testID, workspaceID)
 	if err != nil {
 		log4v.WithError(err).WithField("test_id", inviteCtx.TestID).Error("Failed to fetch test for invite")
@@ -100,8 +115,6 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = candidateinvite.UpdateStatus(ctx, inviteID, workspaceID, candidateinvite.StatusInProgress)
-
 	allowed := false
 	for _, id := range test.ProblemIDs {
 		if id == problemID {
@@ -111,6 +124,17 @@ func Join(w http.ResponseWriter, r *http.Request) {
 	}
 	if !allowed {
 		httputil.RespondError(w, http.StatusNotFound, "problem not found")
+		return
+	}
+
+	started, err := candidateinvite.TryMarkInProgressFromPending(ctx, inviteID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("invite", inviteCtx.InviteID).Error("Failed to transition invite to in_progress")
+		httputil.RespondError(w, http.StatusInternalServerError, "Failed to prepare interview session")
+		return
+	}
+	if !started {
+		httputil.RespondError(w, http.StatusForbidden, "invite is not joinable")
 		return
 	}
 
@@ -150,6 +174,9 @@ func Join(w http.ResponseWriter, r *http.Request) {
 		Metadata:        string(problemJSON),
 	})
 	if err != nil {
+		if rollbackErr := candidateinvite.UpdateStatus(ctx, inviteID, workspaceID, candidateinvite.StatusPending); rollbackErr != nil {
+			log4v.WithError(rollbackErr).WithField("invite", inviteCtx.InviteID).Warn("Failed to roll back invite status after room creation failure")
+		}
 		log4v.WithError(err).WithField("room", roomName).Error("Failed to create LiveKit room")
 		httputil.RespondError(w, http.StatusInternalServerError, "Failed to create room")
 		return

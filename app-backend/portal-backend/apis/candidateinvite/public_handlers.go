@@ -50,7 +50,7 @@ func GetCandidateInviteHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch invite")
 		return
 	}
-	if inv == nil || !isInviteActive(inv.Status) {
+	if inv == nil || !isInviteJoinable(inv.Status) {
 		httputil.RespondError(w, http.StatusNotFound, "invite not found")
 		return
 	}
@@ -118,7 +118,7 @@ func JoinCandidateInviteHandler(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondError(w, http.StatusInternalServerError, "could not fetch invite")
 		return
 	}
-	if inv == nil || !isInviteActive(inv.Status) {
+	if inv == nil || !isInviteJoinable(inv.Status) {
 		httputil.RespondError(w, http.StatusNotFound, "invite not found")
 		return
 	}
@@ -413,6 +413,10 @@ func isInviteActive(status string) bool {
 	default:
 		return true
 	}
+}
+
+func isInviteJoinable(status string) bool {
+	return strings.TrimSpace(status) == candidateinvite.StatusPending
 }
 
 func emailsMatch(a string, b string) bool {
