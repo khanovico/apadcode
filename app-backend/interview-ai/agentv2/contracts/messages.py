@@ -7,7 +7,16 @@ from json import JSONDecodeError
 from typing import Mapping
 
 from agentv2.contracts.enums import ActionType, AgentState, EventType, ProblemStage, SpeakerRole
-from agentv2.contracts.json_types import JsonObject, optional_str, require_bool, require_float, require_json_object, require_str
+from agentv2.contracts.json_types import (
+    JsonObject,
+    optional_str,
+    require_bool,
+    require_float,
+    require_json_object,
+    require_list,
+    require_str,
+)
+from agentv2.tools.types import ToolCall
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +152,7 @@ class StructuredAgentOutput:
     should_speak_confidence: float
     speak_script: str
     next_stage_proposal: ProblemStage
+    tool_calls: tuple[ToolCall, ...] = tuple()
 
     def __post_init__(self) -> None:
         if not self.reasoning.strip():
@@ -163,6 +173,7 @@ class StructuredAgentOutput:
             "should_speak_confidence": self.should_speak_confidence,
             "speak_script": self.speak_script,
             "next_stage_proposal": self.next_stage_proposal.value,
+            "tool_calls": [tool_call.to_json() for tool_call in self.tool_calls],
         }
 
     @staticmethod
@@ -179,6 +190,7 @@ class StructuredAgentOutput:
                 criterion_value,
                 f"criteria_evaluation.{criterion}",
             )
+        tool_calls_raw = require_list(obj.get("tool_calls") or [], "tool_calls")
         return StructuredAgentOutput(
             reasoning=require_str(obj.get("reasoning"), "reasoning"),
             action=ActionType(require_str(obj.get("action"), "action")),
@@ -190,6 +202,10 @@ class StructuredAgentOutput:
             speak_script=require_str(obj.get("speak_script"), "speak_script"),
             next_stage_proposal=ProblemStage(
                 require_str(obj.get("next_stage_proposal"), "next_stage_proposal")
+            ),
+            tool_calls=tuple(
+                ToolCall.from_json(tool_call, f"tool_calls.{index}")
+                for index, tool_call in enumerate(tool_calls_raw)
             ),
         )
 

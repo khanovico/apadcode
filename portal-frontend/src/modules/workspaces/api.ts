@@ -147,6 +147,44 @@ export type CandidateInvite = {
   updatedAt: number
 }
 
+export type CandidateInviteProcessToolCall = {
+  name: string
+  arguments: Record<string, unknown>
+}
+
+export type CandidateInviteProcessProblemLog = {
+  problemId: string
+  logId: string
+  timestampUtc?: string
+  reasoning: string
+  action: string
+  toolCalls?: CandidateInviteProcessToolCall[]
+}
+
+export type CandidateInviteCriteriaEvaluationLog = {
+  criterionKey: string
+  referenceLog?: string
+  score: number
+  reason?: string
+}
+
+export type CandidateInviteProcessChatTurn = {
+  speaker: string
+  text: string
+  timestampUtc?: string
+}
+
+export type CandidateInviteInterviewProcess = {
+  id: string
+  workspaceId: string
+  testId: string
+  candidateEmail: string
+  status: CandidateInvite['status'] | string
+  problemLogs: CandidateInviteProcessProblemLog[]
+  criteriaEvaluations: CandidateInviteCriteriaEvaluationLog[]
+  chatHistory: CandidateInviteProcessChatTurn[]
+}
+
 export type PaginatedCandidateInvites = {
   items: CandidateInvite[]
   page: number
@@ -276,6 +314,8 @@ export type TestSavePayload = {
 export type TestConfig = {
   id: string
   workspaceId: string
+  maxProblemsPerTest: number
+  maxCriteriaPerTest: number
   tracks: { id: string; name: string }[]
   aiVoices: { id: string; name: string; url: string }[]
   scoringAgendas: { id: string; agenda: string; description: string }[]
@@ -428,6 +468,10 @@ export const workspaceApi = {
   },
   cancelCandidateInvite: (workspaceId: string, testId: string, inviteId: string) =>
     apiClient.post<CandidateInvite>(`${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites/${inviteId}/cancel`, {}),
+  getCandidateInviteInterviewProcess: (workspaceId: string, testId: string, inviteId: string) =>
+    apiClient.get<CandidateInviteInterviewProcess>(
+      `${API_PATHS.WORKSPACES}/${workspaceId}/tests/${testId}/invites/${inviteId}/process`,
+    ),
   getProblem: (workspaceId: string, id: string) =>
     apiClient.get<Problem>(`${API_PATHS.WORKSPACES}/${workspaceId}/problems/${id}`),
   deleteProblem: (workspaceId: string, id: string) =>

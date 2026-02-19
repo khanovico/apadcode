@@ -48,6 +48,8 @@ const TestEditorPage = () => {
     criteriaExpanded,
     selectedProblems,
     allProblems,
+    maxProblemsPerTest,
+    maxCriteriaPerTest,
     selectedLanguages,
     totalProblemMinutes,
     trackLabel,
@@ -221,6 +223,7 @@ const TestEditorPage = () => {
           <TestProblemsSection
             selectedProblems={selectedProblems}
             allProblems={allProblems}
+            maxProblemsPerTest={maxProblemsPerTest}
             isLoading={problemsLoading}
             isReadOnly={isReadOnly}
             onAddProblems={addProblems}
@@ -237,6 +240,7 @@ const TestEditorPage = () => {
             criteriaExpanded={criteriaExpanded}
             scoringAgendaDescription={scoringAgendaDescription}
             allowInterviewerResults={allowInterviewerResults}
+            maxCriteriaPerTest={maxCriteriaPerTest}
             isReadOnly={isReadOnly}
             voicePreviewLoading={voicePreviewLoading}
             aiVoiceOptions={aiVoiceOptions}
@@ -266,6 +270,7 @@ const TestEditorPage = () => {
           aiVoiceLabel={aiVoiceLabel}
           scoringAgendaLabel={scoringAgendaLabel}
           scoringCriteriaCount={scoringCriteria.length}
+          maxCriteriaPerTest={maxCriteriaPerTest}
           allowInterviewerResults={allowInterviewerResults}
           validationIssues={validationIssues}
         />

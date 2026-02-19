@@ -11,6 +11,15 @@ composition pipeline:
 
 from core.llm.prompts import PromptSpec, PromptVariable
 
+STAGE_PROMPT_VARIABLES = (
+    PromptVariable(
+        key="available_tools",
+        description=(
+            "Bullet-list of tools available in this stage, with descriptions "
+            "and argument contracts. Use '(none)' when unavailable."
+        ),
+    ),
+)
 
 GLOBAL_PROMPT = PromptSpec(
     name="agentv2-global",
@@ -29,7 +38,7 @@ STAGE_PROBLEM_CLARIFICATION_PROMPT = PromptSpec(
 
 STAGE_DESIGN_PROMPT = PromptSpec(
     name="agentv2-stage-design",
-    variables=tuple(),
+    variables=STAGE_PROMPT_VARIABLES,
 )
 
 STAGE_EXECUTION_LOOP_PROMPT = PromptSpec(
@@ -39,7 +48,7 @@ STAGE_EXECUTION_LOOP_PROMPT = PromptSpec(
 
 STAGE_FINISHED_PROMPT = PromptSpec(
     name="agentv2-stage-finished",
-    variables=tuple(),
+    variables=STAGE_PROMPT_VARIABLES,
 )
 
 UNIFIED_USER_PROMPT = PromptSpec(
@@ -102,12 +111,12 @@ OUTPUT_CONTRACT_PROMPT = PromptSpec(
                 "stage with short descriptions."
             ),
         ),
-        PromptVariable(
-            key="stage_transition_catalog",
-            description=(
-                "Bullet-list text of transition policies for all stages."
-            ),
-        ),
+        # PromptVariable(
+        #     key="stage_transition_catalog",
+        #     description=(
+        #         "Bullet-list text of transition policies for all stages."
+        #     ),
+        # ),
         PromptVariable(
             key="stage_catalog",
             description=(

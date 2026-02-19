@@ -9,6 +9,7 @@ import (
 
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/openai"
+	"github.com/apadlab/portal-backend/utils"
 	oaiclient "github.com/sashabaranov/go-openai"
 )
 
@@ -53,6 +54,20 @@ type TranscriptData struct {
 	CodeLanguage     string                 `json:"code_language,omitempty"`
 }
 
+type CriterionHistoryEntry struct {
+	RawScore            float64 `json:"raw_score"`
+	NormalizedScore0To5 float64 `json:"normalized_score_0_to_5"`
+	Reason              string  `json:"reason"`
+	ReferenceLog        string  `json:"reference_log,omitempty"`
+}
+
+type CriterionHistory struct {
+	ID          string                  `json:"id"`
+	Name        string                  `json:"name"`
+	Description string                  `json:"description,omitempty"`
+	Entries     []CriterionHistoryEntry `json:"entries"`
+}
+
 func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData, criteria []Criterion) (*EvaluationResult, error) {
 	if !e.IsAvailable() {
 		return nil, fmt.Errorf("OpenAI client not available")
@@ -74,21 +89,83 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		codeLanguage = "python"
 	}
 
-	prompt := e.buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage, criteria)
+	systemPrompt, userPrompt := buildTranscriptEvaluationPrompts(
+		TranscriptEvaluationPromptInput{
+			ConversationText:   conversationText,
+			ProblemTitle:       problemTitle,
+			ProblemDescription: problemDescription,
+			ProblemDifficulty:  problemDifficulty,
+			ProblemConstraints: problemConstraints,
+			FinalCode:          finalCode,
+			CodeLanguage:       codeLanguage,
+			Criteria:           criteria,
+		},
+	)
+	return e.evaluateWithPrompt(ctx, systemPrompt, userPrompt, criteria)
+}
 
+func (e *Evaluator) EvaluateFromCriterionHistory(
+	ctx context.Context,
+	history []CriterionHistory,
+	criteria []Criterion,
+) (*EvaluationResult, error) {
+	// LLM-based final evaluation from AgentV2 criterion history.
+	//
+	// This path is used when AgentV2 already produced turn-level rubric evidence.
+	// Instead of collapsing history with fixed rules only, we let the evaluator
+	// model synthesize all historical signals into:
+	// - one final score/reason per configured criterion (0..5),
+	// - one overall summary.
+	//
+	// Prompt contract remains identical to transcript evaluation output shape.
+	if !e.IsAvailable() {
+		return nil, fmt.Errorf("OpenAI client not available")
+	}
+	if len(criteria) == 0 {
+		return nil, fmt.Errorf("no criteria provided for history evaluation")
+	}
+	if len(history) == 0 {
+		return nil, fmt.Errorf("no criterion history provided")
+	}
+
+	historyJSON, err := json.MarshalIndent(history, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal criterion history: %w", err)
+	}
+
+	systemPrompt, userPrompt := buildHistoryEvaluationPrompts(
+		HistoryEvaluationPromptInput{
+			Criteria:    criteria,
+			HistoryJSON: string(historyJSON),
+		},
+	)
+	result, err := e.evaluateWithPrompt(ctx, systemPrompt, userPrompt, criteria)
+	if err != nil {
+		return nil, err
+	}
+
+	// Hard rule: a criterion with zero evidence entries should never receive a
+	// mid/neutral score from model speculation. Force low-confidence baseline.
+	applyNoEvidenceBaseline(history, result)
+	return result, nil
+}
+
+func (e *Evaluator) evaluateWithPrompt(
+	ctx context.Context,
+	systemPrompt string,
+	userPrompt string,
+	criteria []Criterion,
+) (*EvaluationResult, error) {
 	req := oaiclient.ChatCompletionRequest{
 		Model: "gpt-4o",
 		Messages: []oaiclient.ChatCompletionMessage{
 			{
-				Role: oaiclient.ChatMessageRoleSystem,
-				Content: "You are an expert technical interviewer evaluator. " +
-					"Analyze interview transcripts and provide detailed evaluations with metrics using Chain of Thought reasoning. " +
-					"Use <think> tags for your step-by-step analysis and <result> tags for the final JSON output. " +
-					"You MUST include all required fields in the JSON output, including all reason fields for each metric.",
+				Role:    oaiclient.ChatMessageRoleSystem,
+				Content: systemPrompt,
 			},
 			{
 				Role:    oaiclient.ChatMessageRoleUser,
-				Content: prompt,
+				Content: userPrompt,
 			},
 		},
 		Temperature:      0.3,
@@ -116,6 +193,10 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		return nil, fmt.Errorf("empty content in OpenAI response")
 	}
 
+	return parseEvaluationResultContent(content, criteria)
+}
+
+func parseEvaluationResultContent(content string, criteria []Criterion) (*EvaluationResult, error) {
 	// Extract content from <result> tags (CoT output)
 	resultContent := extractResultContent(content)
 	if resultContent == "" {
@@ -145,7 +226,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 		if name == "" {
 			continue
 		}
-		score := clamp(item.Score, 0, 5)
+		score := utils.ClampFloat64(item.Score, 0, 5)
 		reason := strings.TrimSpace(item.Reason)
 		if reason == "" {
 			reason = "No reason provided."
@@ -184,9 +265,6 @@ func (e *Evaluator) Evaluate(ctx context.Context, transcriptData *TranscriptData
 
 	if len(missing) > 0 {
 		log4v.WithField("missing_criteria", missing).Warn("Some criteria were missing from LLM response")
-	}
-
-	if len(missing) > 0 {
 		return nil, fmt.Errorf("LLM response missing criteria: %s", strings.Join(missing, ", "))
 	}
 
@@ -211,86 +289,32 @@ func normalizeCriterionName(name string) string {
 	return strings.ToLower(strings.Join(fields, " "))
 }
 
-func (e *Evaluator) buildEvaluationPrompt(conversationText, problemTitle, problemDescription, problemDifficulty, problemConstraints, finalCode, codeLanguage string, criteria []Criterion) string {
-	descPreview := problemDescription
-	if len(descPreview) > 500 {
-		descPreview = descPreview[:500] + "..."
+func applyNoEvidenceBaseline(history []CriterionHistory, result *EvaluationResult) {
+	if result == nil || len(result.Criteria) == 0 || len(history) == 0 {
+		return
 	}
 
-	constraintsSection := ""
-	if problemConstraints != "" {
-		constraintsPreview := problemConstraints
-		if len(constraintsPreview) > 500 {
-			constraintsPreview = constraintsPreview[:500] + "..."
+	noEvidence := make(map[string]struct{}, len(history))
+	for _, h := range history {
+		if len(h.Entries) == 0 {
+			noEvidence[normalizeCriterionName(h.Name)] = struct{}{}
 		}
-		constraintsSection = fmt.Sprintf("- Constraints: %s\n", constraintsPreview)
+	}
+	if len(noEvidence) == 0 {
+		return
 	}
 
-	codeSection := ""
-	if finalCode != "" && finalCode != " " {
-		codePreview := finalCode
-		if len(codePreview) > 2000 {
-			codePreview = codePreview[:2000] + "\n... (code truncated)"
+	for idx := range result.Criteria {
+		key := normalizeCriterionName(result.Criteria[idx].Name)
+		if _, ok := noEvidence[key]; !ok {
+			continue
 		}
-		codeSection = fmt.Sprintf("\nFinal Submitted Code (%s):\n```%s\n%s\n```\n", codeLanguage, codeLanguage, codePreview)
-	}
-
-	criteriaLines := "None"
-	if len(criteria) > 0 {
-		lines := make([]string, 0, len(criteria))
-		for _, c := range criteria {
-			desc := strings.TrimSpace(c.Description)
-			if desc == "" {
-				desc = "No description provided."
-			}
-			lines = append(lines, fmt.Sprintf("- %s: %s", c.Name, desc))
+		result.Criteria[idx].Score = 1.0
+		if strings.TrimSpace(result.Criteria[idx].Reason) == "" ||
+			strings.EqualFold(strings.TrimSpace(result.Criteria[idx].Reason), "No reason provided.") {
+			result.Criteria[idx].Reason = "No evaluated interview evidence was captured for this criterion; assigned baseline 1.0/5.0."
 		}
-		criteriaLines = strings.Join(lines, "\n")
 	}
-
-	return fmt.Sprintf(`Analyze the following coding interview transcript and evaluate the candidate's performance.
-
-Problem Information:
-- Title: %s
-- Difficulty: %s
-- Description: %s
-%s
-Interview Transcript:
-%s%s
-
-Use Chain of Thought reasoning to evaluate the candidate step by step.
-
-First, think through your analysis in <think> tags:
-- Review the entire conversation and identify key moments
-- If final code is provided, analyze it thoroughly for code quality, correctness, and adherence to constraints
-- Evaluate ONLY the scoring criteria listed below. For each criterion, identify evidence and assign a score from 0.0 to 5.0, then provide a brief reason.
-
-Scoring Criteria (use these exact names):
-%s
-
-Then, provide your final evaluation in <result> tags as a JSON object with this EXACT structure (ALL fields are REQUIRED):
-{
-    "criteria": [
-      {
-        "name": "<criteria name from the list above>",
-        "score": <float 0-5>,
-        "reason": "<brief reason for the rating, 1-2 sentences>"
-      }
-    ],
-    "summary": "<brief summary of the evaluation, 2-3 sentences>"
-}
-
-CRITICAL: You MUST include an entry in "criteria" for EVERY criteria name listed above. Use the exact names. Each reason field must contain a brief explanation (1-2 sentences) for why that specific rating was given. Do not omit any fields.
-
-Be thorough and fair in your evaluation. Consider the entire conversation, not just isolated moments. When evaluating code quality, analyze the actual submitted code provided above.`,
-		problemTitle,
-		problemDifficulty,
-		descPreview,
-		constraintsSection,
-		conversationText,
-		codeSection,
-		criteriaLines,
-	)
 }
 
 func getStringValue(m map[string]interface{}, key, defaultValue string) string {
@@ -300,16 +324,6 @@ func getStringValue(m map[string]interface{}, key, defaultValue string) string {
 		}
 	}
 	return defaultValue
-}
-
-func clamp(value, min, max float64) float64 {
-	if value < min {
-		return min
-	}
-	if value > max {
-		return max
-	}
-	return value
 }
 
 func extractResultContent(content string) string {

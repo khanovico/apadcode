@@ -11,6 +11,7 @@ from agentv2.contracts.json_types import (
     require_list,
     require_str,
 )
+from agentv2.tools.types import ToolCall
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,18 +67,38 @@ class CriteriaEvaluationEntry:
 
 @dataclass(frozen=True, slots=True)
 class ProblemLogEntry:
+    """
+    One persisted decision log for a problem turn.
+
+    Responsibilities:
+    - Preserve the canonical reasoning/action trail used for auditing and
+      scoring linkage.
+    - Optionally persist emitted tool calls for turns where the model
+      requested side-effect actions.
+
+    Design notes:
+    - `tool_calls` is intentionally optional and defaults to empty for
+      backward compatibility with existing Redis payloads.
+    - Prompt context builders may choose to ignore `tool_calls` to avoid
+      polluting reasoning context with operational details.
+    """
+
     log_id: str
     timestamp_utc: datetime
     reasoning: str
     action: ActionType
+    tool_calls: tuple[ToolCall, ...] = tuple()
 
     def to_json(self) -> JsonObject:
-        return {
+        payload: dict[str, object] = {
             "log_id": self.log_id,
             "timestamp_utc": self.timestamp_utc.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z"),
             "reasoning": self.reasoning,
             "action": self.action.value,
         }
+        if self.tool_calls:
+            payload["tool_calls"] = [tool_call.to_json() for tool_call in self.tool_calls]
+        return payload
 
     @staticmethod
     def from_json(data: object) -> "ProblemLogEntry":
@@ -85,11 +106,16 @@ class ProblemLogEntry:
         timestamp = require_str(obj.get("timestamp_utc"), "timestamp_utc")
         if timestamp.endswith("Z"):
             timestamp = timestamp.replace("Z", "+00:00")
+        tool_calls_raw = require_list(obj.get("tool_calls") or [], "tool_calls")
         return ProblemLogEntry(
             log_id=require_str(obj.get("log_id"), "log_id"),
             timestamp_utc=datetime.fromisoformat(timestamp),
             reasoning=require_str(obj.get("reasoning"), "reasoning"),
             action=ActionType(require_str(obj.get("action"), "action")),
+            tool_calls=tuple(
+                ToolCall.from_json(tool_call, f"tool_calls.{index}")
+                for index, tool_call in enumerate(tool_calls_raw)
+            ),
         )
 
 

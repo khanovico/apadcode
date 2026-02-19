@@ -10,3 +10,4 @@
 
 ## API Documentation
 - Any new or updated API must be annotated for Swagger (handler comments, request/response models) and the generated docs must stay in sync (run `make portal-backend-swagger` / `swag init`). Reject changes that ship endpoints without Swagger coverage or with stale docs.
+- This documentation is done automatically during backend building process. So you don't need to manually touch the swagger api docs. So this is just for you to have understanding about the current flow of my backend API documentization method.

@@ -58,6 +58,8 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   const [config, setConfig] = useState<TestConfig | null>(null)
   const [configLoading, setConfigLoading] = useState(false)
   const [problemsLoading, setProblemsLoading] = useState(false)
+  const maxProblemsPerTest = config?.maxProblemsPerTest || 0
+  const maxCriteriaPerTest = config?.maxCriteriaPerTest || 0
 
   useEffect(() => {
     if (!workspaceId) return
@@ -108,9 +110,10 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
       setScoringAgenda(config.scoringAgendas[0].id)
     }
     if (scoringCriteria.length === 0 && config.scoringCriteria.length > 0) {
-      setScoringCriteria(config.scoringCriteria.slice(0, 5).map((criterion) => criterion.id))
+      const limit = maxCriteriaPerTest > 0 ? maxCriteriaPerTest : 5
+      setScoringCriteria(config.scoringCriteria.slice(0, limit).map((criterion) => criterion.id))
     }
-  }, [aiVoice, config, scoringAgenda, scoringCriteria.length, track])
+  }, [aiVoice, config, maxCriteriaPerTest, scoringAgenda, scoringCriteria.length, track])
 
   useEffect(() => {
     if (!workspaceId || !testId) return
@@ -153,10 +156,40 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
 
   const addProblems = (ids: string[]) => {
     if (isReadOnly || ids.length === 0) return
+
     const lookup = new Map(problems.map((problem) => [problem.id, problem]))
+    const uniqueIncoming = new Set<string>()
+    const newIDs: string[] = []
+
+    ids.forEach((id) => {
+      if (uniqueIncoming.has(id)) return
+      uniqueIncoming.add(id)
+      if (!lookup.has(id)) return
+      if (problemIds.includes(id)) return
+      newIDs.push(id)
+    })
+
+    if (newIDs.length === 0) return
+
+    let allowedIDs = newIDs
+    if (maxProblemsPerTest > 0) {
+      const remaining = maxProblemsPerTest - problemIds.length
+      if (remaining <= 0) {
+        onErrorRef.current(`You can add up to ${maxProblemsPerTest} problems per test.`)
+        return
+      }
+      if (newIDs.length > remaining) {
+        allowedIDs = newIDs.slice(0, remaining)
+        const suffix = allowedIDs.length === 1 ? '' : 's'
+        onErrorRef.current(
+          `Only ${allowedIDs.length} problem${suffix} added. You can add up to ${maxProblemsPerTest} problems per test.`,
+        )
+      }
+    }
+
     setSelectedProblems((prev) => {
       const next = [...prev]
-      ids.forEach((id) => {
+      allowedIDs.forEach((id) => {
         const match = lookup.get(id)
         if (!match) return
         if (next.some((item) => item.id === match.id)) return
@@ -166,7 +199,7 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     })
     setProblemIds((prev) => {
       const next = [...prev]
-      ids.forEach((id) => {
+      allowedIDs.forEach((id) => {
         if (next.includes(id)) return
         if (!lookup.has(id)) return
         next.push(id)
@@ -205,7 +238,14 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
 
   const toggleCriterion = (value: string) => {
     if (isReadOnly) return
-    setScoringCriteria((prev) => (prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]))
+    setScoringCriteria((prev) => {
+      if (prev.includes(value)) return prev.filter((item) => item !== value)
+      if (maxCriteriaPerTest > 0 && prev.length >= maxCriteriaPerTest) {
+        onErrorRef.current(`You can select up to ${maxCriteriaPerTest} scoring criteria.`)
+        return prev
+      }
+      return [...prev, value]
+    })
   }
 
   const toggleCriteriaExpanded = () => {
@@ -294,9 +334,15 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     if (!name.trim()) issues.push('Add a test name.')
     if (!track) issues.push('Select a track.')
     if (selectedProblems.length === 0) issues.push('Add at least one problem.')
+    if (maxProblemsPerTest > 0 && selectedProblems.length > maxProblemsPerTest) {
+      issues.push(`Use at most ${maxProblemsPerTest} problems per test.`)
+    }
+    if (maxCriteriaPerTest > 0 && scoringCriteria.length > maxCriteriaPerTest) {
+      issues.push(`Use at most ${maxCriteriaPerTest} scoring criteria per test.`)
+    }
     if (config && scoringCriteria.length === 0) issues.push('Select at least one scoring criteria.')
     return issues
-  }, [config, name, scoringCriteria.length, selectedProblems.length, track])
+  }, [config, maxCriteriaPerTest, maxProblemsPerTest, name, scoringCriteria.length, selectedProblems.length, track])
 
   const canSave = canEdit && validationIssues.length === 0 && !saving && !!config
 
@@ -355,6 +401,8 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     criteriaExpanded,
     selectedProblems,
     allProblems: problems,
+    maxProblemsPerTest,
+    maxCriteriaPerTest,
     selectedLanguages,
     totalProblemMinutes,
     trackLabel,
