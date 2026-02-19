@@ -35,7 +35,7 @@ export const PanelPage = () => {
     location.state?.livekit as { room_name: string; token: string; url: string } | undefined
   );
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
-  const { status: roomStatus, error: roomError, connect, room, agentState } = useLiveKitRoom();
+  const { status: roomStatus, error: roomError, connect, room, agentState, runEnabled } = useLiveKitRoom();
   const [isJoiningRoom, setIsJoiningRoom] = useState(false);
   const hasJoinedRef = useRef(false);
   
@@ -288,6 +288,14 @@ export const PanelPage = () => {
       return;
     }
 
+    if (!runEnabled) {
+      setTerminalError('The interviewer has not enabled coding yet.');
+      setTerminalOutput('');
+      setExecutionResult(null);
+      setExecutionTime(null);
+      return;
+    }
+
     setIsRunning(true);
     setTerminalError(null);
     setTerminalOutput('');
@@ -485,6 +493,7 @@ export const PanelPage = () => {
                   <TerminalBar
                     onRun={handleRunCode}
                     isRunning={isRunning}
+                    runEnabled={runEnabled}
                     executionTime={executionTime}
                     result={executionResult}
                   />

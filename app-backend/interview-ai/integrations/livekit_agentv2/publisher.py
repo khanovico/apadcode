@@ -6,10 +6,16 @@ import os
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from agentv2.contracts import AgentResponse, EventType, agent_response_payload
+from agentv2.contracts import (
+    AgentResponse,
+    EventType,
+    StructuredAgentOutput,
+    agent_response_payload,
+)
 from agentv2.worker import RoomContext
 from agentv2.worker.publisher import ResponsePublisher
 from integrations.livekit_agentv2.livekit_io import LiveKitDataMessage, publish_data
+from agentv2.tools import tool_event_from_call
 
 logger = logging.getLogger(__name__)
 
@@ -144,6 +150,7 @@ class LiveKitResponsePublisher(ResponsePublisher):
             version=DATA_VERSION,
         )
         try:
+            await self._publish_tool_calls(room, response)
             await publish_data(room, message)
         except Exception:
             logger.exception("Failed to publish agent response payload")
@@ -163,3 +170,37 @@ class LiveKitResponsePublisher(ResponsePublisher):
             queue = SpeechQueue(self.speaker)
             object.__setattr__(self, "_speech_queue", queue)
         return queue
+
+    async def _publish_tool_calls(self, room: object, response: AgentResponse) -> None:
+        structured_output = self._extract_structured_output(response)
+        if structured_output is None or not structured_output.tool_calls:
+            return
+        for tool_call in structured_output.tool_calls:
+            try:
+                event_type, payload = tool_event_from_call(
+                    tool_name=tool_call.name,
+                    arguments=tool_call.arguments,
+                )
+                await publish_data(
+                    room,
+                    LiveKitDataMessage(
+                        event_type=event_type,
+                        payload=payload,
+                        version=DATA_VERSION,
+                    ),
+                )
+            except Exception:
+                logger.exception("Failed to publish tool call %s", tool_call.name)
+
+    @staticmethod
+    def _extract_structured_output(response: AgentResponse) -> StructuredAgentOutput | None:
+        if response.system_hints is None:
+            return None
+        raw_output = response.system_hints.get("agent_output")
+        if raw_output is None:
+            return None
+        try:
+            return StructuredAgentOutput.from_json(raw_output)
+        except Exception:
+            logger.exception("Failed to parse structured output for tool dispatch")
+            return None

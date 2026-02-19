@@ -14,6 +14,8 @@ reuse these constants without coupling to a specific LLM implementation.
 """
 
 from agentv2.contracts.enums import ActionType, ProblemStage
+from agentv2.tools.allow_candidate_start_coding import TOOL_NAME as ALLOW_CANDIDATE_START_CODING_TOOL
+from agentv2.tools.finish_interview import TOOL_NAME as FINISH_INTERVIEW_TOOL
 
 
 STAGE_DESCRIPTIONS: dict[ProblemStage, str] = {
@@ -54,7 +56,7 @@ ACTION_DESCRIPTIONS: dict[ActionType, str] = {
     ActionType.ASK_EDGE_CASES: "Prompt candidate to reason about edge cases.",
     ActionType.PROMPT_TEST_CASES: "Ask candidate to propose validating test cases.",
     ActionType.REQUEST_CODE_START: "Prompt candidate to begin implementation.",
-    ActionType.REQUEST_CODE_EXPLANATION: "Ask candidate to explain code logic.",
+    ActionType.REQUEST_CODE_EXPLANATION: "Ask candidate to explain logic of code he has written.",
     ActionType.POINT_OUT_ISSUE_HIGH_LEVEL: "Highlight an issue at high level without full solution.",
     ActionType.NUDGE_LEVEL_1: "Light hint toward the next step.",
     ActionType.NUDGE_LEVEL_2: "Stronger hint when candidate remains stuck.",
@@ -76,17 +78,14 @@ STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
     ),
     ProblemStage.PROBLEM_EXPLANATION: (
         ActionType.PROBLEM_EXPLANATION,
-        ActionType.CLARIFICATION,
-        ActionType.ASK_CLARIFYING_QUESTION,
-        ActionType.ASK_FOR_APPROACH_SUMMARY,
+        ActionType.CLARIFICATION
     ),
     ProblemStage.CLARIFICATION: (
         ActionType.CLARIFICATION,
-        ActionType.ASK_CLARIFYING_QUESTION,
-        ActionType.ASK_FOR_APPROACH_SUMMARY,
     ),
     ProblemStage.DESIGN: (
         ActionType.ASK_FOR_APPROACH_SUMMARY,
+        ActionType.ASK_CLARIFYING_QUESTION,
         ActionType.ASK_COMPLEXITY,
         ActionType.ASK_EDGE_CASES,
         ActionType.REQUEST_CODE_START,
@@ -124,6 +123,21 @@ STAGE_ALLOWED_ACTIONS: dict[ProblemStage, tuple[ActionType, ...]] = {
     ),
 }
 
+STAGE_ALLOWED_TOOLS: dict[ProblemStage, tuple[str, ...]] = {
+    ProblemStage.NOT_YET_STARTED: tuple(),
+    ProblemStage.PROBLEM_EXPLANATION: tuple(),
+    ProblemStage.CLARIFICATION: tuple(),
+    ProblemStage.DESIGN: (ALLOW_CANDIDATE_START_CODING_TOOL,),
+    ProblemStage.CODING: tuple(),
+    ProblemStage.DEBUGGING: tuple(),
+    ProblemStage.OPTIMIZATION: tuple(),
+    ProblemStage.FINISHED: (FINISH_INTERVIEW_TOOL,),
+}
+
+GLOBAL_ALLOWED_TOOLS: tuple[str, ...] = (
+    FINISH_INTERVIEW_TOOL,
+)
+
 
 STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
     ProblemStage.NOT_YET_STARTED: (
@@ -135,12 +149,12 @@ STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
         "CLARIFICATION when candidate starts asking requirement questions."
     ),
     ProblemStage.CLARIFICATION: (
-        "Stay while ambiguity remains; move to DESIGN once requirements and "
-        "constraints are clearly understood."
+        "Remain while the candidate is asking problem-related questions."
+        "Transition to DESIGN once the candidate signals readiness or begins describing an approach."
     ),
     ProblemStage.DESIGN: (
-        "Stay while approach/tradeoffs are incomplete; move to CODING once "
-        "candidate has a coherent plan."
+        "Stay only if the core approach is unclear or fundamentally flawed.",
+        "Move to CODING once the candidate presents a coherent and directionally sound plan."
     ),
     ProblemStage.CODING: (
         "Stay during active implementation. Move to DEBUGGING for correctness "
@@ -150,11 +164,16 @@ STAGE_TRANSITION_POLICIES: dict[ProblemStage, str] = {
         "Stay while isolating/fixing failures. Move back to CODING for "
         "implementation updates, or to OPTIMIZATION when root cause indicates "
         "structural/performance refinement."
+        "Or move to FINISHED when:"
+        "- The solution is correct, reasonably efficient, and no critical issues remain, OR"
+        "- Meaningful signal has plateaued and further probing is unlikely to change evaluation."
     ),
     ProblemStage.OPTIMIZATION: (
         "Stay while meaningful improvements remain. Move to CODING when "
-        "candidate needs to implement agreed optimization changes, or to "
-        "FINISHED when practical optimization closure is reached."
+        "candidate needs to implement agreed optimization changes,"
+        "Or move to FINISHED when:"
+        "- The solution is correct, reasonably efficient, and no critical issues remain, OR"
+        "- Meaningful signal has plateaued and further probing is unlikely to change evaluation."
     ),
     ProblemStage.FINISHED: (
         "Stay for final validation and wrap-up checks. Propose interview end "
@@ -171,3 +190,20 @@ def allowed_actions_for_stage(stage: ProblemStage) -> tuple[ActionType, ...]:
     enum-based constants), not via runtime coercion or guard branches.
     """
     return STAGE_ALLOWED_ACTIONS[stage]
+
+
+def allowed_tools_for_stage(stage: ProblemStage) -> tuple[str, ...]:
+    """
+    Return stage-allowed tools from the typed guidance table.
+
+    Design:
+    - `STAGE_ALLOWED_TOOLS` contains stage-specific tools.
+    - `GLOBAL_ALLOWED_TOOLS` are always permitted regardless of stage.
+    - Return value is deduplicated while preserving deterministic order.
+    """
+    stage_tools = STAGE_ALLOWED_TOOLS[stage]
+    merged: list[str] = []
+    for tool_name in (*stage_tools, *GLOBAL_ALLOWED_TOOLS):
+        if tool_name not in merged:
+            merged.append(tool_name)
+    return tuple(merged)

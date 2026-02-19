@@ -3600,6 +3600,77 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1/workspaces/{workspaceId}/tests/{testId}/invites/{inviteId}/process": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Candidate Invites"
+                ],
+                "summary": "Get candidate invite interview process details",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workspace ID",
+                        "name": "workspaceId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Test ID",
+                        "name": "testId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Invite ID",
+                        "name": "inviteId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/candidateinvite.candidateInviteInterviewProcessResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/http.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/health": {
             "get": {
                 "produces": [
@@ -3710,6 +3781,61 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "password": {
+                    "type": "string"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteCriteriaEvaluation": {
+            "type": "object",
+            "properties": {
+                "criterionKey": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "referenceLog": {
+                    "type": "string"
+                },
+                "score": {
+                    "type": "number"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteInterviewProcessResponse": {
+            "type": "object",
+            "properties": {
+                "candidateEmail": {
+                    "type": "string"
+                },
+                "chatHistory": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/candidateinvite.candidateInviteProcessChatTurn"
+                    }
+                },
+                "criteriaEvaluations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/candidateinvite.candidateInviteCriteriaEvaluation"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "problemLogs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/candidateinvite.candidateInviteProcessProblemLog"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                },
+                "testId": {
+                    "type": "string"
+                },
+                "workspaceId": {
                     "type": "string"
                 }
             }
@@ -3830,6 +3956,58 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "output": {
+                    "type": "string"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteProcessChatTurn": {
+            "type": "object",
+            "properties": {
+                "speaker": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "timestampUtc": {
+                    "type": "string"
+                }
+            }
+        },
+        "candidateinvite.candidateInviteProcessProblemLog": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "logId": {
+                    "type": "string"
+                },
+                "problemId": {
+                    "type": "string"
+                },
+                "reasoning": {
+                    "type": "string"
+                },
+                "timestampUtc": {
+                    "type": "string"
+                },
+                "toolCalls": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/candidateinvite.candidateInviteProcessToolCall"
+                    }
+                }
+            }
+        },
+        "candidateinvite.candidateInviteProcessToolCall": {
+            "type": "object",
+            "properties": {
+                "arguments": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "name": {
                     "type": "string"
                 }
             }
@@ -4789,6 +4967,9 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "maxCriteriaPerTest": {
+                    "type": "integer"
                 },
                 "maxProblemsPerTest": {
                     "type": "integer"

@@ -13,6 +13,7 @@ type Props = {
   criteriaSearch: string
   criteriaExpanded: boolean
   scoringAgendaDescription: string
+  maxCriteriaPerTest: number
   allowInterviewerResults: boolean
   isReadOnly: boolean
   voicePreviewLoading: boolean
@@ -38,6 +39,7 @@ const TestAISettingsSection = ({
   criteriaSearch,
   criteriaExpanded,
   scoringAgendaDescription,
+  maxCriteriaPerTest,
   allowInterviewerResults,
   isReadOnly,
   voicePreviewLoading,
@@ -103,7 +105,11 @@ const TestAISettingsSection = ({
       <div className="field">
         <span>Scoring criteria</span>
         <div className="criteria-toolbar">
-          <div className="criteria-selected-count">{scoringCriteria.length} selected</div>
+          <div className="criteria-selected-count">
+            {maxCriteriaPerTest > 0
+              ? `${scoringCriteria.length}/${maxCriteriaPerTest} selected`
+              : `${scoringCriteria.length} selected`}
+          </div>
         </div>
         <div className="criteria-selected">
           {scoringCriteria.length ? (
@@ -146,7 +152,7 @@ const TestAISettingsSection = ({
                       label={criterion.label}
                       checked={scoringCriteria.includes(criterion.value)}
                       onChange={() => onToggleCriterion(criterion.value)}
-                      disabled={isReadOnly}
+                      disabled={isReadOnly || (!!maxCriteriaPerTest && !scoringCriteria.includes(criterion.value) && scoringCriteria.length >= maxCriteriaPerTest)}
                     />
                     <div className="helper">{criterion.description}</div>
                   </div>

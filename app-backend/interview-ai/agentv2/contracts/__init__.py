@@ -28,8 +28,10 @@ from agentv2.contracts.interview.guidance import (
     ACTION_DESCRIPTIONS,
     STAGE_DESCRIPTIONS,
     STAGE_ALLOWED_ACTIONS,
+    STAGE_ALLOWED_TOOLS,
     STAGE_TRANSITION_POLICIES,
     allowed_actions_for_stage,
+    allowed_tools_for_stage,
 )
 from agentv2.contracts.json_types import JsonObject, JsonValue
 from agentv2.contracts.messages import (
@@ -81,6 +83,7 @@ __all__ = [
     "ProblemLogGroup",
     "ProblemStage",
     "STAGE_ALLOWED_ACTIONS",
+    "STAGE_ALLOWED_TOOLS",
     "STAGE_DESCRIPTIONS",
     "STAGE_TRANSITION_POLICIES",
     "Proposal",
@@ -92,6 +95,7 @@ __all__ = [
     "TimeBudget",
     "build_initial_interview_state",
     "allowed_actions_for_stage",
+    "allowed_tools_for_stage",
     "ActiveProblemDetails",
     "ProblemSample",
 ]

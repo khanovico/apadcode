@@ -8,6 +8,7 @@ type Props = {
   aiVoiceLabel: string
   scoringAgendaLabel: string
   scoringCriteriaCount: number
+  maxCriteriaPerTest: number
   allowInterviewerResults: boolean
   validationIssues: string[]
 }
@@ -22,6 +23,7 @@ const TestSummary = ({
   aiVoiceLabel,
   scoringAgendaLabel,
   scoringCriteriaCount,
+  maxCriteriaPerTest,
   allowInterviewerResults,
   validationIssues,
 }: Props) => {
@@ -56,7 +58,9 @@ const TestSummary = ({
           </li>
           <li>
             <span className="helper">Criteria count</span>
-            <strong>{scoringCriteriaCount}</strong>
+            <strong>
+              {maxCriteriaPerTest > 0 ? `${scoringCriteriaCount}/${maxCriteriaPerTest}` : scoringCriteriaCount}
+            </strong>
           </li>
           <li>
             <span className="helper">Interviewer results</span>

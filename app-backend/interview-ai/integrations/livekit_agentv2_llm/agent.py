@@ -6,7 +6,7 @@ import json
 import logging
 import os
 import time
-from typing import AsyncIterable, AsyncIterator
+from typing import AsyncIterable, AsyncIterator, Callable
 
 from livekit.agents import Agent, ChatContext, ChatMessage
 
@@ -15,12 +15,17 @@ from agentv2.contracts import (
     AgentResponseDelta,
     AgentResponseFinal,
     AgentState,
+    CandidateCodeLogPayload,
     CandidateMessage,
     EventEnvelope,
+    EventType,
+    StructuredAgentOutput,
+    ActiveProblemDetails,
 )
 from agentv2.contracts.context import RoomContext
 from agentv2.interviewer import CodeLogBook
 from agentv2.orchestrator import Orchestrator
+from agentv2.tools import tool_event_from_call
 from agentv2.worker.identity import SessionIdentity
 from integrations.livekit_agentv2_llm.turn_coordinator import TurnCoordinator
 
@@ -113,6 +118,9 @@ class AgentV2Interviewer(Agent):
         "_recent_transcript_hashes",
         "code_log_book",
         "_last_streaming_speech_scheduled",
+        "_finish_sequence_started",
+        "_finish_after_current_speech",
+        "_on_finish_requested",
     )
 
     def __init__(
@@ -124,6 +132,7 @@ class AgentV2Interviewer(Agent):
         code_log_book: CodeLogBook | None = None,
         opening_line: str | None = DEFAULT_OPENING_LINE,
         allow_interruptions: bool = True,
+        on_finish_requested: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(
             instructions=(
@@ -159,6 +168,9 @@ class AgentV2Interviewer(Agent):
         self._transcript_dedupe_window_seconds = _resolve_transcript_dedupe_window_seconds()
         self._recent_transcript_hashes: dict[str, float] = {}
         self._last_streaming_speech_scheduled = False
+        self._finish_sequence_started = False
+        self._finish_after_current_speech = False
+        self._on_finish_requested = on_finish_requested
 
     async def on_enter(self) -> None:
         """Speak the opening response once when the session starts."""
@@ -212,16 +224,69 @@ class AgentV2Interviewer(Agent):
           do not create overlapping turn runners in this room.
         """
         _ = turn_ctx
+        if self._finish_sequence_started:
+            return
         text = new_message.text_content or ""
         text = text.strip()
         if not text:
             return
         if self._is_duplicate_finalized_transcript_fragment(text):
             return
+        self._enqueue_transcript_turn(text)
+
+    async def enqueue_code_run_turn(
+        self,
+        *,
+        code: str,
+        language: str,
+        success: bool,
+        output: str | None,
+        error: str | None,
+    ) -> None:
+        """
+        Enqueue a forced candidate turn from code-run execution result.
+
+        Purpose:
+        - Trigger interviewer reasoning immediately when panel Run completes,
+          without waiting for VAD/STT finalized user speech callbacks.
+        - Keep event ingestion modular by exposing one method that worker-level
+          RPC handlers can call.
+
+        Behavior:
+        - Persist the raw code-run payload in `CodeLogBook` for this session.
+        - Convert execution outcome into a compact, deterministic synthetic
+          candidate message.
+        - Push that message through the same latest-wins turn queue used for
+          normal candidate speech turns.
+        """
+        if self._finish_sequence_started:
+            return
+        normalized_code = code.strip()
+        if not normalized_code:
+            return
+
+        problem_id = self._active_problem_id()
+        entry = CandidateCodeLogPayload(
+            problem_id=problem_id,
+            language=(language or "python").strip() or "python",
+            code=normalized_code,
+            success=success,
+            output=output,
+            error=error,
+        )
+        self.code_log_book.append(entry)
+        synthetic_turn = self._code_run_turn_text(entry)
+        self._enqueue_forced_turn(synthetic_turn)
+
+    def _enqueue_transcript_turn(self, text: str) -> None:
+        """
+        Queue one finalized transcript fragment through debounce coalescing.
+        """
+        if self._finish_sequence_started:
+            return
         # Revision is advanced on each finalized callback so any older in-flight
         # generation becomes stale immediately.
         self._input_revision += 1
-        revision = self._input_revision
         merged = (
             f"{self._candidate_fragment_buffer} {text}".strip()
             if self._candidate_fragment_buffer
@@ -236,6 +301,119 @@ class AgentV2Interviewer(Agent):
             debounce_task.cancel()
         self._candidate_debounce_task = asyncio.create_task(
             self._flush_candidate_buffer_after_debounce()
+        )
+
+    def _enqueue_forced_turn(self, text: str) -> None:
+        """
+        Queue a non-speech-triggered turn immediately.
+
+        This bypasses transcript debounce and lets external events (for example
+        code-run results) force the same latest-wins orchestration pipeline.
+        """
+        if self._finish_sequence_started:
+            return
+        normalized = text.strip()
+        if not normalized:
+            return
+        self._input_revision += 1
+        self._pending_response = True
+        self._publish_state(AgentState.THINKING)
+        self.turn_coordinator.cancel_inflight_turn(reason="forced_turn")
+        self._interrupt_speech_for_forced_turn()
+        debounce_task = self._candidate_debounce_task
+        if debounce_task is not None and not debounce_task.done():
+            debounce_task.cancel()
+        self._candidate_fragment_buffer = None
+        self._append_pending_candidate_text(normalized)
+        self._ensure_candidate_turn_task()
+
+    def _interrupt_speech_for_forced_turn(self) -> None:
+        """
+        Best-effort interruption for externally forced turns.
+
+        Run-result-triggered turns should react immediately even if the agent
+        is currently speaking older content. This mirrors latest-wins behavior
+        used for candidate speech turns at generation layer.
+        """
+        interrupt = getattr(self.session, "interrupt", None)
+        if not callable(interrupt):
+            return
+
+        async def _run_interrupt() -> None:
+            try:
+                await interrupt(force=True)
+            except TypeError:
+                await interrupt()
+            except Exception:
+                logger.exception("Failed to interrupt session speech for forced turn")
+
+        try:
+            asyncio.create_task(_run_interrupt())
+        except Exception:
+            logger.exception("Failed to schedule forced-turn speech interrupt")
+
+    def _append_pending_candidate_text(self, text: str) -> None:
+        """
+        Merge incoming candidate text into the pending-turn buffer.
+
+        Responsibilities:
+        - Keep one normalized pending text blob consumed by the latest-wins
+          turn loop.
+        - Preserve existing pending content while appending new evidence from
+          transcript fragments or forced external triggers (for example run
+          results).
+        - Update `_latest_candidate_text` mirror used by stale-result guards.
+        """
+        normalized = text.strip()
+        if not normalized:
+            return
+        merged_pending = (
+            f"{self._pending_candidate_text} {normalized}".strip()
+            if self._pending_candidate_text
+            else normalized
+        )
+        self._pending_candidate_text = merged_pending
+        self._latest_candidate_text = merged_pending
+
+    def _ensure_candidate_turn_task(self) -> None:
+        """
+        Ensure the background candidate-turn runner is active.
+
+        This centralizes the scheduling pattern used by multiple enqueue paths
+        so all entrypoints reuse identical task-lifecycle behavior.
+        """
+        if self._candidate_turn_task is None or self._candidate_turn_task.done():
+            self._candidate_turn_task = asyncio.create_task(self._run_candidate_turn_loop())
+
+    def _active_problem_id(self) -> str:
+        """
+        Resolve active problem id from latest room context metadata.
+        """
+        context = self._current_context()
+        details = ActiveProblemDetails.from_room_metadata(context.room_metadata)
+        if details is not None and details.problem_id.strip():
+            return details.problem_id
+        return "problem1"
+
+    @staticmethod
+    def _code_run_turn_text(entry: CandidateCodeLogPayload) -> str:
+        """
+        Build a compact synthetic candidate message from run result.
+
+        This text is intentionally concise so it carries execution signal
+        without flooding prompt context with raw code content.
+        """
+        status = "success" if entry.success else "failure"
+        output = (entry.output or "").strip()
+        error = (entry.error or "").strip()
+        output_line = output if output else "(none)"
+        error_line = error if error else "(none)"
+        return (
+            "CODE_RUN_RESULT:\n"
+            f"- language: {entry.language}\n"
+            f"- status: {status}\n"
+            f"- output: {output_line}\n"
+            f"- error: {error_line}"
         )
 
     async def _flush_candidate_buffer_after_debounce(self) -> None:
@@ -256,17 +434,9 @@ class AgentV2Interviewer(Agent):
         fragment = (self._candidate_fragment_buffer or "").strip()
         if not fragment:
             return
-        revision = self._input_revision
         self._candidate_fragment_buffer = None
-        merged_pending = (
-            f"{self._pending_candidate_text} {fragment}".strip()
-            if self._pending_candidate_text
-            else fragment
-        )
-        self._pending_candidate_text = merged_pending
-        self._latest_candidate_text = merged_pending
-        if self._candidate_turn_task is None or self._candidate_turn_task.done():
-            self._candidate_turn_task = asyncio.create_task(self._run_candidate_turn_loop())
+        self._append_pending_candidate_text(fragment)
+        self._ensure_candidate_turn_task()
 
     def _is_duplicate_finalized_transcript_fragment(self, text: str) -> bool:
         """
@@ -303,6 +473,10 @@ class AgentV2Interviewer(Agent):
         - Clear pending text only after response speech is successfully scheduled.
         """
         while True:
+            if self._finish_sequence_started:
+                self._latest_candidate_text = None
+                self._pending_candidate_text = None
+                return
             text = (self._pending_candidate_text or "").strip()
             if not text:
                 self._latest_candidate_text = None
@@ -348,6 +522,7 @@ class AgentV2Interviewer(Agent):
                     )
 
             if not should_speak or speech_scheduled:
+                await self._publish_tool_calls(response)
                 try:
                     await self.orchestrator.append_chat_turns_after_publish(
                         workspace_id=self.identity.workspace_id,
@@ -518,6 +693,14 @@ class AgentV2Interviewer(Agent):
                     return
                 if agent_state == AgentState.SPEAKING:
                     self._pending_response = False
+                if (
+                    self._finish_after_current_speech
+                    and not self._pending_response
+                    and agent_state in (AgentState.IDLE, AgentState.LISTENING)
+                ):
+                    self._finish_after_current_speech = False
+                    self._begin_finish_interview_sequence()
+                    return
                 self._publish_state(agent_state)
             except Exception:
                 logger.exception("Failed to handle agent state change")
@@ -527,21 +710,163 @@ class AgentV2Interviewer(Agent):
         except Exception:
             logger.exception("Failed to register agent_state_changed listener")
 
-    def _publish_state(self, state: AgentState) -> None:
+    async def _publish_state_async(self, state: AgentState) -> None:
+        """
+        Publish one agent-state envelope to the LiveKit data channel.
+
+        This async variant is used by the finish sequence to preserve ordering
+        between the final visible status publish and room disconnect.
+        """
         try:
             room = self.session.room_io.room
         except Exception:
             logger.error("Room IO not available for agent state publish")
             return
         payload = json.dumps(EventEnvelope.agent_state(state).to_json())
+        try:
+            await room.local_participant.publish_data(payload, reliable=True)
+        except Exception:
+            logger.exception("Failed to publish agent state update")
+
+    def _publish_state(self, state: AgentState) -> None:
+        """
+        Fire-and-forget state publish used by normal session lifecycle updates.
+        """
 
         async def _send() -> None:
-            try:
-                await room.local_participant.publish_data(payload, reliable=True)
-            except Exception:
-                logger.exception("Failed to publish agent state update")
+            await self._publish_state_async(state)
 
         try:
             asyncio.create_task(_send())
         except Exception:
             logger.exception("Failed to schedule agent state publish")
+
+    async def _publish_tool_calls(self, response: AgentResponse) -> None:
+        """
+        Publish structured tool-call side effects to LiveKit data channel.
+
+        Lifecycle and commit semantics:
+        - This is invoked only for accepted (non-stale) turns in the candidate
+          turn loop.
+        - It runs only after the response has passed the same commit gate used
+          for chat persistence (`not should_speak` or speech scheduled).
+        - Failed tool dispatch does not abort the turn; the failure is logged
+          per tool call so one bad tool does not block unrelated side effects.
+
+        Data contract:
+        - Reads canonical structured output from `response.system_hints`.
+        - Maps each `ToolCall` through tool registry (`tool_event_from_call`)
+          to obtain transport event type + payload.
+        - Publishes envelope JSON matching frontend listener contract:
+          `{ "type": "<event_type>", "payload": { ... } }`.
+        """
+        structured_output = self._extract_structured_output(response)
+        if structured_output is None or not structured_output.tool_calls:
+            return
+        try:
+            room = self.session.room_io.room
+        except Exception:
+            logger.error("Room IO not available for tool-call publish")
+            return
+
+        finish_requested = False
+        for tool_call in structured_output.tool_calls:
+            try:
+                event_type, payload = tool_event_from_call(
+                    tool_name=tool_call.name,
+                    arguments=tool_call.arguments,
+                )
+                message = json.dumps(
+                    EventEnvelope(
+                        event_type=event_type,
+                        payload=payload,
+                    ).to_json()
+                )
+                await room.local_participant.publish_data(message, reliable=True)
+                if event_type == EventType.FINISH_INTERVIEW:
+                    finish_requested = True
+            except Exception:
+                logger.exception("Failed to publish tool call event tool=%s", tool_call.name)
+        if finish_requested:
+            if response.should_speak:
+                # Preserve the closing utterance. Finish sequence starts after
+                # speaking completes and session returns to listening/idle.
+                self._finish_after_current_speech = True
+            else:
+                self._begin_finish_interview_sequence()
+
+    def _begin_finish_interview_sequence(self) -> None:
+        """
+        Start one-time finish flow requested by structured tool calls.
+
+        Responsibilities:
+        - Stop accepting new transcript/code-run turns in this room.
+        - Cancel in-flight reasoning so stale speech is not emitted.
+        - Publish explicit left-room state for panel UX.
+        - Disconnect room participant to end interviewer presence.
+        """
+        if self._finish_sequence_started:
+            return
+        self._finish_sequence_started = True
+        self._finish_after_current_speech = False
+        self._pending_response = False
+        self.turn_coordinator.cancel_inflight_turn(reason="finish_interview")
+        self._interrupt_speech_for_forced_turn()
+        debounce_task = self._candidate_debounce_task
+        if debounce_task is not None and not debounce_task.done():
+            debounce_task.cancel()
+        self._candidate_fragment_buffer = None
+        self._pending_candidate_text = None
+        self._latest_candidate_text = None
+        try:
+            asyncio.create_task(self._finish_and_leave_room())
+        except Exception:
+            logger.exception("Failed to schedule finish-and-leave sequence")
+
+    async def _finish_and_leave_room(self) -> None:
+        """
+        Publish final status and disconnect the interviewer from room.
+
+        Ordering matters:
+        1. Publish `agent_state=left_room` so panel can show explicit status.
+        2. Sleep briefly to give reliable data publish a chance to flush.
+        3. Disconnect local participant from LiveKit room.
+        """
+        await self._publish_state_async(AgentState.LEFT_ROOM)
+        await asyncio.sleep(0.15)
+        try:
+            room = self.session.room_io.room
+        except Exception:
+            logger.error("Room IO not available for finish disconnect")
+            return
+        try:
+            await room.disconnect()
+        except Exception:
+            logger.exception("Failed to disconnect room during finish sequence")
+        finally:
+            if self._on_finish_requested is not None:
+                try:
+                    self._on_finish_requested()
+                except Exception:
+                    logger.exception("Failed to run finish callback")
+
+    @staticmethod
+    def _extract_structured_output(response: AgentResponse) -> StructuredAgentOutput | None:
+        """
+        Parse typed structured output from response hints.
+
+        The interviewer writes canonical structured payload to:
+        `response.system_hints["agent_output"]`.
+        This helper keeps parsing centralized for both tool dispatch and any
+        future transport side effects tied to structured output.
+        """
+        if response.system_hints is None:
+            return None
+        raw = response.system_hints.get("agent_output")
+        if raw is None:
+            return None
+        try:
+            return StructuredAgentOutput.from_json(raw)
+        except Exception:
+            logger.exception("Failed to parse structured output for tool dispatch")
+            return None

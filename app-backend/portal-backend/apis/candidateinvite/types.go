@@ -7,16 +7,16 @@ type createCandidateInvitesRequest struct {
 }
 
 type candidateInviteResponse struct {
-	ID             primitive.ObjectID `json:"id" swaggertype:"string"`
-	WorkspaceID    primitive.ObjectID `json:"workspaceId" swaggertype:"string"`
-	TestID         primitive.ObjectID `json:"testId" swaggertype:"string"`
-	CandidateEmail string             `json:"candidateEmail"`
-	InviteCode     string             `json:"inviteCode"`
-	Status         string             `json:"status"`
+	ID             primitive.ObjectID     `json:"id" swaggertype:"string"`
+	WorkspaceID    primitive.ObjectID     `json:"workspaceId" swaggertype:"string"`
+	TestID         primitive.ObjectID     `json:"testId" swaggertype:"string"`
+	CandidateEmail string                 `json:"candidateEmail"`
+	InviteCode     string                 `json:"inviteCode"`
+	Status         string                 `json:"status"`
 	Result         map[string]interface{} `json:"result,omitempty"`
-	Transcript     string             `json:"transcript,omitempty"`
-	CreatedAtUnix  int64              `json:"createdAt"`
-	UpdatedAtUnix  int64              `json:"updatedAt"`
+	Transcript     string                 `json:"transcript,omitempty"`
+	CreatedAtUnix  int64                  `json:"createdAt"`
+	UpdatedAtUnix  int64                  `json:"updatedAt"`
 }
 
 type createCandidateInvitesResponse struct {
@@ -70,10 +70,10 @@ type candidateInviteTestProblem struct {
 }
 
 type candidateInviteTestResponse struct {
-	TestID                  string                      `json:"testId"`
-	TestName                string                      `json:"testName"`
+	TestID                  string                       `json:"testId"`
+	TestName                string                       `json:"testName"`
 	Problems                []candidateInviteTestProblem `json:"problems"`
-	AllowInterviewerResults bool                        `json:"allowInterviewerResults"`
+	AllowInterviewerResults bool                         `json:"allowInterviewerResults"`
 }
 
 type candidateInviteProblemSample struct {
@@ -82,20 +82,58 @@ type candidateInviteProblemSample struct {
 }
 
 type candidateInviteProblemResponse struct {
-	ID               string                       `json:"id"`
-	Title            string                       `json:"title"`
-	Difficulty       string                       `json:"difficulty"`
-	TimeLimitMinutes int                          `json:"timeLimitMinutes"`
-	Description      string                       `json:"description"`
-	InputSpec        string                       `json:"inputSpec"`
-	OutputSpec       string                       `json:"outputSpec"`
-	Constraints      string                       `json:"constraints"`
-	Tags             []string                     `json:"tags,omitempty"`
+	ID               string                           `json:"id"`
+	Title            string                           `json:"title"`
+	Difficulty       string                           `json:"difficulty"`
+	TimeLimitMinutes int                              `json:"timeLimitMinutes"`
+	Description      string                           `json:"description"`
+	InputSpec        string                           `json:"inputSpec"`
+	OutputSpec       string                           `json:"outputSpec"`
+	Constraints      string                           `json:"constraints"`
+	Tags             []string                         `json:"tags,omitempty"`
 	Languages        []candidateInviteProblemLanguage `json:"languages,omitempty"`
-	Samples          []candidateInviteProblemSample `json:"samples"`
+	Samples          []candidateInviteProblemSample   `json:"samples"`
 }
 
 type candidateInviteProblemLanguage struct {
 	Language string `json:"language"`
 	Code     string `json:"code"`
+}
+
+type candidateInviteInterviewProcessResponse struct {
+	ID                  primitive.ObjectID                  `json:"id" swaggertype:"string"`
+	WorkspaceID         primitive.ObjectID                  `json:"workspaceId" swaggertype:"string"`
+	TestID              primitive.ObjectID                  `json:"testId" swaggertype:"string"`
+	CandidateEmail      string                              `json:"candidateEmail"`
+	Status              string                              `json:"status"`
+	ProblemLogs         []candidateInviteProcessProblemLog  `json:"problemLogs"`
+	CriteriaEvaluations []candidateInviteCriteriaEvaluation `json:"criteriaEvaluations"`
+	ChatHistory         []candidateInviteProcessChatTurn    `json:"chatHistory"`
+}
+
+type candidateInviteProcessProblemLog struct {
+	ProblemID    string                           `json:"problemId"`
+	LogID        string                           `json:"logId"`
+	TimestampUTC string                           `json:"timestampUtc,omitempty"`
+	Reasoning    string                           `json:"reasoning"`
+	Action       string                           `json:"action"`
+	ToolCalls    []candidateInviteProcessToolCall `json:"toolCalls,omitempty"`
+}
+
+type candidateInviteProcessToolCall struct {
+	Name      string                 `json:"name"`
+	Arguments map[string]interface{} `json:"arguments"`
+}
+
+type candidateInviteCriteriaEvaluation struct {
+	CriterionKey string  `json:"criterionKey"`
+	ReferenceLog string  `json:"referenceLog,omitempty"`
+	Score        float64 `json:"score"`
+	Reason       string  `json:"reason,omitempty"`
+}
+
+type candidateInviteProcessChatTurn struct {
+	Speaker      string `json:"speaker"`
+	Text         string `json:"text"`
+	TimestampUTC string `json:"timestampUtc,omitempty"`
 }

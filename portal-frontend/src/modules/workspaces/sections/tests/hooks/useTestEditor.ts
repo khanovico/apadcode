@@ -59,6 +59,7 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
   const [configLoading, setConfigLoading] = useState(false)
   const [problemsLoading, setProblemsLoading] = useState(false)
   const maxProblemsPerTest = config?.maxProblemsPerTest || 0
+  const maxCriteriaPerTest = config?.maxCriteriaPerTest || 0
 
   useEffect(() => {
     if (!workspaceId) return
@@ -109,9 +110,10 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
       setScoringAgenda(config.scoringAgendas[0].id)
     }
     if (scoringCriteria.length === 0 && config.scoringCriteria.length > 0) {
-      setScoringCriteria(config.scoringCriteria.slice(0, 5).map((criterion) => criterion.id))
+      const limit = maxCriteriaPerTest > 0 ? maxCriteriaPerTest : 5
+      setScoringCriteria(config.scoringCriteria.slice(0, limit).map((criterion) => criterion.id))
     }
-  }, [aiVoice, config, scoringAgenda, scoringCriteria.length, track])
+  }, [aiVoice, config, maxCriteriaPerTest, scoringAgenda, scoringCriteria.length, track])
 
   useEffect(() => {
     if (!workspaceId || !testId) return
@@ -236,7 +238,14 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
 
   const toggleCriterion = (value: string) => {
     if (isReadOnly) return
-    setScoringCriteria((prev) => (prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]))
+    setScoringCriteria((prev) => {
+      if (prev.includes(value)) return prev.filter((item) => item !== value)
+      if (maxCriteriaPerTest > 0 && prev.length >= maxCriteriaPerTest) {
+        onErrorRef.current(`You can select up to ${maxCriteriaPerTest} scoring criteria.`)
+        return prev
+      }
+      return [...prev, value]
+    })
   }
 
   const toggleCriteriaExpanded = () => {
@@ -328,9 +337,12 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     if (maxProblemsPerTest > 0 && selectedProblems.length > maxProblemsPerTest) {
       issues.push(`Use at most ${maxProblemsPerTest} problems per test.`)
     }
+    if (maxCriteriaPerTest > 0 && scoringCriteria.length > maxCriteriaPerTest) {
+      issues.push(`Use at most ${maxCriteriaPerTest} scoring criteria per test.`)
+    }
     if (config && scoringCriteria.length === 0) issues.push('Select at least one scoring criteria.')
     return issues
-  }, [config, maxProblemsPerTest, name, scoringCriteria.length, selectedProblems.length, track])
+  }, [config, maxCriteriaPerTest, maxProblemsPerTest, name, scoringCriteria.length, selectedProblems.length, track])
 
   const canSave = canEdit && validationIssues.length === 0 && !saving && !!config
 
@@ -390,6 +402,7 @@ const useTestEditor = ({ workspaceId, testId, canEdit, onError }: UseTestEditorA
     selectedProblems,
     allProblems: problems,
     maxProblemsPerTest,
+    maxCriteriaPerTest,
     selectedLanguages,
     totalProblemMinutes,
     trackLabel,

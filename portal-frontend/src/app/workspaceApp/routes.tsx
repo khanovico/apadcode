@@ -4,6 +4,7 @@ import { problemRoutes } from '@modules/workspaces/sections/problems/routes'
 import { userRoutes } from '@modules/workspaces/sections/users/routes'
 import SettingsListPage from '@modules/workspaces/sections/settings/SettingsListPage'
 import WorkspaceDashboardPage from '@modules/workspaces/sections/dashboard/DashboardPage'
+import InterviewProcessPage from '@modules/workspaces/sections/results/InterviewProcessPage'
 import ResultDetailPage from '@modules/workspaces/sections/results/ResultDetailPage'
 import ResultsListPage from '@modules/workspaces/sections/results/ResultsListPage'
 import TestEditorPage from '@modules/workspaces/sections/tests/TestEditorPage'
@@ -24,6 +25,7 @@ export const workspaceAppRoutes = (
       <Route path="tests/:testId" element={<TestEditorPage />} />
       <Route path="results" element={<ResultsListPage />} />
       <Route path="results/:resultId" element={<ResultDetailPage />} />
+      <Route path="results/:resultId/process" element={<InterviewProcessPage />} />
       <Route path="settings" element={<SettingsListPage />} />
     </Route>
   </Route>

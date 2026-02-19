@@ -5,7 +5,11 @@ import { publishMessage } from '../utils/ably';
 
 export type RoomConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
-export type AgentState = 'initializing' | 'idle' | 'listening' | 'thinking' | 'speaking';
+export type AgentState = 'initializing' | 'idle' | 'listening' | 'thinking' | 'speaking' | 'left_room';
+
+type AllowStartCodingEvent = { type: 'allow_candidate_start_coding'; payload: { allowed: boolean } };
+type FinishInterviewEvent = { type: 'finish_interview'; payload: { requested: boolean } };
+type AgentDataEvent = AgentStateEvent | AllowStartCodingEvent | FinishInterviewEvent;
 
 interface AgentStateEventPayload {
   state: AgentState;
@@ -21,6 +25,7 @@ export interface UseLiveKitRoomReturn {
   status: RoomConnectionStatus;
   error: string | null;
   agentState: AgentState | null;
+  runEnabled: boolean;
   connect: (config: LiveKitConnectionConfig, metadata?: RoomCreationMetadata) => Promise<void>;
   disconnect: () => Promise<void>;
 }
@@ -38,6 +43,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
   const [status, setStatus] = useState<RoomConnectionStatus>('disconnected');
   const [error, setError] = useState<string | null>(null);
   const [agentState, setAgentState] = useState<AgentState | null>(null);
+  const [runEnabled, setRunEnabled] = useState(false);
   const isConnectingRef = useRef(false);
   const eventHandlersRef = useRef<{ room: Room; handlers: Array<() => void> } | null>(null);
   const audioElementsRef = useRef<Map<string, HTMLAudioElement>>(new Map());
@@ -94,6 +100,10 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
       audioElement.remove();
       audioElementsRef.current.delete(elementId);
     }
+    if (participant.identity.startsWith('agent') || participant.isAgent) {
+      setAgentState('left_room');
+      setRunEnabled(false);
+    }
   }, []);
 
   const connect = useCallback(async (config: LiveKitConnectionConfig, metadata?: RoomCreationMetadata) => {
@@ -105,6 +115,8 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
       isConnectingRef.current = true;
       setStatus('connecting');
       setError(null);
+      setRunEnabled(false);
+      setAgentState(null);
       
       try {
         if (!audioContextRef.current) {
@@ -191,15 +203,23 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
       const handleDataReceived = (payload: Uint8Array) => {
         try {
           const decoded = new TextDecoder().decode(payload);
-          const data = JSON.parse(decoded) as AgentStateEvent;
-          if (data.type !== 'agent_state') {
+          const data = JSON.parse(decoded) as AgentDataEvent;
+          if (data.type === 'agent_state') {
+            const nextState = data.payload?.state;
+            if (!nextState) {
+              return;
+            }
+            setAgentState(nextState);
             return;
           }
-          const nextState = data.payload?.state;
-          if (!nextState) {
+          if (data.type === 'allow_candidate_start_coding' && data.payload?.allowed) {
+            setRunEnabled(true);
             return;
           }
-          setAgentState(nextState);
+          if (data.type === 'finish_interview' && data.payload?.requested) {
+            setRunEnabled(false);
+            return;
+          }
         } catch {
           // ignore malformed data
         }
@@ -209,7 +229,8 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
         setStatus('disconnected');
         setRoom(null);
         eventHandlersRef.current = null;
-        setAgentState(null);
+        setAgentState((prev) => (prev === 'left_room' ? prev : null));
+        setRunEnabled(false);
         audioElementsRef.current.forEach((element) => element.remove());
         audioElementsRef.current.clear();
         if (localAudioTrackRef.current) {
@@ -272,6 +293,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
       setRoom(null);
       setStatus('disconnected');
       setError(null);
+      setRunEnabled(false);
       isConnectingRef.current = false;
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Failed to disconnect from room';
@@ -304,6 +326,7 @@ export const useLiveKitRoom = (): UseLiveKitRoomReturn => {
     status,
     error,
     agentState,
+    runEnabled,
     connect,
     disconnect,
   };
