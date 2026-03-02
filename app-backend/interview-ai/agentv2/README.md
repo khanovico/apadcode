@@ -230,6 +230,8 @@ LangSmith prompt expectations:
 - Prompt names are defined in `agentv2/interviewer/llm_interviewer/prompts.py`.
 - `agentv2-global` variables:
   - none
+- `agentv2-global-no-eval` variables:
+  - none
 - `agentv2-stage-not-yet-started` variables:
   - none
 - `agentv2-stage-problem-clarification` variables:
@@ -251,8 +253,19 @@ LangSmith prompt expectations:
   - `current_stage_description`
   - `current_stage_transition_policy`
   - `allowed_actions_for_stage`
-  - `stage_transition_catalog`
   - `stage_catalog`
+- `agentv2-output-contract-no-eval` variables:
+  - `current_stage`
+  - `current_stage_description`
+  - `current_stage_transition_policy`
+  - `allowed_actions_for_stage`
+  - `stage_catalog`
+
+Feature gate:
+- `ENABLE_ENGINE_2=true` uses `agentv2-global-no-eval`.
+- `ENABLE_ENGINE_2=false` (default) uses `agentv2-global`.
+- `ENABLE_ENGINE_2=true` uses `agentv2-output-contract-no-eval`.
+- `ENABLE_ENGINE_2=false` (default) uses `agentv2-output-contract`.
 
 Prompts should return either a system/user pair or a messages list so
 `LangSmithPromptProvider` can extract the system and user prompts.

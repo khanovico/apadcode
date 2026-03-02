@@ -26,6 +26,11 @@ GLOBAL_PROMPT = PromptSpec(
     variables=tuple(),
 )
 
+GLOBAL_NO_EVAL_PROMPT = PromptSpec(
+    name="agentv2-global-no-eval",
+    variables=tuple(),
+)
+
 STAGE_NOT_YET_STARTED_PROMPT = PromptSpec(
     name="agentv2-stage-not-yet-started",
     variables=tuple(),
@@ -79,6 +84,44 @@ UNIFIED_USER_PROMPT = PromptSpec(
     ),
 )
 
+OUTPUT_CONTRACT_SHARED_VARIABLES = (
+    PromptVariable(
+        key="current_stage",
+        description="Current active problem stage enum value.",
+    ),
+    PromptVariable(
+        key="current_stage_description",
+        description="Human-readable meaning of current stage.",
+    ),
+    PromptVariable(
+        key="current_stage_transition_policy",
+        description=(
+            "Policy text describing how next_stage_proposal should be "
+            "chosen from the current stage."
+        ),
+    ),
+    PromptVariable(
+        key="allowed_actions_for_stage",
+        description=(
+            "Bullet-list text of action enum values allowed for current "
+            "stage with short descriptions."
+        ),
+    ),
+    # PromptVariable(
+    #     key="stage_transition_catalog",
+    #     description=(
+    #         "Bullet-list text of transition policies for all stages."
+    #     ),
+    # ),
+    PromptVariable(
+        key="stage_catalog",
+        description=(
+            "Bullet-list text of all stage enum values with descriptions "
+            "for next_stage_proposal guidance."
+        ),
+    ),
+)
+
 OUTPUT_CONTRACT_PROMPT = PromptSpec(
     name="agentv2-output-contract",
     variables=(
@@ -89,40 +132,11 @@ OUTPUT_CONTRACT_PROMPT = PromptSpec(
                 "Use '(none)' when no criteria are configured."
             ),
         ),
-        PromptVariable(
-            key="current_stage",
-            description="Current active problem stage enum value.",
-        ),
-        PromptVariable(
-            key="current_stage_description",
-            description="Human-readable meaning of current stage.",
-        ),
-        PromptVariable(
-            key="current_stage_transition_policy",
-            description=(
-                "Policy text describing how next_stage_proposal should be "
-                "chosen from the current stage."
-            ),
-        ),
-        PromptVariable(
-            key="allowed_actions_for_stage",
-            description=(
-                "Bullet-list text of action enum values allowed for current "
-                "stage with short descriptions."
-            ),
-        ),
-        # PromptVariable(
-        #     key="stage_transition_catalog",
-        #     description=(
-        #         "Bullet-list text of transition policies for all stages."
-        #     ),
-        # ),
-        PromptVariable(
-            key="stage_catalog",
-            description=(
-                "Bullet-list text of all stage enum values with descriptions "
-                "for next_stage_proposal guidance."
-            ),
-        ),
+        *OUTPUT_CONTRACT_SHARED_VARIABLES,
     ),
+)
+
+OUTPUT_CONTRACT_NO_EVAL_PROMPT = PromptSpec(
+    name="agentv2-output-contract-no-eval",
+    variables=OUTPUT_CONTRACT_SHARED_VARIABLES,
 )

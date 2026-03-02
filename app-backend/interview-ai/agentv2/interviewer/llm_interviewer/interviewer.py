@@ -44,6 +44,7 @@ from core.llm.prompts import (
     render_prompt,
 )
 from agentv2.interviewer.llm_interviewer.prompts import (
+    GLOBAL_NO_EVAL_PROMPT,
     GLOBAL_PROMPT,
     STAGE_DESIGN_PROMPT,
     STAGE_EXECUTION_LOOP_PROMPT,
@@ -57,6 +58,7 @@ from agentv2.interviewer.llm_interviewer.schema import LLMInterviewerStructuredO
 from core.env_parser import EnvParser
 
 logger = logging.getLogger(__name__)
+ENABLE_ENGINE_2 = EnvParser.bool("ENABLE_ENGINE_2", False)
 
 GLOBAL_FINISH_INTERVIEW_TOOL_INSTRUCTION = (
     "Global tool rule: If the candidate clearly asks to end/finish/stop the "
@@ -480,7 +482,7 @@ class LLMInterviewer(TemplateInterviewer):
             stage=stage,
         )
         global_render = await render_prompt(
-            spec=GLOBAL_PROMPT,
+            spec=GLOBAL_NO_EVAL_PROMPT if ENABLE_ENGINE_2 else GLOBAL_PROMPT,
             variables=PromptVariables(values=tuple()),
             provider=self.prompt_provider,
         )
