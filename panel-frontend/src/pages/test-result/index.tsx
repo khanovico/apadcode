@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { EvaluationCriterion, type Problem, deleteRoom } from '../../apis/panel';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
@@ -55,6 +55,116 @@ const MetricCard = ({ title, description, rating, reason }: MetricCardProps) => 
   );
 };
 
+interface ExperienceRatingProps {
+  value: number;
+  onChange: (value: number) => void;
+  disabled?: boolean;
+}
+
+const ExperienceRating = ({ value, onChange, disabled = false }: ExperienceRatingProps) => {
+  return (
+    <div className="flex items-center gap-2" role="radiogroup" aria-label="Rate your interview experience">
+      {Array.from({ length: 5 }).map((_, index) => {
+        const score = index + 1;
+        const isSelected = score <= value;
+        return (
+          <button
+            key={score}
+            type="button"
+            role="radio"
+            aria-checked={value === score}
+            aria-label={`${score} star${score > 1 ? 's' : ''}`}
+            disabled={disabled}
+            onClick={() => onChange(score)}
+            className={`text-3xl leading-none transition-colors ${isSelected ? 'text-yellow-400' : 'text-gray-500'} ${
+              disabled ? 'cursor-not-allowed opacity-70' : 'hover:text-yellow-300'
+            }`}
+          >
+            ★
+          </button>
+        );
+      })}
+      <span className="ml-2 text-sm text-gray-300">{value > 0 ? `${value}/5` : 'Select a rating'}</span>
+    </div>
+  );
+};
+
+interface ExperienceFeedbackSectionProps {
+  experienceRating: number;
+  onRatingChange: (value: number) => void;
+  experienceComment: string;
+  onCommentChange: (value: string) => void;
+  feedbackSubmitted: boolean;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onGoHome: () => void;
+}
+
+const ExperienceFeedbackSection = ({
+  experienceRating,
+  onRatingChange,
+  experienceComment,
+  onCommentChange,
+  feedbackSubmitted,
+  onSubmit,
+  onGoHome,
+}: ExperienceFeedbackSectionProps) => {
+  return (
+    <section className="mb-8">
+      <div className="bg-gray-800 rounded-lg p-6 border border-gray-700 max-w-3xl mx-auto">
+        <h2 className="text-2xl font-semibold mb-2">Rate your experience</h2>
+        <p className="text-gray-300 text-sm mb-4">
+          Your feedback helps us improve interview quality and fairness.{' '}
+          <a
+            href="https://www.apadcode.com"
+            target="_blank"
+            rel="noreferrer"
+            className="text-blue-300 hover:text-blue-200 underline underline-offset-2"
+          >
+            Visit our website
+          </a>
+          .
+        </p>
+        <form className="space-y-4" onSubmit={onSubmit}>
+          <ExperienceRating value={experienceRating} onChange={onRatingChange} disabled={feedbackSubmitted} />
+          <div>
+            <label htmlFor="experience-comment" className="text-sm text-gray-200 font-medium block mb-2">
+              Tell us more (optional)
+            </label>
+            <textarea
+              id="experience-comment"
+              rows={4}
+              maxLength={1000}
+              value={experienceComment}
+              onChange={(event) => onCommentChange(event.target.value)}
+              disabled={feedbackSubmitted}
+              placeholder="What worked well, and what should we improve?"
+              className="w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-2 text-gray-100 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-70 disabled:cursor-not-allowed"
+            />
+            <p className="text-xs text-gray-400 mt-1">{experienceComment.length}/1000</p>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="submit"
+              disabled={feedbackSubmitted || experienceRating === 0}
+              className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors text-white font-medium"
+            >
+              {feedbackSubmitted ? 'Feedback submitted' : 'Submit feedback'}
+            </button>
+            <button
+              type="button"
+              onClick={onGoHome}
+              className="px-5 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 transition-colors text-white font-medium"
+            >
+              Go back to home
+            </button>
+          </div>
+          {feedbackSubmitted ? <p className="text-emerald-300 text-sm">Thanks for your feedback.</p> : null}
+        </form>
+      </div>
+    </section>
+  );
+};
+
 export const TestResultPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -69,6 +179,9 @@ export const TestResultPage = () => {
   const problem = location.state?.problem as Problem | undefined;
   const roomName = location.state?.roomName as string | undefined;
   const inviteToken = ((location.state?.inviteToken as string | undefined) || sessionStorage.getItem(INVITE_TOKEN_KEY) || '').trim();
+  const [experienceRating, setExperienceRating] = useState(0);
+  const [experienceComment, setExperienceComment] = useState('');
+  const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
 
   useEffect(() => {
     if (!skipEvaluation && !resultEmailPending) {
@@ -84,6 +197,14 @@ export const TestResultPage = () => {
 
   const handleGoHome = () => {
     navigate('/');
+  };
+
+  const handleFeedbackSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (feedbackSubmitted || experienceRating === 0) {
+      return;
+    }
+    setFeedbackSubmitted(true);
   };
 
   if (error) {
@@ -121,16 +242,21 @@ export const TestResultPage = () => {
 
   if (resultEmailPending) {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-gray-900 overflow-hidden">
-        <div className="text-center space-y-6 max-w-md">
-          <div className="text-white text-2xl font-semibold">Thank you!</div>
-          <div className="text-gray-300">Your interview result will be emailed to you shortly.</div>
-          <button
-            onClick={handleGoHome}
-            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
-          >
-            Go back to home
-          </button>
+      <div className="min-h-screen w-full bg-gray-900 text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-4xl">
+          <div className="mb-8 text-center space-y-3">
+            <div className="text-white text-3xl font-semibold">Thank you!</div>
+            <div className="text-gray-300">Your interview result will be emailed to you shortly.</div>
+          </div>
+          <ExperienceFeedbackSection
+            experienceRating={experienceRating}
+            onRatingChange={setExperienceRating}
+            experienceComment={experienceComment}
+            onCommentChange={setExperienceComment}
+            feedbackSubmitted={feedbackSubmitted}
+            onSubmit={handleFeedbackSubmit}
+            onGoHome={handleGoHome}
+          />
         </div>
       </div>
     );
@@ -138,16 +264,21 @@ export const TestResultPage = () => {
 
   if (skipEvaluation) {
     return (
-      <div className="h-screen w-full flex items-center justify-center bg-gray-900 overflow-hidden">
-        <div className="text-center space-y-6 max-w-md">
-          <div className="text-white text-2xl font-semibold">Thank you!</div>
-          <div className="text-gray-300">Your interview has been submitted.</div>
-          <button
-            onClick={handleGoHome}
-            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
-          >
-            Go back to home
-          </button>
+      <div className="min-h-screen w-full bg-gray-900 text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-4xl">
+          <div className="mb-8 text-center space-y-3">
+            <div className="text-white text-3xl font-semibold">Thank you!</div>
+            <div className="text-gray-300">Your interview has been submitted.</div>
+          </div>
+          <ExperienceFeedbackSection
+            experienceRating={experienceRating}
+            onRatingChange={setExperienceRating}
+            experienceComment={experienceComment}
+            onCommentChange={setExperienceComment}
+            feedbackSubmitted={feedbackSubmitted}
+            onSubmit={handleFeedbackSubmit}
+            onGoHome={handleGoHome}
+          />
         </div>
       </div>
     );
@@ -219,14 +350,15 @@ export const TestResultPage = () => {
           </div>
         </div>
 
-        <div className="flex justify-center">
-          <button
-            onClick={handleGoHome}
-            className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
-          >
-            Go back to home
-          </button>
-        </div>
+        <ExperienceFeedbackSection
+          experienceRating={experienceRating}
+          onRatingChange={setExperienceRating}
+          experienceComment={experienceComment}
+          onCommentChange={setExperienceComment}
+          feedbackSubmitted={feedbackSubmitted}
+          onSubmit={handleFeedbackSubmit}
+          onGoHome={handleGoHome}
+        />
       </div>
     </div>
   );
