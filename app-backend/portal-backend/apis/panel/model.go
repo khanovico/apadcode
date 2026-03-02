@@ -86,3 +86,13 @@ type JoinResponse struct {
 	Token    string `json:"token"`
 	URL      string `json:"url"`
 }
+
+type SubmitExperienceFeedbackRequest struct {
+	Stars   int    `json:"stars"`
+	Comment string `json:"comment,omitempty"`
+}
+
+type SubmitExperienceFeedbackResponse struct {
+	Message    string `json:"message"`
+	FeedbackID string `json:"feedback_id"`
+}

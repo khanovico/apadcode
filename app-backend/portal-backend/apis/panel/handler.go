@@ -18,6 +18,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
+	"github.com/apadlab/portal-backend/models/candidatefeedback"
 	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/problem"
 	"github.com/apadlab/portal-backend/models/testconfig"
@@ -685,6 +686,84 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		Success: true,
 		Output:  outputStr,
 		Error:   "",
+	})
+}
+
+// SubmitExperienceFeedback godoc
+// @Summary Submit candidate interview experience feedback
+// @Tags Panel
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param payload body SubmitExperienceFeedbackRequest true "Feedback payload"
+// @Success 200 {object} SubmitExperienceFeedbackResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/feedback [post]
+func SubmitExperienceFeedback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
+		return
+	}
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
+		return
+	}
+
+	var req SubmitExperienceFeedbackRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Stars < 1 || req.Stars > 5 {
+		httputil.RespondError(w, http.StatusBadRequest, "stars must be between 1 and 5")
+		return
+	}
+	comment := strings.TrimSpace(req.Comment)
+	if len(comment) > 2000 {
+		httputil.RespondError(w, http.StatusBadRequest, "comment must be 2000 characters or fewer")
+		return
+	}
+
+	inv, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("invite_id", inviteID.Hex()).Error("Failed to load candidate invite for feedback")
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to validate invite")
+		return
+	}
+	if inv == nil {
+		httputil.RespondError(w, http.StatusNotFound, "invite not found")
+		return
+	}
+
+	feedback, err := candidatefeedback.UpsertByInvite(ctx, candidatefeedback.UpsertInput{
+		WorkspaceID:       workspaceID,
+		CandidateInviteID: inviteID,
+		FromName:          strings.TrimSpace(inviteCtx.CandidateName),
+		FromEmail:         strings.TrimSpace(inv.CandidateEmail),
+		Stars:             req.Stars,
+		Comment:           comment,
+	})
+	if err != nil {
+		log4v.WithError(err).WithField("invite_id", inviteID.Hex()).Error("Failed to upsert candidate feedback")
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to save feedback")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, SubmitExperienceFeedbackResponse{
+		Message:    "feedback saved",
+		FeedbackID: feedback.ID.Hex(),
 	})
 }
 

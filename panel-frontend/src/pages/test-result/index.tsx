@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { EvaluationCriterion, type Problem, deleteRoom } from '../../apis/panel';
+import { EvaluationCriterion, type Problem, deleteRoom, submitExperienceFeedback } from '../../apis/panel';
 import { INVITE_TOKEN_KEY } from '../../constants/storage';
 
 interface StarRatingProps {
@@ -95,6 +95,8 @@ interface ExperienceFeedbackSectionProps {
   experienceComment: string;
   onCommentChange: (value: string) => void;
   feedbackSubmitted: boolean;
+  feedbackSubmitting: boolean;
+  submitError: string | null;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onGoHome: () => void;
 }
@@ -105,6 +107,8 @@ const ExperienceFeedbackSection = ({
   experienceComment,
   onCommentChange,
   feedbackSubmitted,
+  feedbackSubmitting,
+  submitError,
   onSubmit,
   onGoHome,
 }: ExperienceFeedbackSectionProps) => {
@@ -145,10 +149,10 @@ const ExperienceFeedbackSection = ({
           <div className="flex items-center justify-between gap-3">
             <button
               type="submit"
-              disabled={feedbackSubmitted || experienceRating === 0}
+              disabled={feedbackSubmitted || feedbackSubmitting || experienceRating === 0}
               className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-600 disabled:cursor-not-allowed transition-colors text-white font-medium"
             >
-              {feedbackSubmitted ? 'Feedback submitted' : 'Submit feedback'}
+              {feedbackSubmitted ? 'Feedback submitted' : feedbackSubmitting ? 'Submitting...' : 'Submit feedback'}
             </button>
             <button
               type="button"
@@ -159,6 +163,7 @@ const ExperienceFeedbackSection = ({
             </button>
           </div>
           {feedbackSubmitted ? <p className="text-emerald-300 text-sm">Thanks for your feedback.</p> : null}
+          {submitError ? <p className="text-red-300 text-sm">{submitError}</p> : null}
         </form>
       </div>
     </section>
@@ -182,6 +187,8 @@ export const TestResultPage = () => {
   const [experienceRating, setExperienceRating] = useState(0);
   const [experienceComment, setExperienceComment] = useState('');
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!skipEvaluation && !resultEmailPending) {
@@ -199,12 +206,31 @@ export const TestResultPage = () => {
     navigate('/');
   };
 
-  const handleFeedbackSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleFeedbackSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (feedbackSubmitted || experienceRating === 0) {
+    if (feedbackSubmitted || feedbackSubmitting || experienceRating === 0) {
       return;
     }
-    setFeedbackSubmitted(true);
+    if (!inviteToken) {
+      setSubmitError('Session is missing. Please reopen the invite link and try again.');
+      return;
+    }
+
+    setFeedbackSubmitting(true);
+    setSubmitError(null);
+    try {
+      await submitExperienceFeedback(
+        inviteToken,
+        experienceRating,
+        experienceComment.trim() ? experienceComment.trim() : undefined,
+      );
+      setFeedbackSubmitted(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to submit feedback';
+      setSubmitError(msg);
+    } finally {
+      setFeedbackSubmitting(false);
+    }
   };
 
   if (error) {
@@ -254,6 +280,8 @@ export const TestResultPage = () => {
             experienceComment={experienceComment}
             onCommentChange={setExperienceComment}
             feedbackSubmitted={feedbackSubmitted}
+            feedbackSubmitting={feedbackSubmitting}
+            submitError={submitError}
             onSubmit={handleFeedbackSubmit}
             onGoHome={handleGoHome}
           />
@@ -276,6 +304,8 @@ export const TestResultPage = () => {
             experienceComment={experienceComment}
             onCommentChange={setExperienceComment}
             feedbackSubmitted={feedbackSubmitted}
+            feedbackSubmitting={feedbackSubmitting}
+            submitError={submitError}
             onSubmit={handleFeedbackSubmit}
             onGoHome={handleGoHome}
           />
@@ -356,6 +386,8 @@ export const TestResultPage = () => {
           experienceComment={experienceComment}
           onCommentChange={setExperienceComment}
           feedbackSubmitted={feedbackSubmitted}
+          feedbackSubmitting={feedbackSubmitting}
+          submitError={submitError}
           onSubmit={handleFeedbackSubmit}
           onGoHome={handleGoHome}
         />
