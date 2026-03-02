@@ -28,6 +28,7 @@ import (
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/rmq"
+	"github.com/apadlab/portal-backend/pkg/slack"
 	"github.com/apadlab/portal-backend/utils"
 )
 
@@ -499,6 +500,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log4v.WithField("invite", inviteCtx.InviteID).WithField("workspace", inviteCtx.WorkspaceID).WithField("test", inviteCtx.TestID).WithField("room", effectiveRoomName).Debug("Evaluation context resolved")
+	notifyInterviewFinishedToSlack(ctx, inviteCtx, inv, workspaceID, effectiveRoomName)
 
 	if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
 		httputil.RespondJSON(w, http.StatusOK, EvaluationQueuedResponse{Status: candidateinvite.StatusFinished})
@@ -508,8 +510,13 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondJSON(w, http.StatusOK, EvaluationQueuedResponse{Status: candidateinvite.StatusFailed})
 		return
 	}
+
 	if inv.EvaluationStatus == candidateinvite.EvaluationStatusQueued || inv.EvaluationStatus == candidateinvite.EvaluationStatusRunning {
 		httputil.RespondJSON(w, http.StatusAccepted, EvaluationQueuedResponse{Status: inv.EvaluationStatus})
+		return
+	}
+	if inv.Status == candidateinvite.StatusEvaluating {
+		httputil.RespondJSON(w, http.StatusAccepted, EvaluationQueuedResponse{Status: candidateinvite.StatusEvaluating})
 		return
 	}
 
@@ -1079,4 +1086,43 @@ func isValidRoomName(name string) bool {
 		return false
 	}
 	return roomNamePattern.MatchString(name)
+}
+
+func notifyInterviewFinishedToSlack(
+	ctx context.Context,
+	inviteCtx contextx.CandidateInviteContext,
+	inv *candidateinvite.CandidateInvite,
+	workspaceID primitive.ObjectID,
+	roomName string,
+) {
+	notifier, err := slack.NewNotifierFromEnv()
+	if err != nil {
+		log4v.WithError(err).WithField("invite", inv.ID.Hex()).Warn("Slack notifier unavailable")
+		return
+	}
+
+	testName := ""
+	testID := inv.TestID.Hex()
+	test, testErr := testtemplate.FindByID(ctx, inv.TestID, workspaceID)
+	if testErr != nil {
+		log4v.WithError(testErr).WithField("test_id", testID).Warn("Failed to resolve test name for interview finished notification")
+	} else if test != nil {
+		testName = test.Name
+	}
+
+	notifyCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	if err := notifier.SendInterviewFinished(notifyCtx, slack.InterviewFinishedMessage{
+		WorkspaceID:    workspaceID.Hex(),
+		InviteID:       inv.ID.Hex(),
+		TestID:         testID,
+		TestName:       testName,
+		RoomName:       roomName,
+		CandidateName:  strings.TrimSpace(inviteCtx.CandidateName),
+		CandidateEmail: inv.CandidateEmail,
+		FinishedAt:     time.Now().UTC(),
+	}); err != nil {
+		log4v.WithError(err).WithField("invite", inv.ID.Hex()).Warn("Failed to send interview finished Slack notification")
+	}
 }

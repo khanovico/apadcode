@@ -705,6 +705,7 @@ func (c *EvaluationConsumer) persistSuccessfulEvaluation(
 
 	if err := candidateinvite.UpdateResultStatusAndEvaluation(ctx, inviteID, workspaceID, storedResult, candidateinvite.StatusFinished, candidateinvite.EvaluationStatusSucceeded); err != nil {
 		log4v.WithError(err).WithField("invite", inviteIDText).Warn("Failed to store evaluation result")
+		return
 	}
 
 	allowResults := test.AllowInterviewerResult
