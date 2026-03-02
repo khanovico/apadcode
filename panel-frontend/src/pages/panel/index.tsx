@@ -61,6 +61,8 @@ export const PanelPage = () => {
   const [isRunning, setIsRunning] = useState(false);
   const [executionTime, setExecutionTime] = useState<number | null>(null);
   const [executionResult, setExecutionResult] = useState<'success' | 'failed' | null>(null);
+  const [interviewStartedAtMs, setInterviewStartedAtMs] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const lastActiveProblemIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -268,6 +270,37 @@ export const PanelPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [livekitData?.room_name]);
 
+  useEffect(() => {
+    if (roomStatus === 'connected' && interviewStartedAtMs === null) {
+      setInterviewStartedAtMs(Date.now());
+    }
+  }, [roomStatus, interviewStartedAtMs]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const elapsedSeconds = useMemo(() => {
+    if (interviewStartedAtMs === null) {
+      return 0;
+    }
+    return Math.max(0, Math.floor((nowMs - interviewStartedAtMs) / 1000));
+  }, [interviewStartedAtMs, nowMs]);
+
+  const timeLeftSeconds = useMemo(() => {
+    const limitMinutes = problem?.timeLimitMinutes;
+    if (typeof limitMinutes !== 'number' || Number.isNaN(limitMinutes) || limitMinutes <= 0) {
+      return null;
+    }
+    return Math.max(0, limitMinutes * 60 - elapsedSeconds);
+  }, [problem?.timeLimitMinutes, elapsedSeconds]);
+
   const handleLanguageChange = async (language: string) => {
     setSelectedLanguage(language);
     if (!problem) return;
@@ -451,6 +484,7 @@ export const PanelPage = () => {
       agentState={agentState}
       onEvaluate={livekitData && allowInterviewerResults ? handleEvaluate : undefined}
       onFinish={livekitData ? handleFinish : undefined}
+      timeLeftSeconds={timeLeftSeconds}
     >
       <Allotment 
         defaultSizes={[20, 80]} 
