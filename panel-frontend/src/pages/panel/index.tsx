@@ -64,6 +64,10 @@ export const PanelPage = () => {
   const [interviewStartedAtMs, setInterviewStartedAtMs] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const lastActiveProblemIdRef = useRef<string | null>(null);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const reconnectAttemptRef = useRef(0);
+  const reconnectInFlightRef = useRef(false);
+  const interviewClosedRef = useRef(false);
 
   useEffect(() => {
     if (!inviteToken) {
@@ -83,6 +87,22 @@ export const PanelPage = () => {
       })
       .finally(() => setInviteChecking(false));
   }, [inviteToken]);
+
+  useEffect(() => {
+    const warningMessage = 'Refreshing or leaving this page will terminate the interview and you may not be able to rejoin.';
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (interviewClosedRef.current) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = warningMessage;
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+    };
+  }, []);
 
   const availableLanguages = useMemo(() => {
     if (!problem?.languages || problem.languages.length === 0) {
@@ -183,7 +203,7 @@ export const PanelPage = () => {
   }, [selectedProblemId]);
 
   useEffect(() => {
-    if (!livekitData?.room_name || !selectedProblemId || !inviteToken) {
+    if (!livekitData?.room_name || !selectedProblemId || !inviteToken || roomStatus !== 'connected') {
       return;
     }
     if (lastActiveProblemIdRef.current === selectedProblemId) {
@@ -193,7 +213,7 @@ export const PanelPage = () => {
     updateRoomProblem(livekitData.room_name, selectedProblemId, inviteToken).catch((err) => {
       console.error('Failed to update room metadata:', err);
     });
-  }, [livekitData?.room_name, selectedProblemId, inviteToken]);
+  }, [livekitData?.room_name, selectedProblemId, inviteToken, roomStatus]);
 
   useEffect(() => {
     if (livekitData || !inviteToken || !selectedProblemId || isJoiningRoom || hasJoinedRef.current) {
@@ -269,6 +289,109 @@ export const PanelPage = () => {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [livekitData?.room_name]);
+
+  useEffect(() => {
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+    if (!livekitData || !inviteToken || !selectedProblemId || inviteChecking || !inviteValid || isJoiningRoom) {
+      reconnectAttemptRef.current = 0;
+      return;
+    }
+    if (interviewClosedRef.current || agentState === 'left_room') {
+      reconnectAttemptRef.current = 0;
+      return;
+    }
+    if (roomStatus !== 'error' && roomStatus !== 'disconnected') {
+      reconnectAttemptRef.current = 0;
+      return;
+    }
+    const roomErrorNormalized = (roomError || '').toLowerCase();
+    if (roomErrorNormalized.includes('microphone permission required')) {
+      reconnectAttemptRef.current = 0;
+      return;
+    }
+    if (reconnectInFlightRef.current) {
+      return;
+    }
+
+    const attempt = reconnectAttemptRef.current + 1;
+    const delayMs = Math.min(1000 * (2 ** (attempt - 1)), 8000);
+    reconnectTimerRef.current = window.setTimeout(() => {
+      reconnectInFlightRef.current = true;
+      const tryReconnect = async () => {
+        try {
+          await connect(
+            {
+              url: livekitData.url,
+              token: livekitData.token,
+              roomName: livekitData.room_name,
+            },
+            {
+              roomId: livekitData.room_name,
+              problemId: problem?.id,
+              problemTitle: problem?.title,
+              language: selectedLanguage,
+              url: livekitData.url,
+            },
+          );
+          reconnectAttemptRef.current = 0;
+          return;
+        } catch {
+          const refreshed = await joinSession(selectedProblemId, inviteToken);
+          if (interviewClosedRef.current) {
+            return;
+          }
+          setLivekitData(refreshed);
+          await connect(
+            {
+              url: refreshed.url,
+              token: refreshed.token,
+              roomName: refreshed.room_name,
+            },
+            {
+              roomId: refreshed.room_name,
+              problemId: problem?.id,
+              problemTitle: problem?.title,
+              language: selectedLanguage,
+              url: refreshed.url,
+            },
+          );
+          reconnectAttemptRef.current = 0;
+        }
+      };
+      tryReconnect()
+        .catch((err) => {
+          reconnectAttemptRef.current = attempt;
+          console.error('Reconnect attempt failed:', err);
+        })
+        .finally(() => {
+          reconnectInFlightRef.current = false;
+        });
+    }, delayMs);
+
+    return () => {
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+  }, [
+    agentState,
+    connect,
+    inviteChecking,
+    inviteToken,
+    inviteValid,
+    isJoiningRoom,
+    livekitData,
+    problem?.id,
+    problem?.title,
+    roomError,
+    roomStatus,
+    selectedLanguage,
+    selectedProblemId,
+  ]);
 
   useEffect(() => {
     if (roomStatus === 'connected' && interviewStartedAtMs === null) {
@@ -408,6 +531,7 @@ export const PanelPage = () => {
       console.error('No room name available');
       return;
     }
+    interviewClosedRef.current = true;
 
     navigate('/test-result', {
       state: {
@@ -429,6 +553,7 @@ export const PanelPage = () => {
       console.error('No room name available');
       return;
     }
+    interviewClosedRef.current = true;
 
     try {
       await livekitClient.disconnect();
