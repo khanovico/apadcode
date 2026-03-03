@@ -15,4 +15,5 @@ func RegisterRoutes(router *mux.Router) {
 	api.HandleFunc("/room/{roomName}", DeleteRoom).Methods("DELETE")
 	api.HandleFunc("/room/{roomName}/problem", UpdateRoomProblem).Methods("POST")
 	api.HandleFunc("/run", RunCode).Methods("POST")
+	api.HandleFunc("/feedback", SubmitExperienceFeedback).Methods("POST")
 }

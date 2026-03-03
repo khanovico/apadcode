@@ -4,6 +4,7 @@ import { APP_ROUTE_PATHS } from '@consts/routePaths'
 import { authState } from '@state/auth'
 import { workspaceState } from '@state/workspace'
 import FormField from '@ui/components/FormField'
+import { useToast } from '@ui/components/ToastContext'
 import { authApi } from '../api'
 
 const SignInForm = () => {
@@ -16,6 +17,7 @@ const SignInForm = () => {
     error: '',
     success: '',
   })
+  const { push } = useToast()
   const navigate = useNavigate()
 
   const update =
@@ -43,8 +45,10 @@ const SignInForm = () => {
         setStatus({ loading: false, error: 'No session returned from server', success: '' })
       })
       .catch((err: unknown) => {
-        const message = err instanceof Error ? err.message : 'Failed to sign in'
+        const unauthorized = typeof err === 'object' && err !== null && 'status' in err && (err as { status?: number }).status === 401
+        const message = unauthorized ? 'Email or password is incorrect' : err instanceof Error ? err.message : 'Failed to sign in'
         setStatus({ loading: false, error: message, success: '' })
+        push(message, 'error')
       })
   }
 
@@ -72,8 +76,8 @@ const SignInForm = () => {
           {status.loading ? 'Signing in...' : 'Sign in'}
         </button>
       </div>
-      {status.error ? <div className="helper" style={{ color: '#ef4444' }}>{status.error}</div> : null}
-      {status.success ? <div className="helper" style={{ color: '#22c55e' }}>{status.success}</div> : null}
+      {status.error ? <div className="helper helper-error">{status.error}</div> : null}
+      {status.success ? <div className="helper helper-success">{status.success}</div> : null}
     </form>
   )
 }

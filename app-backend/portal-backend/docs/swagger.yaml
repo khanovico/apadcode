@@ -600,6 +600,20 @@ definitions:
       success:
         type: boolean
     type: object
+  panel.SubmitExperienceFeedbackRequest:
+    properties:
+      comment:
+        type: string
+      stars:
+        type: integer
+    type: object
+  panel.SubmitExperienceFeedbackResponse:
+    properties:
+      feedback_id:
+        type: string
+      message:
+        type: string
+    type: object
   panel.UpdateRoomProblemRequest:
     properties:
       problem_id:
@@ -1490,6 +1504,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Request evaluation for a room transcript
+      tags:
+      - Panel
+  /api/v1/panel/feedback:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Feedback payload
+        in: body
+        name: payload
+        required: true
+        schema:
+          $ref: '#/definitions/panel.SubmitExperienceFeedbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/panel.SubmitExperienceFeedbackResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/http.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Submit candidate interview experience feedback
       tags:
       - Panel
   /api/v1/panel/join:

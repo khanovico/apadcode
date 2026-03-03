@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/apadlab/portal-backend/models/candidatefeedback"
 	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/invite"
 	"github.com/apadlab/portal-backend/models/membership"
@@ -35,6 +36,9 @@ func EnsureIndexes(ctx context.Context) error {
 	}
 	if err := candidateinvite.EnsureIndexes(ctx); err != nil {
 		return fmt.Errorf("candidate invite indexes: %w", err)
+	}
+	if err := candidatefeedback.EnsureIndexes(ctx); err != nil {
+		return fmt.Errorf("candidate feedback indexes: %w", err)
 	}
 	return nil
 }
