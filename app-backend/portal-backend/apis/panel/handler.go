@@ -18,6 +18,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 
+	"github.com/apadlab/portal-backend/models/candidatefeedback"
 	"github.com/apadlab/portal-backend/models/candidateinvite"
 	"github.com/apadlab/portal-backend/models/problem"
 	"github.com/apadlab/portal-backend/models/testconfig"
@@ -27,6 +28,7 @@ import (
 	lksdkpkg "github.com/apadlab/portal-backend/pkg/livekit"
 	"github.com/apadlab/portal-backend/pkg/log4v"
 	"github.com/apadlab/portal-backend/pkg/rmq"
+	"github.com/apadlab/portal-backend/pkg/slack"
 	"github.com/apadlab/portal-backend/utils"
 )
 
@@ -498,6 +500,7 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log4v.WithField("invite", inviteCtx.InviteID).WithField("workspace", inviteCtx.WorkspaceID).WithField("test", inviteCtx.TestID).WithField("room", effectiveRoomName).Debug("Evaluation context resolved")
+	notifyInterviewFinishedToSlack(ctx, inviteCtx, inv, workspaceID, effectiveRoomName)
 
 	if inv.Status == candidateinvite.StatusFinished && inv.Result != nil {
 		httputil.RespondJSON(w, http.StatusOK, EvaluationQueuedResponse{Status: candidateinvite.StatusFinished})
@@ -507,8 +510,13 @@ func EvaluateTranscript(w http.ResponseWriter, r *http.Request) {
 		httputil.RespondJSON(w, http.StatusOK, EvaluationQueuedResponse{Status: candidateinvite.StatusFailed})
 		return
 	}
+
 	if inv.EvaluationStatus == candidateinvite.EvaluationStatusQueued || inv.EvaluationStatus == candidateinvite.EvaluationStatusRunning {
 		httputil.RespondJSON(w, http.StatusAccepted, EvaluationQueuedResponse{Status: inv.EvaluationStatus})
+		return
+	}
+	if inv.Status == candidateinvite.StatusEvaluating {
+		httputil.RespondJSON(w, http.StatusAccepted, EvaluationQueuedResponse{Status: candidateinvite.StatusEvaluating})
 		return
 	}
 
@@ -685,6 +693,84 @@ func RunCode(w http.ResponseWriter, r *http.Request) {
 		Success: true,
 		Output:  outputStr,
 		Error:   "",
+	})
+}
+
+// SubmitExperienceFeedback godoc
+// @Summary Submit candidate interview experience feedback
+// @Tags Panel
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param payload body SubmitExperienceFeedbackRequest true "Feedback payload"
+// @Success 200 {object} SubmitExperienceFeedbackResponse
+// @Failure 400 {object} httputil.ErrorResponse
+// @Failure 401 {object} httputil.ErrorResponse
+// @Failure 404 {object} httputil.ErrorResponse
+// @Failure 500 {object} httputil.ErrorResponse
+// @Router /api/v1/panel/feedback [post]
+func SubmitExperienceFeedback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	inviteCtx, ok := contextx.GetCandidateInvite(ctx)
+	if !ok {
+		httputil.RespondError(w, http.StatusUnauthorized, "missing invite context")
+		return
+	}
+
+	workspaceID, err := primitive.ObjectIDFromHex(inviteCtx.WorkspaceID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid workspace id")
+		return
+	}
+	inviteID, err := primitive.ObjectIDFromHex(inviteCtx.InviteID)
+	if err != nil {
+		httputil.RespondError(w, http.StatusUnauthorized, "invalid invite id")
+		return
+	}
+
+	var req SubmitExperienceFeedbackRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httputil.RespondError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if req.Stars < 1 || req.Stars > 5 {
+		httputil.RespondError(w, http.StatusBadRequest, "stars must be between 1 and 5")
+		return
+	}
+	comment := strings.TrimSpace(req.Comment)
+	if len(comment) > 2000 {
+		httputil.RespondError(w, http.StatusBadRequest, "comment must be 2000 characters or fewer")
+		return
+	}
+
+	inv, err := candidateinvite.FindByID(ctx, inviteID, workspaceID)
+	if err != nil {
+		log4v.WithError(err).WithField("invite_id", inviteID.Hex()).Error("Failed to load candidate invite for feedback")
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to validate invite")
+		return
+	}
+	if inv == nil {
+		httputil.RespondError(w, http.StatusNotFound, "invite not found")
+		return
+	}
+
+	feedback, err := candidatefeedback.UpsertByInvite(ctx, candidatefeedback.UpsertInput{
+		WorkspaceID:       workspaceID,
+		CandidateInviteID: inviteID,
+		FromName:          strings.TrimSpace(inviteCtx.CandidateName),
+		FromEmail:         strings.TrimSpace(inv.CandidateEmail),
+		Stars:             req.Stars,
+		Comment:           comment,
+	})
+	if err != nil {
+		log4v.WithError(err).WithField("invite_id", inviteID.Hex()).Error("Failed to upsert candidate feedback")
+		httputil.RespondError(w, http.StatusInternalServerError, "failed to save feedback")
+		return
+	}
+
+	httputil.RespondJSON(w, http.StatusOK, SubmitExperienceFeedbackResponse{
+		Message:    "feedback saved",
+		FeedbackID: feedback.ID.Hex(),
 	})
 }
 
@@ -1000,4 +1086,43 @@ func isValidRoomName(name string) bool {
 		return false
 	}
 	return roomNamePattern.MatchString(name)
+}
+
+func notifyInterviewFinishedToSlack(
+	ctx context.Context,
+	inviteCtx contextx.CandidateInviteContext,
+	inv *candidateinvite.CandidateInvite,
+	workspaceID primitive.ObjectID,
+	roomName string,
+) {
+	notifier, err := slack.NewNotifierFromEnv()
+	if err != nil {
+		log4v.WithError(err).WithField("invite", inv.ID.Hex()).Warn("Slack notifier unavailable")
+		return
+	}
+
+	testName := ""
+	testID := inv.TestID.Hex()
+	test, testErr := testtemplate.FindByID(ctx, inv.TestID, workspaceID)
+	if testErr != nil {
+		log4v.WithError(testErr).WithField("test_id", testID).Warn("Failed to resolve test name for interview finished notification")
+	} else if test != nil {
+		testName = test.Name
+	}
+
+	notifyCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	if err := notifier.SendInterviewFinished(notifyCtx, slack.InterviewFinishedMessage{
+		WorkspaceID:    workspaceID.Hex(),
+		InviteID:       inv.ID.Hex(),
+		TestID:         testID,
+		TestName:       testName,
+		RoomName:       roomName,
+		CandidateName:  strings.TrimSpace(inviteCtx.CandidateName),
+		CandidateEmail: inv.CandidateEmail,
+		FinishedAt:     time.Now().UTC(),
+	}); err != nil {
+		log4v.WithError(err).WithField("invite", inv.ID.Hex()).Warn("Failed to send interview finished Slack notification")
+	}
 }

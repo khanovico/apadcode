@@ -220,6 +220,38 @@ export interface EvaluationQueuedResponse {
   status: string;
 }
 
+export interface SubmitExperienceFeedbackResponse {
+  message: string;
+  feedback_id: string;
+}
+
+export const submitExperienceFeedback = async (
+  token: string,
+  stars: number,
+  comment?: string
+): Promise<SubmitExperienceFeedbackResponse> => {
+  if (!token || !token.trim()) {
+    throw new Error('Missing invite token');
+  }
+  if (!Number.isInteger(stars) || stars < 1 || stars > 5) {
+    throw new Error('Stars must be between 1 and 5');
+  }
+  return apiPost<SubmitExperienceFeedbackResponse>(
+    `${API_PREFIX}/feedback`,
+    {
+      stars,
+      comment,
+    },
+    {
+      baseUrl: panelBaseUrl,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+};
+
 export const evaluateInterview = async (roomName: string, token: string): Promise<EvaluationQueuedResponse> => {
   if (!token || !token.trim()) {
     throw new Error('Missing invite token');

@@ -23,8 +23,16 @@ const handleResponse = async <T>(resp: Response): Promise<T> => {
   const body = isJSON ? await resp.json() : await resp.text()
   if (!resp.ok) {
     if (resp.status === 401) {
-      handleUnauthorized()
-      return new Promise<T>(() => {})
+      const hasSession = Boolean(authState.getToken())
+      if (hasSession) {
+        handleUnauthorized()
+        return new Promise<T>(() => {})
+      }
+      const message = (body && (body as any).message) || resp.statusText || 'Unauthorized'
+      const error = new Error(message) as Error & { status?: number; body?: unknown }
+      error.status = resp.status
+      error.body = body
+      throw error
     }
     const message = (body && (body as any).message) || resp.statusText || 'Request failed'
     const error = new Error(message) as Error & { status?: number; body?: unknown }
@@ -38,8 +46,14 @@ const handleResponse = async <T>(resp: Response): Promise<T> => {
 const handleBlobResponse = async (resp: Response): Promise<Blob> => {
   if (!resp.ok) {
     if (resp.status === 401) {
-      handleUnauthorized()
-      return new Promise<Blob>(() => {})
+      const hasSession = Boolean(authState.getToken())
+      if (hasSession) {
+        handleUnauthorized()
+        return new Promise<Blob>(() => {})
+      }
+      const error = new Error(resp.statusText || 'Unauthorized') as Error & { status?: number }
+      error.status = resp.status
+      throw error
     }
     const contentType = resp.headers.get('Content-Type') || ''
     const isJSON = contentType.includes('application/json')

@@ -41,6 +41,18 @@ export const HomeSessionPanel = ({
   return (
     <section className="self-start rounded-2xl border border-gray-800 bg-gray-900/80 p-4 shadow-xl sm:p-5">
       <div className="flex flex-col gap-4">
+        <div className="space-y-2 rounded-xl border border-amber-600/40 bg-amber-950/30 p-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-300">Caution</p>
+          <ul className="list-disc space-y-1 pl-4 text-xs text-amber-100/90">
+            <li>AI-assisted cheating or external help is prohibited.</li>
+            <li>Turning off, hiding, or blocking your camera is not allowed.</li>
+            <li>Copy and paste from third-party sources is not allowed.</li>
+            <li>Do not refresh the browser during the interview.</li>
+            <li>Do not join the interview from multiple sessions or devices.</li>
+            <li>Stay in a quiet place and minimize background noise during the interview.</li>
+          </ul>
+        </div>
+
         <div className="space-y-1">
           <p className="text-sm font-semibold uppercase tracking-[0.18em] text-gray-300">Session details</p>
           <h2 className="text-xl font-semibold text-white">Join interview</h2>

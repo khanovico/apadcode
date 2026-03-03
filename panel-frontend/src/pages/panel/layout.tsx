@@ -17,7 +17,53 @@ interface PanelLayoutProps {
   agentState?: AgentState | null;
   onEvaluate?: () => void;
   onFinish?: () => void;
+  timeLeftSeconds?: number | null;
 }
+
+const formatTimeLeft = (seconds: number): string => {
+  const total = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const remainingSeconds = total % 60;
+
+  if (hours > 0) {
+    return `${hours}:${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
+  }
+
+  return `${minutes.toString().padStart(2, '0')}:${remainingSeconds.toString().padStart(2, '0')}`;
+};
+
+const getTimeLeftTone = (seconds: number | null | undefined) => {
+  if (typeof seconds !== 'number' || Number.isNaN(seconds) || seconds < 0) {
+    return {
+      container: 'bg-gray-700 border border-gray-600',
+      label: 'text-gray-300',
+      value: 'text-gray-200',
+    };
+  }
+
+  if (seconds <= 300) {
+    return {
+      container: 'bg-red-900/40 border border-red-500/60',
+      label: 'text-red-200',
+      value: 'text-red-100',
+    };
+  }
+
+  if (seconds <= 900) {
+    return {
+      container: 'bg-amber-900/30 border border-amber-500/50',
+      label: 'text-amber-200',
+      value: 'text-amber-100',
+    };
+  }
+
+  return {
+    container: 'bg-emerald-900/25 border border-emerald-500/40',
+    label: 'text-emerald-200',
+    value: 'text-emerald-100',
+  };
+};
 
 export const PanelLayout = ({ 
   children, 
@@ -32,7 +78,8 @@ export const PanelLayout = ({
   roomStatus = 'disconnected',
   roomError = null,
   agentState = null,
-  onFinish
+  onFinish,
+  timeLeftSeconds = null,
 }: PanelLayoutProps) => {
   const [showFinishConfirm, setShowFinishConfirm] = useState(false);
   const shouldConfirmMidInterviewFinish =
@@ -90,6 +137,11 @@ export const PanelLayout = ({
     : agentState === 'idle'
     ? 'bg-gray-500'
     : 'bg-gray-500';
+  const timeLeftTone = getTimeLeftTone(timeLeftSeconds);
+  const timeLeftValue =
+    typeof timeLeftSeconds === 'number' && !Number.isNaN(timeLeftSeconds) && timeLeftSeconds >= 0
+      ? `${formatTimeLeft(timeLeftSeconds)} left`
+      : 'No limit';
 
   return (
     <div className="h-screen w-screen flex flex-col bg-gray-900 overflow-hidden">
@@ -129,6 +181,16 @@ export const PanelLayout = ({
                 </span>
               </div>
             )}
+            <div
+              className={`inline-flex h-6 items-center gap-2 rounded-full px-2.5 ${timeLeftTone.container}`}
+              role="status"
+              aria-live="polite"
+              aria-label={`Time left ${timeLeftValue}`}
+            >
+              <span className={`text-[10px] uppercase tracking-wide leading-none ${timeLeftTone.label}`}>Time left</span>
+              <span className="h-3 w-px bg-gray-500/60" />
+              <span className={`text-xs font-semibold tabular-nums leading-none ${timeLeftTone.value}`}>{timeLeftValue}</span>
+            </div>
           </div>
           <div className="flex min-w-0 items-center gap-2">
             {canNavigateProblems ? (
