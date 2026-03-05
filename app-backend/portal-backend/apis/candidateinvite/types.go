@@ -112,12 +112,21 @@ type candidateInviteInterviewProcessResponse struct {
 }
 
 type candidateInviteProcessProblemLog struct {
-	ProblemID    string                           `json:"problemId"`
-	LogID        string                           `json:"logId"`
-	TimestampUTC string                           `json:"timestampUtc,omitempty"`
-	Reasoning    string                           `json:"reasoning"`
-	Action       string                           `json:"action"`
-	ToolCalls    []candidateInviteProcessToolCall `json:"toolCalls,omitempty"`
+	ProblemID        string                              `json:"problemId"`
+	LogID            string                              `json:"logId"`
+	Speaker          string                              `json:"speaker,omitempty"`
+	Text             string                              `json:"text,omitempty"`
+	TimeFromBegining int                                 `json:"timeFromBegining"`
+	ReasoningLog     *candidateInviteProcessReasoningLog `json:"reasoningLog,omitempty"`
+	TimestampUTC     string                              `json:"timestampUtc,omitempty"`
+	Reasoning        string                              `json:"reasoning,omitempty"`
+	Action           string                              `json:"action,omitempty"`
+	ToolCalls        []candidateInviteProcessToolCall    `json:"toolCalls,omitempty"`
+}
+
+type candidateInviteProcessReasoningLog struct {
+	Reasoning string `json:"reasoning"`
+	Action    string `json:"action"`
 }
 
 type candidateInviteProcessToolCall struct {
