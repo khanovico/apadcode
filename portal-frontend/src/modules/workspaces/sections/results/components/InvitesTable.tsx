@@ -177,7 +177,7 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
       },
       {
         key: 'createdAt',
-        label: 'Created',
+        label: 'Invited',
         sortable: true,
         render: (row) => formatInviteDate(row.createdAt),
       },
