@@ -28,6 +28,7 @@ const DashboardPage = () => {
   const [insights, setInsights] = useState<DashboardInsights | null>(null)
   const [insightsLoading, setInsightsLoading] = useState(true)
   const [insightsError, setInsightsError] = useState('')
+  const [insightsRangeDays, setInsightsRangeDays] = useState(30)
   const { push } = useToast()
 
   useEffect(() => {
@@ -71,7 +72,7 @@ const DashboardPage = () => {
     setInsightsError('')
     setInsights(null)
     workspaceApi
-      .getDashboardInsights(workspace.workspaceId, 30)
+      .getDashboardInsights(workspace.workspaceId, insightsRangeDays)
       .then((res) => {
         if (cancelled) return
         setInsights(res)
@@ -90,7 +91,7 @@ const DashboardPage = () => {
     return () => {
       cancelled = true
     }
-  }, [workspace.workspaceId, push])
+  }, [workspace.workspaceId, insightsRangeDays, push])
 
   const generatedAtText = useMemo(() => {
     if (!summary?.generatedAt) return ''
@@ -132,7 +133,12 @@ const DashboardPage = () => {
         </div>
 
         <div className="dashboard-col-4">
-          <DashboardPipelineCard insights={insights} loading={insightsLoading} />
+          <DashboardPipelineCard
+            insights={insights}
+            loading={insightsLoading}
+            rangeDays={insightsRangeDays}
+            onRangeDaysChange={setInsightsRangeDays}
+          />
         </div>
         <div className="dashboard-col-8">
           <DashboardTopTestsCard insights={insights} loading={insightsLoading} />

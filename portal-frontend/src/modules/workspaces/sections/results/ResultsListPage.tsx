@@ -40,13 +40,18 @@ const ResultsListPage = () => {
       .finally(() => setTestsLoading(false))
   }, [workspace.workspaceId, push])
 
+  useEffect(() => {
+    document.body.classList.add('results-scroll-lock')
+    return () => document.body.classList.remove('results-scroll-lock')
+  }, [])
+
   const testOptions = tests.map((test) => ({ label: test.name, value: test.id }))
   const selectedTest = useMemo(() => tests.find((test) => test.id === selectedTestId) || null, [tests, selectedTestId])
   const selectedTestName = selectedTest?.name || ''
   const selectedTestStatus = selectedTest?.status || 'draft'
 
   return (
-    <div className="results-layout">
+    <div className="results-layout results-layout-fixed">
       <ResultsSidebar
         tests={tests}
         loading={testsLoading}

@@ -10,6 +10,14 @@ export const formatInviteDate = (timestamp: number) => {
   return `${month}/${day}/${year} ${hour}:${minute}`
 }
 
+export const formatInviteDateOnly = (timestamp: number) => {
+  const date = new Date(timestamp * 1000)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const year = String(date.getFullYear())
+  return `${month}/${day}/${year}`
+}
+
 export const getOverallScore = (invite: CandidateInvite) => {
   if (!invite.result) return null
   if (typeof invite.result.overall_score === 'number') return invite.result.overall_score

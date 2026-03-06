@@ -132,6 +132,7 @@ type ChatTurnMapping = {
 type DisplayProblemLogEntry = {
   log: CandidateInviteProcessProblemLog
   sourceIndex: number
+  criteriaReferenceLogIds: string[]
 }
 
 const parseTimestampMs = (timestamp?: string) => {
@@ -283,7 +284,14 @@ const InterviewProcessPage = () => {
 
   const { displayProblemLogs, chatsByLogKey, unmappedChatTurns } = useMemo(() => {
     if (!hasUnifiedProblemLogs) {
-      const entries = problemLogs.map((log, sourceIndex) => ({ log, sourceIndex }))
+      const entries = problemLogs.map((log, sourceIndex) => {
+        const logId = log.logId?.trim()
+        return {
+          log,
+          sourceIndex,
+          criteriaReferenceLogIds: logId ? [logId] : [],
+        }
+      })
       const mapped = mapChatTurnsToLogs(problemLogs, chatHistory)
       return {
         displayProblemLogs: entries,
@@ -306,16 +314,39 @@ const InterviewProcessPage = () => {
 
     const groupedDisplay: DisplayProblemLogEntry[] = []
     const groupedChats = new Map<string, CandidateInviteProcessChatTurn[]>()
-    const pendingCandidateTurns: CandidateInviteProcessChatTurn[] = []
+    const unmappedChatTurns: CandidateInviteProcessChatTurn[] = []
+    let activeGroupLogKey: string | null = null
+    let activeGroupIndex = -1
 
     sortedEntries.forEach((entry) => {
       const speaker = (entry.log.speaker || '').trim().toUpperCase()
       const text = (entry.log.text || '').trim()
+      const logId = entry.log.logId?.trim()
 
-      if (speaker === 'CANDIDATE') {
+      if (speaker === 'AGENT') {
+        const logKey = buildLogKey(entry.log.logId, entry.sourceIndex)
+        activeGroupLogKey = logKey
+        groupedDisplay.push({
+          ...entry,
+          criteriaReferenceLogIds: logId ? [logId] : [],
+        })
+        activeGroupIndex = groupedDisplay.length - 1
         if (text) {
-          pendingCandidateTurns.push({
-            speaker: 'candidate',
+          groupedChats.set(logKey, [
+            {
+              speaker: entry.log.speaker || 'agent',
+              text,
+              timestampUtc: entry.log.timestampUtc,
+            },
+          ])
+        }
+        return
+      }
+
+      if (!activeGroupLogKey || activeGroupIndex < 0) {
+        if (text) {
+          unmappedChatTurns.push({
+            speaker: entry.log.speaker || 'candidate',
             text,
             timestampUtc: entry.log.timestampUtc,
           })
@@ -323,26 +354,39 @@ const InterviewProcessPage = () => {
         return
       }
 
-      const logKey = buildLogKey(entry.log.logId, entry.sourceIndex)
-      groupedDisplay.push(entry)
-      const embeddedTurns: CandidateInviteProcessChatTurn[] = [...pendingCandidateTurns]
+      const embeddedTurns = groupedChats.get(activeGroupLogKey) || []
       if (text) {
         embeddedTurns.push({
-          speaker: entry.log.speaker || 'agent',
+          speaker: entry.log.speaker || 'candidate',
           text,
           timestampUtc: entry.log.timestampUtc,
         })
       }
-      pendingCandidateTurns.length = 0
       if (embeddedTurns.length > 0) {
-        groupedChats.set(logKey, embeddedTurns)
+        groupedChats.set(activeGroupLogKey, embeddedTurns)
+      }
+      if (logId) {
+        const activeEntry = groupedDisplay[activeGroupIndex]
+        groupedDisplay[activeGroupIndex] = {
+          ...activeEntry,
+          criteriaReferenceLogIds: [...activeEntry.criteriaReferenceLogIds, logId],
+        }
       }
     })
 
     return {
-      displayProblemLogs: groupedDisplay.length > 0 ? groupedDisplay : sortedEntries,
+      displayProblemLogs:
+        groupedDisplay.length > 0
+          ? groupedDisplay
+          : sortedEntries.map((entry) => {
+              const entryLogID = entry.log.logId?.trim()
+              return {
+                ...entry,
+                criteriaReferenceLogIds: entryLogID ? [entryLogID] : [],
+              }
+            }),
       chatsByLogKey: groupedChats,
-      unmappedChatTurns: [...pendingCandidateTurns],
+      unmappedChatTurns,
     }
   }, [chatHistory, hasUnifiedProblemLogs, problemLogs])
 
@@ -416,13 +460,14 @@ const InterviewProcessPage = () => {
               <div className="subtle-card">No problem logs captured.</div>
             ) : (
               <div className="process-log-list">
-                {displayProblemLogs.map(({ log, sourceIndex }, index) => {
-                  const logId = log.logId?.trim()
+                {displayProblemLogs.map(({ log, sourceIndex, criteriaReferenceLogIds }, index) => {
                   const logKey = buildLogKey(log.logId, sourceIndex)
                   const speaker = (log.speaker || '').trim().toUpperCase()
                   const actionLabel = (log.reasoningLog?.action || log.action || '').trim()
                   const reasoningText = (log.reasoningLog?.reasoning || log.reasoning || '').trim()
-                  const linkedCriteriaEntries = logId ? criteriaByReferenceLog.get(logId) || [] : []
+                  const linkedCriteriaEntries = criteriaReferenceLogIds.flatMap(
+                    (referenceLogId) => criteriaByReferenceLog.get(referenceLogId) || [],
+                  )
                   const mappedChatTurns = chatsByLogKey.get(logKey) || []
                   const showMappedChatTurns = mappedChatTurns.length > 0
                   const isCollapsible = true
