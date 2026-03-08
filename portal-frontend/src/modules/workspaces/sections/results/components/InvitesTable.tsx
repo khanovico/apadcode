@@ -13,7 +13,7 @@ import StarRating from '@ui/components/StarRating'
 import { useToast } from '@ui/components/ToastContext'
 import Table, { Column } from '@ui/components/table'
 import { FilterHeader, toggleFilter } from '@ui/components/table/filters'
-import { formatInviteDate, getOverallScore, getStatusChipClass, getStatusLabel } from '../utils'
+import { formatInviteDateOnly, getOverallScore, getStatusChipClass, getStatusLabel } from '../utils'
 
 type Props = {
   workspaceId: string
@@ -130,6 +130,22 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
     return canManage && invite.status !== 'cancelled' && invite.status !== 'finished'
   }
 
+  const getDecision = (invite: CandidateInvite): 'Pass' | 'Reject' | null => {
+    const rawResult = invite.result as unknown as
+      | {
+          metadata?: { ai_decision?: unknown }
+          ai_decision?: unknown
+          decision?: unknown
+        }
+      | undefined
+    const rawDecision = rawResult?.ai_decision || rawResult?.decision || rawResult?.metadata?.ai_decision
+    if (typeof rawDecision !== 'string') return null
+    const normalized = rawDecision.trim().toUpperCase()
+    if (normalized === 'PASS') return 'Pass'
+    if (normalized === 'REJECT') return 'Reject'
+    return null
+  }
+
   const columns: Column<CandidateInvite>[] = useMemo(
     () => [
       {
@@ -177,9 +193,24 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
       },
       {
         key: 'createdAt',
-        label: 'Created',
+        label: 'Invited',
         sortable: true,
-        render: (row) => formatInviteDate(row.createdAt),
+        render: (row) => formatInviteDateOnly(row.createdAt),
+      },
+      {
+        key: 'finishedAt',
+        label: 'Finished',
+        render: (row) => (row.status === 'finished' ? formatInviteDateOnly(row.updatedAt) : <span className="helper">—</span>),
+      },
+      {
+        key: 'decision',
+        label: 'Decision',
+        width: '120px',
+        render: (row) => {
+          const decision = getDecision(row)
+          if (!decision) return <span className="helper">—</span>
+          return <span className={`chip decision-chip ${decision === 'Pass' ? 'pass' : 'reject'}`}>{decision}</span>
+        },
       },
       {
         key: 'actions',
@@ -231,7 +262,7 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
   }
 
   return (
-    <div className="panel">
+    <div className="panel results-invites-panel">
       <div className="panel-header">
         <div>
           <div className="eyebrow">Results</div>
@@ -253,37 +284,41 @@ const InvitesTable = ({ workspaceId, testId, testName, testStatus, initialState,
         ) : null}
       </div>
 
-      <Table
-        columns={columns}
-        rows={invites}
-        loading={loading}
-        emptyMessage="No invites found for this test."
-        onRowClick={handleRowClick}
-        sortKey={sortKey}
-        sortDir={sortDir}
-        onSort={handleSort}
-      />
+      <div className="results-invites-table-region">
+        <Table
+          columns={columns}
+          rows={invites}
+          loading={loading}
+          emptyMessage="No invites found for this test."
+          onRowClick={handleRowClick}
+          sortKey={sortKey}
+          sortDir={sortDir}
+          onSort={handleSort}
+        />
+      </div>
 
-      <Pagination
-        page={page}
-        totalPages={totalPages || 1}
-        onPrev={() => setPage((p) => Math.max(1, p - 1))}
-        onNext={() => setPage((p) => (totalPages && p < totalPages ? p + 1 : p))}
-      />
-      {canManage ? (
-        <div className="results-invites-footer-actions">
-          <span title={inviteLabel}>
-            <Button
-              variant="success"
-              className="small"
-              disabled={!canInviteCandidates}
-              onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspaceId, testId))}
-            >
-              Invite Candidate
-            </Button>
-          </span>
-        </div>
-      ) : null}
+      <div className="results-invites-bottom">
+        <Pagination
+          page={page}
+          totalPages={totalPages || 1}
+          onPrev={() => setPage((p) => Math.max(1, p - 1))}
+          onNext={() => setPage((p) => (totalPages && p < totalPages ? p + 1 : p))}
+        />
+        {canManage ? (
+          <div className="results-invites-footer-actions">
+            <span title={inviteLabel}>
+              <Button
+                variant="success"
+                className="small"
+                disabled={!canInviteCandidates}
+                onClick={() => navigate(WORKSPACE_ROUTES.testInvite(workspaceId, testId))}
+              >
+                Invite Candidate
+              </Button>
+            </span>
+          </div>
+        ) : null}
+      </div>
 
       <ConfirmDialog
         open={pendingCancel !== null}

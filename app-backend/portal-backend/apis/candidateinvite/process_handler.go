@@ -85,15 +85,21 @@ func GetCandidateInviteInterviewProcessHandler(w http.ResponseWriter, r *http.Re
 func buildCandidateInviteInterviewProcessResponse(
 	invite *candidateinvite.CandidateInvite,
 ) candidateInviteInterviewProcessResponse {
+	problemLogs := extractProcessProblemLogs(invite.InterviewState)
+	chatHistory := extractChatHistory(invite.ChatHistory)
+	if len(chatHistory) == 0 {
+		chatHistory = deriveChatHistoryFromProblemLogs(problemLogs, invite.InterviewState)
+	}
+
 	return candidateInviteInterviewProcessResponse{
 		ID:                  invite.ID,
 		WorkspaceID:         invite.WorkspaceID,
 		TestID:              invite.TestID,
 		CandidateEmail:      invite.CandidateEmail,
 		Status:              invite.Status,
-		ProblemLogs:         extractProcessProblemLogs(invite.InterviewState),
+		ProblemLogs:         problemLogs,
 		CriteriaEvaluations: extractCriteriaEvaluations(invite.InterviewState),
-		ChatHistory:         extractChatHistory(invite.ChatHistory),
+		ChatHistory:         chatHistory,
 	}
 }
 
@@ -105,6 +111,7 @@ func extractProcessProblemLogs(rawState map[string]interface{}) []candidateInvit
 	if !ok || len(rawLogs) == 0 {
 		return []candidateInviteProcessProblemLog{}
 	}
+	startTime, hasStartTime := parseRFC3339Time(readString(rawState["time_started_utc"]))
 
 	out := make([]candidateInviteProcessProblemLog, 0)
 	for rawProblemID, groupRaw := range rawLogs {
@@ -122,31 +129,68 @@ func extractProcessProblemLogs(rawState map[string]interface{}) []candidateInvit
 			if !ok {
 				continue
 			}
-			out = append(out, candidateInviteProcessProblemLog{
-				ProblemID:    problemID,
-				LogID:        readString(entryMap["log_id"]),
-				TimestampUTC: readString(entryMap["timestamp_utc"]),
-				Reasoning:    readString(entryMap["reasoning"]),
-				Action:       readString(entryMap["action"]),
-				ToolCalls:    extractProcessToolCalls(entryMap["tool_calls"]),
-			})
+			logItem := candidateInviteProcessProblemLog{
+				ProblemID: problemID,
+				LogID:     readString(entryMap["log_id"]),
+				ToolCalls: extractProcessToolCalls(entryMap["tool_calls"]),
+			}
+
+			if speaker := strings.ToUpper(readString(entryMap["speaker"])); speaker != "" {
+				logItem.Speaker = speaker
+				logItem.Text = readString(entryMap["text"])
+				if seconds, ok := readInt(entryMap["time_from_begining"]); ok {
+					logItem.TimeFromBegining = max(0, seconds)
+					if hasStartTime {
+						logItem.TimestampUTC = startTime.Add(time.Duration(logItem.TimeFromBegining) * time.Second).UTC().Format(time.RFC3339Nano)
+					}
+				}
+				if reasoningRaw, ok := asStringAnyMap(entryMap["reasoning_log"]); ok {
+					reasoning := readString(reasoningRaw["reasoning"])
+					action := readString(reasoningRaw["action"])
+					if reasoning != "" || action != "" {
+						logItem.ReasoningLog = &candidateInviteProcessReasoningLog{
+							Reasoning: reasoning,
+							Action:    action,
+						}
+						logItem.Reasoning = reasoning
+						logItem.Action = action
+					}
+				}
+				out = append(out, logItem)
+				continue
+			}
+
+			logItem.Speaker = "AGENT"
+			logItem.TimestampUTC = readString(entryMap["timestamp_utc"])
+			logItem.Reasoning = readString(entryMap["reasoning"])
+			logItem.Action = readString(entryMap["action"])
+			if logItem.Reasoning != "" || logItem.Action != "" {
+				logItem.ReasoningLog = &candidateInviteProcessReasoningLog{
+					Reasoning: logItem.Reasoning,
+					Action:    logItem.Action,
+				}
+			}
+			if t, ok := parseRFC3339Time(logItem.TimestampUTC); ok && hasStartTime {
+				logItem.TimeFromBegining = max(0, int(t.Sub(startTime).Seconds()))
+			}
+			out = append(out, logItem)
 		}
 	}
 
 	sort.SliceStable(out, func(i, j int) bool {
-		ti, iHasTime := parseRFC3339Time(out[i].TimestampUTC)
-		tj, jHasTime := parseRFC3339Time(out[j].TimestampUTC)
-		if iHasTime && jHasTime {
+		if out[i].TimeFromBegining != out[j].TimeFromBegining {
+			return out[i].TimeFromBegining < out[j].TimeFromBegining
+		}
+		ti, iHasTimestamp := parseRFC3339Time(out[i].TimestampUTC)
+		tj, jHasTimestamp := parseRFC3339Time(out[j].TimestampUTC)
+		if iHasTimestamp && jHasTimestamp {
 			if !ti.Equal(tj) {
 				return ti.Before(tj)
 			}
-		} else if iHasTime != jHasTime {
-			return iHasTime
+		} else if iHasTimestamp != jHasTimestamp {
+			return iHasTimestamp
 		}
-		if out[i].LogID != out[j].LogID {
-			return out[i].LogID < out[j].LogID
-		}
-		return out[i].ProblemID < out[j].ProblemID
+		return false
 	})
 
 	return out
@@ -249,6 +293,33 @@ func extractChatHistory(rawHistory []map[string]interface{}) []candidateInvitePr
 	return out
 }
 
+func deriveChatHistoryFromProblemLogs(
+	problemLogs []candidateInviteProcessProblemLog,
+	rawState map[string]interface{},
+) []candidateInviteProcessChatTurn {
+	if len(problemLogs) == 0 {
+		return []candidateInviteProcessChatTurn{}
+	}
+	startTime, hasStartTime := parseRFC3339Time(readString(rawState["time_started_utc"]))
+
+	out := make([]candidateInviteProcessChatTurn, 0, len(problemLogs))
+	for _, log := range problemLogs {
+		if strings.TrimSpace(log.Speaker) == "" || strings.TrimSpace(log.Text) == "" {
+			continue
+		}
+		timestamp := strings.TrimSpace(log.TimestampUTC)
+		if timestamp == "" && hasStartTime {
+			timestamp = startTime.Add(time.Duration(max(0, log.TimeFromBegining)) * time.Second).UTC().Format(time.RFC3339Nano)
+		}
+		out = append(out, candidateInviteProcessChatTurn{
+			Speaker:      strings.TrimSpace(log.Speaker),
+			Text:         strings.TrimSpace(log.Text),
+			TimestampUTC: timestamp,
+		})
+	}
+	return out
+}
+
 func asStringAnyMap(raw interface{}) (map[string]interface{}, bool) {
 	switch value := raw.(type) {
 	case map[string]interface{}:
@@ -289,4 +360,21 @@ func parseRFC3339Time(raw string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return t, true
+}
+
+func readInt(raw interface{}) (int, bool) {
+	switch value := raw.(type) {
+	case int:
+		return value, true
+	case int32:
+		return int(value), true
+	case int64:
+		return int(value), true
+	case float32:
+		return int(value), true
+	case float64:
+		return int(value), true
+	default:
+		return 0, false
+	}
 }

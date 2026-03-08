@@ -288,11 +288,11 @@ const ResultDetailPage = () => {
                 <strong>{testName}</strong>
               </div>
               <div className="result-meta-item">
-                <div className="eyebrow">Created</div>
+                <div className="eyebrow">Invited</div>
                 <span className="helper">{formatInviteDate(invite.createdAt)}</span>
               </div>
               <div className="result-meta-item">
-                <div className="eyebrow">Updated</div>
+                <div className="eyebrow">Finished</div>
                 <span className="helper">{formatInviteDate(invite.updatedAt)}</span>
               </div>
             </div>
@@ -319,7 +319,7 @@ const ResultDetailPage = () => {
               <div className="result-summary-card">
                 <div className="eyebrow">Status</div>
                 <div className="result-score-value">{getStatusLabel(status)}</div>
-                <div className="helper">Updated {formatInviteDate(invite.updatedAt)}</div>
+                <div className="helper">Finished {formatInviteDate(invite.updatedAt)}</div>
               </div>
             </div>
             <div className="subtle-card" style={{ marginTop: 10 }}>

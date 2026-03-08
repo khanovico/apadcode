@@ -4051,6 +4051,18 @@ const docTemplate = `{
                 "reasoning": {
                     "type": "string"
                 },
+                "reasoningLog": {
+                    "$ref": "#/definitions/candidateinvite.candidateInviteProcessReasoningLog"
+                },
+                "speaker": {
+                    "type": "string"
+                },
+                "text": {
+                    "type": "string"
+                },
+                "timeFromBegining": {
+                    "type": "integer"
+                },
                 "timestampUtc": {
                     "type": "string"
                 },
@@ -4059,6 +4071,17 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/candidateinvite.candidateInviteProcessToolCall"
                     }
+                }
+            }
+        },
+        "candidateinvite.candidateInviteProcessReasoningLog": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "reasoning": {
+                    "type": "string"
                 }
             }
         },
