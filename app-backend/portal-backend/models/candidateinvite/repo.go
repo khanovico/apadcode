@@ -250,6 +250,28 @@ func ListByWorkspacePaginated(ctx context.Context, params ListParams) ([]Candida
 	return invites, total, nil
 }
 
+func CountByWorkspace(ctx context.Context, workspaceID primitive.ObjectID) (int64, error) {
+	if workspaceID.IsZero() {
+		return 0, errors.New("workspace id is required")
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	return coll.CountDocuments(ctx, bson.M{"workspaceId": workspaceID})
+}
+
+func DeleteByWorkspace(ctx context.Context, workspaceID primitive.ObjectID) (int64, error) {
+	if workspaceID.IsZero() {
+		return 0, errors.New("workspace id is required")
+	}
+
+	coll := dbmongo.GetDatabase().Collection(collection)
+	res, err := coll.DeleteMany(ctx, bson.M{"workspaceId": workspaceID})
+	if err != nil {
+		return 0, err
+	}
+	return res.DeletedCount, nil
+}
+
 func CountActiveByTestID(ctx context.Context, workspaceID primitive.ObjectID, testID primitive.ObjectID) (int64, error) {
 	coll := dbmongo.GetDatabase().Collection(collection)
 	filter := bson.M{
