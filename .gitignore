@@ -26,6 +26,7 @@ app-backend/portal-backend/.env
 app-backend/portal-backend/.env.*
 
 # Python
+__pycache__/
 app-backend/**/__pycache__/
 app-backend/**/*.py[cod]
 app-backend/**/*$py.class
@@ -52,8 +53,12 @@ app-backend/**/.pytest_cache/
 app-backend/**/.mypy_cache/
 app-backend/**/.ruff_cache/
 
+# Top-level migration scripts
+/*migrate*.py
+/*migrate*.pyc
 
 notes/
+data_store/
 
 # Docker compose env file
 .env.docker

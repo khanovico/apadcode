@@ -152,12 +152,21 @@ export type CandidateInviteProcessToolCall = {
   arguments: Record<string, unknown>
 }
 
+export type CandidateInviteProcessReasoningLog = {
+  reasoning: string
+  action: string
+}
+
 export type CandidateInviteProcessProblemLog = {
   problemId: string
   logId: string
+  speaker?: string
+  text?: string
+  timeFromBegining?: number
+  reasoningLog?: CandidateInviteProcessReasoningLog
   timestampUtc?: string
-  reasoning: string
-  action: string
+  reasoning?: string
+  action?: string
   toolCalls?: CandidateInviteProcessToolCall[]
 }
 

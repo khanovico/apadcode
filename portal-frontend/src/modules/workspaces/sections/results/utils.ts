@@ -1,6 +1,22 @@
 import type { CandidateInvite, CandidateInviteResultCriterion } from '@modules/workspaces/api'
 
-export const formatInviteDate = (timestamp: number) => new Date(timestamp * 1000).toLocaleDateString()
+export const formatInviteDate = (timestamp: number) => {
+  const date = new Date(timestamp * 1000)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const year = String(date.getFullYear())
+  const hour = String(date.getHours()).padStart(2, '0')
+  const minute = String(date.getMinutes()).padStart(2, '0')
+  return `${month}/${day}/${year} ${hour}:${minute}`
+}
+
+export const formatInviteDateOnly = (timestamp: number) => {
+  const date = new Date(timestamp * 1000)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const year = String(date.getFullYear())
+  return `${month}/${day}/${year}`
+}
 
 export const getOverallScore = (invite: CandidateInvite) => {
   if (!invite.result) return null
