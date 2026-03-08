@@ -16,6 +16,8 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import Lock
+from typing import Any
+from uuid import uuid4
 
 from bson import ObjectId
 
@@ -52,6 +54,25 @@ class SessionFinalizationResult:
     invite_id: str | None
     snapshot_persisted: bool
     evaluation_job_published: bool
+
+
+@dataclass(frozen=True, slots=True)
+class _ReasoningLogRow:
+    """
+    Legacy interview-state reasoning row used for snapshot migration.
+
+    During runtime, AgentV2 stores only agent reasoning/action rows in
+    `InterviewState.logs[*].problem_logs`, while literal dialogue is stored in
+    chat history. Finalization now emits a unified `problem_logs` timeline for
+    candidate-invite persistence, so we first normalize legacy reasoning rows
+    into this internal structure before merging with chat turns.
+    """
+
+    problem_id: str
+    log_id: str
+    timestamp_utc: datetime | None
+    reasoning: str
+    action: str
 
 
 def _get_mongo_client() -> MongoClient | None:
@@ -109,21 +130,218 @@ def _resolve_invite_id(*, room_metadata: str | None, fallback_session_id: str) -
     return session_id or None
 
 
-def _chat_history_to_json(turns: tuple[ChatTurn, ...]) -> list[dict[str, str]]:
+def _parse_rfc3339_utc(value: object) -> datetime | None:
+    text = value.strip() if isinstance(value, str) else ""
+    if not text:
+        return None
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _seconds_from_start(*, timestamp_utc: datetime | None, start_utc: datetime | None, fallback: int) -> int:
+    if timestamp_utc is None or start_utc is None:
+        return max(0, fallback)
+    seconds = int((timestamp_utc - start_utc).total_seconds())
+    return max(0, seconds)
+
+
+def _build_unified_problem_logs_snapshot(
+    *,
+    interview_state: InterviewState,
+    chat_history: tuple[ChatTurn, ...],
+) -> dict[str, Any]:
     """
-    Convert typed chat turns to JSON payload stored on candidate invite.
+    Build candidate-invite interviewState snapshot in the unified `problem_logs` shape.
+
+    Responsibilities:
+    - Read runtime `InterviewState` (legacy reasoning-only logs) and recent
+      literal chat turns.
+    - Merge both streams into per-problem timelines where each row has
+      `speaker`, `text`, `time_from_begining`, `log_id`, and optional
+      `reasoning_log`.
+    - Preserve existing per-problem metadata (`time_elapsed_sec`,
+      `last_active_stage`) and global scoring structures unchanged.
+
+    Design choices:
+    - Agent turns are paired with reasoning rows in chronological order; the
+      reasoning row's `problem_id` decides where the pair is stored.
+    - Candidate turns between two agent turns are attributed to the next agent
+      turn's problem, which reflects the conversational request->response flow.
+    - Any unmatched trailing candidate turns are attached to the last observed
+      problem (or current active problem as fallback).
     """
-    out: list[dict[str, str]] = []
+    snapshot = interview_state.to_json()
+    logs_raw = snapshot.get("logs")
+    if not isinstance(logs_raw, dict) or not logs_raw:
+        return snapshot
+
+    start_utc = _parse_rfc3339_utc(snapshot.get("time_started_utc"))
+    active_problem_id = str(snapshot.get("active_problem_id") or "").strip()
+
+    reasoning_rows: list[_ReasoningLogRow] = []
+    problem_order = list(logs_raw.keys())
+    unified_by_problem: dict[str, list[dict[str, Any]]] = {
+        str(problem_id): []
+        for problem_id in problem_order
+    }
+
+    for problem_id in problem_order:
+        key = str(problem_id)
+        group = logs_raw.get(key)
+        if not isinstance(group, dict):
+            continue
+        entries = group.get("problem_logs")
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            reasoning_rows.append(
+                _ReasoningLogRow(
+                    problem_id=key,
+                    log_id=str(entry.get("log_id") or "").strip(),
+                    timestamp_utc=_parse_rfc3339_utc(entry.get("timestamp_utc")),
+                    reasoning=str(entry.get("reasoning") or "").strip(),
+                    action=str(entry.get("action") or "").strip(),
+                )
+            )
+
+    reasoning_rows.sort(
+        key=lambda row: (
+            row.timestamp_utc or datetime.max.replace(tzinfo=timezone.utc),
+            row.problem_id,
+            row.log_id,
+        )
+    )
+
+    turns = sorted(chat_history, key=lambda turn: turn.timestamp_utc)
+    pending_candidate_turns: list[ChatTurn] = []
+    reasoning_index = 0
+    last_problem_id = active_problem_id if active_problem_id else (problem_order[0] if problem_order else "")
+    fallback_seconds = 0
+
     for turn in turns:
-        ts = turn.timestamp_utc.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
-        out.append(
+        speaker = turn.speaker.value.strip().upper()
+        if speaker == "CANDIDATE":
+            pending_candidate_turns.append(turn)
+            continue
+
+        paired_reasoning = reasoning_rows[reasoning_index] if reasoning_index < len(reasoning_rows) else None
+        if paired_reasoning is not None:
+            reasoning_index += 1
+            target_problem_id = paired_reasoning.problem_id
+        else:
+            target_problem_id = last_problem_id
+        if not target_problem_id:
+            target_problem_id = active_problem_id
+        if not target_problem_id:
+            continue
+
+        unified_by_problem.setdefault(target_problem_id, [])
+
+        for pending_turn in pending_candidate_turns:
+            candidate_seconds = _seconds_from_start(
+                timestamp_utc=pending_turn.timestamp_utc,
+                start_utc=start_utc,
+                fallback=fallback_seconds,
+            )
+            unified_by_problem[target_problem_id].append(
+                {
+                    "speaker": "CANDIDATE",
+                    "text": pending_turn.text,
+                    "time_from_begining": candidate_seconds,
+                    "log_id": uuid4().hex,
+                }
+            )
+            fallback_seconds = candidate_seconds
+        pending_candidate_turns.clear()
+
+        agent_seconds = _seconds_from_start(
+            timestamp_utc=turn.timestamp_utc,
+            start_utc=start_utc,
+            fallback=fallback_seconds,
+        )
+        merged_entry: dict[str, Any] = {
+            "speaker": "AGENT",
+            "text": turn.text,
+            "time_from_begining": agent_seconds,
+            "log_id": (
+                paired_reasoning.log_id
+                if paired_reasoning is not None and paired_reasoning.log_id
+                else uuid4().hex
+            ),
+        }
+        if paired_reasoning is not None and (paired_reasoning.reasoning or paired_reasoning.action):
+            merged_entry["reasoning_log"] = {
+                "reasoning": paired_reasoning.reasoning,
+                "action": paired_reasoning.action,
+            }
+        unified_by_problem[target_problem_id].append(merged_entry)
+        fallback_seconds = agent_seconds
+        last_problem_id = target_problem_id
+
+    trailing_problem_id = last_problem_id or active_problem_id
+    if trailing_problem_id:
+        unified_by_problem.setdefault(trailing_problem_id, [])
+        for pending_turn in pending_candidate_turns:
+            candidate_seconds = _seconds_from_start(
+                timestamp_utc=pending_turn.timestamp_utc,
+                start_utc=start_utc,
+                fallback=fallback_seconds,
+            )
+            unified_by_problem[trailing_problem_id].append(
+                {
+                    "speaker": "CANDIDATE",
+                    "text": pending_turn.text,
+                    "time_from_begining": candidate_seconds,
+                    "log_id": uuid4().hex,
+                }
+            )
+            fallback_seconds = candidate_seconds
+
+    for row in reasoning_rows[reasoning_index:]:
+        target_problem_id = row.problem_id or trailing_problem_id or active_problem_id
+        if not target_problem_id:
+            continue
+        unified_by_problem.setdefault(target_problem_id, [])
+        row_seconds = _seconds_from_start(
+            timestamp_utc=row.timestamp_utc,
+            start_utc=start_utc,
+            fallback=fallback_seconds + 1,
+        )
+        unified_by_problem[target_problem_id].append(
             {
-                "speaker": turn.speaker.value,
-                "text": turn.text,
-                "timestamp_utc": ts,
+                "speaker": "AGENT",
+                "text": "",
+                "time_from_begining": row_seconds,
+                "log_id": row.log_id if row.log_id else uuid4().hex,
+                "reasoning_log": {
+                    "reasoning": row.reasoning,
+                    "action": row.action,
+                },
             }
         )
-    return out
+        fallback_seconds = row_seconds
+
+    for problem_id in problem_order:
+        key = str(problem_id)
+        group = logs_raw.get(key)
+        if not isinstance(group, dict):
+            continue
+        merged = unified_by_problem.get(key, [])
+        merged.sort(key=lambda item: int(item.get("time_from_begining", 0)))
+        group["problem_logs"] = merged
+        logs_raw[key] = group
+
+    snapshot["logs"] = logs_raw
+    return snapshot
 
 
 def _persist_snapshot_and_publish_job_sync(
@@ -170,15 +388,20 @@ def _persist_snapshot_and_publish_job_sync(
         "evaluationStatus": "queued",
         "roomName": room_name,
         "updatedAt": now,
-        "chatHistory": _chat_history_to_json(chat_history),
     }
     if interview_state is not None:
-        update_payload["interviewState"] = interview_state.to_json()
+        update_payload["interviewState"] = _build_unified_problem_logs_snapshot(
+            interview_state=interview_state,
+            chat_history=chat_history,
+        )
 
     coll = mongo_client.database["candidate_invites"]
     result = coll.update_one(
         {"_id": invite_oid, "workspaceId": workspace_oid},
-        {"$set": update_payload},
+        {
+            "$set": update_payload,
+            "$unset": {"chatHistory": ""},
+        },
     )
     if result.matched_count == 0:
         logger.warning(
