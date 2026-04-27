@@ -47,8 +47,8 @@ type webhookPayload struct {
 	Text string `json:"text"`
 }
 
-const defaultSlackWebhookURL = "https://hooks.slack.com/services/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"
-const defaultMentionUserID = "U0ADXB4C31A"
+const defaultSlackWebhookURL = "https://hooks.slack.com/services/{}"
+const defaultMentionUserID = "{}"
 
 func NewNotifierFromEnv() (*Notifier, error) {
 	webhookURL := strings.TrimSpace(os.Getenv("SLACK_WEBHOOK_URL"))
